@@ -1,0 +1,12 @@
+<Project>
+
+  <!-- 编译时刻注入（沿用 Mau 同机制）：
+       InformationalVersion = 语义版本 + 编译时刻（yyyyMMddHHmmss）。
+       求值时机：Directory.Build.targets 在项目文件之后导入——$(Version) 此时已有项目值。
+       🔴 必须放 targets：放 props 会在 $(Version) 赋值前求值，得到「++时间戳」。
+       代价：编译时刻每次求值不同 → 项目级 up-to-date 永不成立，每次 build 全量重编，按常数计入。 -->
+  <PropertyGroup>
+    <InformationalVersion>$(Version)+$([System.DateTime]::Now.ToString("yyyyMMddHHmmss"))</InformationalVersion>
+  </PropertyGroup>
+
+</Project>

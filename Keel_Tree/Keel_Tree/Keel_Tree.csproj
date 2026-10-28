@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Keel_Tree</RootNamespace>
+    <AssemblyName>Keel_Tree</AssemblyName>
+    <!-- 契约程序集必须产出 XML 文档：消费方按文档读契约 -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+</Project>

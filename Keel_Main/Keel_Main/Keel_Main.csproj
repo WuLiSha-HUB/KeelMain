@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Keel_Main</RootNamespace>
+    <AssemblyName>Keel_Main</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Keel_Tree\Keel_Tree\Keel_Tree.csproj" />
+  </ItemGroup>
+
+</Project>

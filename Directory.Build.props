@@ -1,0 +1,15 @@
+<Project>
+
+  <!-- Keel 仓库级公共编译属性（2026-10-28 立）
+       本文件只管公共项，不含 Version——四个项目目录各有自己的 Directory.Build.props，
+       用 GetPathOfFileAbove 引入本文件后再自设 Version（四线独立演进）。
+       🔴 MSBuild 只取最近一份 Directory.Build.props，不做多层合并——
+       项目级文件必须显式 Import 本文件，否则这些公共属性全部失效。 -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+</Project>
