@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- Keel_Host_Godot 项目级构建属性：引入仓库根公共属性，自设版本。 -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- 独立版本线：测试宿主不参与框架版本 -->
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+</Project>
