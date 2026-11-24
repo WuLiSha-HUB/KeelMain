@@ -1,11 +1,78 @@
 ﻿# Keel
 
-游戏运行期的**机制内核**——调度、命令、快照、日志、IO 这些与具体玩法无关的机制做成一份可复用的底座；玩法语义与表现层全部留在各游戏项目内。
+游戏运行期的**机制框架**——调度、命令、帧序、时间与随机源、日志、IO 这些与具体玩法无关的机制做成一份可复用的内核底座；单位、状态机、AVG 一类通用系统作为**可选装成员**平行演化；玩法语义与表现层全部留在各游戏项目内。
 
-- 与引擎无关：内核不引 GodotSharp，引擎适配由消费项目自行实现
-- 交付形态：编译为一组 dll，消费项目以路径引用直取（固定路径、文件名不带版本）
-- 协议面与实现面分离：`Keel.Protocol`（接口 / DTO / 枚举 / Options / 协议版本）与 `Keel.Core`（实现）
-- 消费方只对协议负责，实现面可独立演进
+## 设计要点
+
+| 项 | 内容 |
+|:--|:--|
+| **三实体分立** | Keel 生态（接口树 + 成员）· 宿主（装配与驱动）· 外观层（表现与输入）——三者互不隶属 |
+| **协议面与实现面分离** | 内核契约全集在 `Keel_Tree`（零实现、零第三方依赖，只吃 BCL），实现在 `Keel_Main`；Main 的 public 面必须包含于 Tree 契约面 |
+| **hub 拓扑** | 所有人挂在接口树上，成员之间零程序集引用；跨成员连接只存在于宿主装配 |
+| **与引擎无关** | `Keel_Tree` / `Keel_Main` / `Keel_Console` 不引 GodotSharp，引擎知识只出现在测试宿主 |
+| **离散可组装** | 内核一份 + 一组可选装的通用系统，被多个游戏项目按需组合 |
+| **硬确定性** | 同输入 + 同帧序 = 同结果；内核运行数据只用 `bool` / `int` / `long` / `string`，浮点以 `long` 定点替代（缩放 1000、舍入截断） |
+| **交付形态** | 编译为 dll 组落 `public/<批次>/`，消费项目以路径直引——目录带版本、文件名不带版本 |
+
+## 仓库结构
+
+```
+Keel_Tree/        内核契约（接口 / 契约数据 / 枚举）——零实现、零第三方依赖
+Keel_Main/        内核实现 + Keel_Main.Tests
+Keel_Console/     独立观测工具（目录占位，工程待建——命名闸门前置）
+Keel_Host_Godot/  测试宿主（Godot 工程；全仓唯一引 GodotSharp 者）
+docs/             装配配置登记表（成员 / 指令号 / 数据块）
+tools/            仓库脚本（keel-bench 吞吐基准）
+```
+
+依赖方向：`Keel_Tree` 是全部工程的唯一上游；`Keel_<系统>/` 成员与 `Keel_Main` 平级，只引 Tree、零互相引用。
+
+## 构建与验证
+
+```powershell
+dotnet build Keel_Tree/Keel_Tree.sln -c Release
+dotnet build Keel_Main/Keel_Main.sln -c Release
+dotnet build Keel_Host_Godot/Keel_Host_Godot.sln -c Release
+dotnet test  Keel_Main/Keel_Main.Tests/Keel_Main.Tests.csproj
+```
+
+改契约必带实现与宿主一起编译（跨项目签名变更只在完整编译触发）。宿主端到端：
+
+```powershell
+# Godot 4.7-stable .NET 控制台可执行，仓库根执行
+<godot-console-exe> --headless --path Keel_Host_Godot --keel-smoke
+```
+
+吞吐基准（五档场景 · 20 万帧/档，读法见 `tools/README.md`）：
+
+```powershell
+dotnet run -c Release --project tools/keel-bench
+```
+
+## 开发流程（Tree 先行）
+
+功能一律先在 `Keel_Tree` 上成形，再在各处实现——Tree 是实现的来源，不是实现的镜像。实现不得反向塑形 Tree：发现要改树就回契约设计，不在实现侧打补丁。成员不进 Tree：成员在自己程序集的 public 面上定义契约，任何变更都不触发 Tree 协议升版。
+
+## 版本
+
+| 线 | 载体 |
+|:--|:--|
+| `Keel_Tree`（协议版本） | Tree 程序集常量 + 文档头——兼容新增 MINOR、破坏性变更 MAJOR |
+| `Keel_Main` | 项目 `Directory.Build.props` 的 `Version`——内部各模块同版本 |
+| 各通用系统成员 | 成员项目 `Version` + 其契约程序集版本——与 Tree 协议解耦 |
+| `Keel_Console` / `Keel_Host_Godot` | 各自 `Version`——独立演进 |
+
+运行期启动校验 Tree 协议 MAJOR 一致，不一致即拒；成员装配时校验自己声明的协议区间，由宿主统一出声。
+
+## 装配配置登记表
+
+新增指令号或数据块时先登记——未登记的号不得使用，解码表缺失会让录像不可读。
+
+| 文档 | 内容 |
+|:--|:--|
+| [`docs/members.md`](docs/members.md) | 成员登记册：清单 + 准入判据 + 兼容的 Tree 协议区间 |
+| [`docs/command-codes.md`](docs/command-codes.md) | 指令号段登记表——`Op` 的唯一解码表 |
+| [`docs/data-blocks.md`](docs/data-blocks.md) | 数据块 ID 登记表——按区间分配、永不重用、类型长度一经登记不可改 |
 
 ## 授权与归属
 
