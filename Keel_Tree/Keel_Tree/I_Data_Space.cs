@@ -107,5 +107,20 @@ namespace Keel_Tree
         /// </summary>
         /// <returns>规范化串（段落头 + 全角冒号条目）。</returns>
         string Get_Space_Info();
+
+        /// <summary>
+        /// 整区打包——全部已注册块的值按固定顺序落成文本（段内按块 ID 升序）。
+        /// 仅供外部使用（存档 / 回放落盘），内核自身不消费；只在 Core_State = Stopped 时允许。
+        /// </summary>
+        /// <returns>规范化串：Pack 头段（协议 / 块数）+ 四类数据段。</returns>
+        string Get_Pack();
+
+        /// <summary>
+        /// 整区恢复——按打包头校验协议与块清单，全过才整体写入；任一门禁不过即整体不写入。
+        /// 仅供外部使用；只在 Core_State = Stopped 时允许，其余状态抛异常。
+        /// </summary>
+        /// <param name="pack">打包串（<see cref="Get_Pack"/> 的产物）。</param>
+        /// <returns>门禁结论；失败时经 Trace 出声列明细。</returns>
+        Unpack_Result Set_Unpack(string pack);
     }
 }

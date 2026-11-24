@@ -1,0 +1,218 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+using Keel_Tree;
+
+namespace Keel_Main
+{
+    /// <summary>
+    /// 内核探针——既是系统段 -1 的指令处理者，也是探针账本。
+    /// 指令只登记「本帧结束后取什么」，取值统一在帧末全部阶段跑完后进行；
+    /// 不写数据区、不碰帧序与注册表，因此开了探针与不开探针的世界状态逐字节相同。
+    /// </summary>
+    internal sealed class K_Probe_Log : I_Command_Handler
+    {
+        /// <summary>
+        /// 账本容量——超出后丢弃最早条目，永远保留最后 512 条。
+        /// </summary>
+        private const int Max_Entry_Count = 512;
+
+        /// <summary>
+        /// 单帧最多登记的请求数（等于帧结构槽数上限）。
+        /// </summary>
+        private const int Max_Request_Per_Frame = 3;
+
+        /// <summary>
+        /// 取值来源——内核自身的三类观测输出。
+        /// </summary>
+        private readonly I_Core _core;
+
+        /// <summary>
+        /// 已写入的账本条目（按发生顺序）。
+        /// </summary>
+        private readonly List<string> _entries;
+
+        /// <summary>
+        /// 本帧待取值的种类。
+        /// </summary>
+        private readonly List<int> _pending_kinds;
+
+        /// <summary>
+        /// 本帧待取值的标签（对应指令的 Arg_1）。
+        /// </summary>
+        private readonly List<int> _pending_labels;
+
+        /// <summary>
+        /// 账本与待办表互斥锁。
+        /// </summary>
+        private readonly object _lock;
+
+        /// <summary>
+        /// 构造探针账本。
+        /// </summary>
+        /// <param name="core">取值来源。</param>
+        public K_Probe_Log(I_Core core)
+        {
+            _core = core;
+            _entries = new List<string>();
+            _pending_kinds = new List<int>();
+            _pending_labels = new List<int>();
+            _lock = new object();
+        }
+
+        /// <summary>
+        /// 负责的系统段——系统层（-1）。
+        /// </summary>
+        public int System_Id
+        {
+            get
+            {
+                return Probe_Ids.Probe_System_Id;
+            }
+        }
+
+        /// <summary>
+        /// 本帧是否有待取值的请求。
+        /// </summary>
+        /// <returns>有待办返回 true。</returns>
+        public bool Has_Pending()
+        {
+            lock (_lock)
+            {
+                return _pending_kinds.Count > 0;
+            }
+        }
+
+        /// <summary>
+        /// 接收一条探针指令——只登记请求，不在此刻取值。
+        /// </summary>
+        /// <param name="span">本帧入参。</param>
+        /// <param name="slot">本槽。</param>
+        public void Handle_Command(Frame_Span span, Frame_Slot slot)
+        {
+            int kind = slot.Op & 0xFFFF;
+            lock (_lock)
+            {
+                if (_pending_kinds.Count >= Max_Request_Per_Frame)
+                {
+                    Trace.TraceError("K_Probe_Log | 单帧探针请求超限，本条被丢弃 | frame=" + span.Frame_Index.ToString() + " | kind=" + kind.ToString());
+                    return;
+                }
+                _pending_kinds.Add(kind);
+                _pending_labels.Add(slot.Arg_1);
+            }
+        }
+
+        /// <summary>
+        /// 帧末取值——在全部阶段跑完后调用，把本帧请求逐条取值写入账本。
+        /// </summary>
+        /// <param name="frame_index">本帧帧号。</param>
+        public void Flush(int frame_index)
+        {
+            lock (_lock)
+            {
+                int count = _pending_kinds.Count;
+                if (count == 0)
+                {
+                    return;
+                }
+                for (int i = 0; i < count; i = i + 1)
+                {
+                    string entry = Build_Entry(_pending_kinds[i], _pending_labels[i], frame_index);
+                    if (entry.Length == 0)
+                    {
+                        continue;
+                    }
+                    _entries.Add(entry);
+                    while (_entries.Count > Max_Entry_Count)
+                    {
+                        _entries.RemoveAt(0);
+                    }
+                }
+                _pending_kinds.Clear();
+                _pending_labels.Clear();
+            }
+        }
+
+        /// <summary>
+        /// 读账本——Probe 头 + 逐条取值全文。
+        /// </summary>
+        /// <returns>规范化串。</returns>
+        public string Get_Log()
+        {
+            lock (_lock)
+            {
+                StringBuilder builder = new StringBuilder();
+                builder.Append("————Probe——————\n");
+                builder.Append("Entry_Count：");
+                builder.Append(_entries.Count.ToString());
+                builder.Append("\n");
+                for (int i = 0; i < _entries.Count; i = i + 1)
+                {
+                    builder.Append(_entries[i]);
+                }
+                return builder.ToString();
+            }
+        }
+
+        /// <summary>
+        /// 清空账本——多次测试复用同一实例时使用。
+        /// </summary>
+        public void Clear()
+        {
+            lock (_lock)
+            {
+                _entries.Clear();
+                _pending_kinds.Clear();
+                _pending_labels.Clear();
+            }
+        }
+
+        /// <summary>
+        /// 按种类取一次值并组装成账本条目——未知种类出声并返回空串。
+        /// </summary>
+        /// <param name="kind">探针种类（指令号）。</param>
+        /// <param name="label">标签（指令的 Arg_1）。</param>
+        /// <param name="frame_index">本帧帧号。</param>
+        /// <returns>账本条目；未知种类返回空串。</returns>
+        private string Build_Entry(int kind, int label, int frame_index)
+        {
+            if (kind == Probe_Ids.Probe_Command_Core_Info)
+            {
+                return Build_Head(label, "Core_Info", frame_index) + _core.Get_Core_Info();
+            }
+            if (kind == Probe_Ids.Probe_Command_Space_Info)
+            {
+                return Build_Head(label, "Space_Info", frame_index) + _core.Data.Get_Space_Info();
+            }
+            if (kind == Probe_Ids.Probe_Command_Frame_View)
+            {
+                return Build_Head(label, "Frame_View", frame_index) + _core.Get_Frame_View();
+            }
+            if (kind == Probe_Ids.Probe_Command_Dump_All)
+            {
+                StringBuilder builder = new StringBuilder();
+                builder.Append(Build_Head(label, "Dump_All", frame_index));
+                builder.Append(_core.Get_Core_Info());
+                builder.Append(_core.Data.Get_Space_Info());
+                builder.Append(_core.Get_Frame_View());
+                return builder.ToString();
+            }
+            Trace.TraceError("K_Probe_Log | 未知探针种类 | frame=" + frame_index.ToString() + " | kind=" + kind.ToString());
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// 组装条目头——「————Probe——————」+ 标签行。
+        /// </summary>
+        /// <param name="label">标签值。</param>
+        /// <param name="kind_name">种类名。</param>
+        /// <param name="frame_index">帧号。</param>
+        /// <returns>条目头。</returns>
+        private static string Build_Head(int label, string kind_name, int frame_index)
+        {
+            return "————Probe——————\n#" + label.ToString() + "：" + kind_name + " · frame=" + frame_index.ToString() + "\n";
+        }
+    }
+}

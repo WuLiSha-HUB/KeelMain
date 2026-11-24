@@ -2,7 +2,27 @@
 
 Godot 工程形态的测试宿主，是两个宿主对照实证之一：同一份 KeelMain dll，在引 GodotSharp 的宿主与不引 Godot 的观测工具里行为一致。
 
-**状态：骨架已立（2026-10-29）—— 工程可编译、可启动；尚未挂任何 Keel 侧代码（等装配入口形态定案）。**
+**状态：选单四步已落 + UI 按游戏形态重做（2026-11-24）—— 场景全落 `Main.tscn`（1920×1080 显式摆位）、`Themes/KeelTheme.tres` 主题化、三面板分层（主菜单 / 列表 / 信息遮罩窗口），信息页滑动 5 秒全程。**
+
+## 选单演示（宿主自带演示成员，不进成员登记册）
+
+| 成员 | 名字 | 说明 |
+|:--|:--|:--|
+| 帧泵 | `Host_Frame_Pump` | 固定 16 ms；慢帧不跳，单次最多补 8 帧 |
+| 输入暂存 | `Host_Input_Buffer` | AB 双缓冲；同玩家同帧后者覆盖；越界丢弃并计数 |
+| 命令路由 | `Host_Command_Router` | 系统段 2；四条指令 → 控制面动作 |
+| 画面帧解析 | `Host_Frame_Reader` | 串 → 段落 / 键值；只解析不编排 |
+| 主菜单态 | `Main_Menu_State` | `state.main_menu` |
+| 测试列表态 | `Test_List_State` | `state.test_list`；条目住 `Block_Test_Items`，8 格固定槽位 |
+| 人员信息模态 | `Info_Modal` | `modal.info`；滚动 5 秒到底自行出栈 |
+| 号段单点 | `Data_Ids` | 指令号 / 块 ID / 系统段 / 槽位数 |
+| 场景 | `scenes/Main.tscn` | 1920×1080 · 显式锚点 · 零 BoxContainer |
+| 主题 | `Themes/KeelTheme.tres` | 三态按钮 + 面板样式 + 字号色板 |
+| 入口 | `Main.cs` | 装配 + `_Process` 驱动 + 画面帧驱动显隐 + 关闭链 |
+
+**headless 冒烟：** `--headless --keel-smoke` · **窗口截图：** `--keel-smoke --keel-shot`
+
+验收实录（2026-11-24）：`main_menu` → `test_list` → `main_menu` → `modal.info scroll=0..7`（每 39 帧一档，全程 4.99 s）→ `info=False`，退出码 0；三态截图目视通过。
 
 ## 工程入口
 

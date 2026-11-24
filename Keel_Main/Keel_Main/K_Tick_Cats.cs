@@ -147,6 +147,18 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 追加全部 cats 的 View 串——按注册顺序。
+        /// </summary>
+        /// <param name="builder">目标缓冲。</param>
+        public void Append_Views(System.Text.StringBuilder builder)
+        {
+            for (int i = 0; i < _units.Count; i = i + 1)
+            {
+                builder.Append(_units[i].Get_View());
+            }
+        }
+
+        /// <summary>
         /// 从句柄表按编号查找是否已登记。
         /// </summary>
         /// <param name="handles">句柄表。</param>

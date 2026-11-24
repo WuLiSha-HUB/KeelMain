@@ -1,0 +1,554 @@
+﻿using System.Collections.Generic;
+using System.Threading;
+using Keel_Main;
+using Keel_Tree;
+using Xunit;
+
+namespace Keel_Main.Tests
+{
+    /// <summary>
+    /// K2 冒烟——数据区整区打包往返、四类单元接线（Exclusive / Dogs / Cats / End）、控制面返回码。
+    /// </summary>
+    public class K2_Smoke_Tests
+    {
+        /// <summary>
+        /// 假 state 单元——只记录被调用的帧号，不持有演进数据。
+        /// </summary>
+        private sealed class Fake_State_Unit : I_State_Unit
+        {
+            /// <summary>
+            /// 被调用时的帧号记录（跨线程访问，自带锁）。
+            /// </summary>
+            private readonly List<int> _frames;
+
+            /// <summary>
+            /// 构造记录器。
+            /// </summary>
+            /// <param name="name">单元名。</param>
+            public Fake_State_Unit(string name)
+            {
+                Unit_Name = name;
+                _frames = new List<int>();
+            }
+
+            /// <summary>
+            /// 单元名。
+            /// </summary>
+            public string Unit_Name
+            {
+                get;
+            }
+
+            /// <summary>
+            /// 取帧号记录副本（加锁快照）。
+            /// </summary>
+            /// <returns>帧号副本。</returns>
+            public List<int> Get_Frames()
+            {
+                lock (_frames)
+                {
+                    return new List<int>(_frames);
+                }
+            }
+
+            /// <summary>
+            /// 每帧记录一次帧号。
+            /// </summary>
+            /// <param name="span">本帧入参。</param>
+            public void Tick(Frame_Span span)
+            {
+                lock (_frames)
+                {
+                    _frames.Add(span.Frame_Index);
+                }
+            }
+
+            /// <summary>
+            /// 单元信息串。
+            /// </summary>
+            /// <returns>一句话说明。</returns>
+            public string Get_Unit_Info()
+            {
+                return "————Fake_State——————\nName：" + Unit_Name + "\n";
+            }
+
+            /// <summary>
+            /// 外观层快照串。
+            /// </summary>
+            /// <returns>快照。</returns>
+            public string Get_View()
+            {
+                return "————Fake_State——————\nCount：" + Get_Frames().Count.ToString() + "\n";
+            }
+        }
+
+        /// <summary>
+        /// 假 modal 单元——只记录被调用的帧号。
+        /// </summary>
+        private sealed class Fake_Modal_Unit : I_Modal_Unit
+        {
+            /// <summary>
+            /// 被调用时的帧号记录（跨线程访问，自带锁）。
+            /// </summary>
+            private readonly List<int> _frames;
+
+            /// <summary>
+            /// 构造记录器。
+            /// </summary>
+            /// <param name="name">单元名。</param>
+            public Fake_Modal_Unit(string name)
+            {
+                Unit_Name = name;
+                _frames = new List<int>();
+            }
+
+            /// <summary>
+            /// 单元名。
+            /// </summary>
+            public string Unit_Name
+            {
+                get;
+            }
+
+            /// <summary>
+            /// 取帧号记录副本（加锁快照）。
+            /// </summary>
+            /// <returns>帧号副本。</returns>
+            public List<int> Get_Frames()
+            {
+                lock (_frames)
+                {
+                    return new List<int>(_frames);
+                }
+            }
+
+            /// <summary>
+            /// 每帧记录一次帧号。
+            /// </summary>
+            /// <param name="span">本帧入参。</param>
+            public void Tick(Frame_Span span)
+            {
+                lock (_frames)
+                {
+                    _frames.Add(span.Frame_Index);
+                }
+            }
+
+            /// <summary>
+            /// 单元信息串。
+            /// </summary>
+            /// <returns>一句话说明。</returns>
+            public string Get_Unit_Info()
+            {
+                return "————Fake_Modal——————\nName：" + Unit_Name + "\n";
+            }
+
+            /// <summary>
+            /// 外观层快照串。
+            /// </summary>
+            /// <returns>快照。</returns>
+            public string Get_View()
+            {
+                return "————Fake_Modal——————\nCount：" + Get_Frames().Count.ToString() + "\n";
+            }
+        }
+
+        /// <summary>
+        /// 假 dogs 单元——只记录被调用的帧号。
+        /// </summary>
+        private sealed class Fake_Dogs_Unit : I_Dogs_Unit
+        {
+            /// <summary>
+            /// 被调用时的帧号记录（跨线程访问，自带锁）。
+            /// </summary>
+            private readonly List<int> _frames;
+
+            /// <summary>
+            /// 构造记录器。
+            /// </summary>
+            public Fake_Dogs_Unit()
+            {
+                _frames = new List<int>();
+            }
+
+            /// <summary>
+            /// 单元名。
+            /// </summary>
+            public string Unit_Name
+            {
+                get
+                {
+                    return "Fake_Dogs";
+                }
+            }
+
+            /// <summary>
+            /// 取帧号记录副本（加锁快照）。
+            /// </summary>
+            /// <returns>帧号副本。</returns>
+            public List<int> Get_Frames()
+            {
+                lock (_frames)
+                {
+                    return new List<int>(_frames);
+                }
+            }
+
+            /// <summary>
+            /// 每帧记录一次帧号。
+            /// </summary>
+            /// <param name="span">本帧入参。</param>
+            public void Tick(Frame_Span span)
+            {
+                lock (_frames)
+                {
+                    _frames.Add(span.Frame_Index);
+                }
+            }
+
+            /// <summary>
+            /// 单元信息串。
+            /// </summary>
+            /// <returns>一句话说明。</returns>
+            public string Get_Unit_Info()
+            {
+                return "————Fake_Dogs——————\nTotal：帧号记录器\n";
+            }
+
+            /// <summary>
+            /// 外观层快照串。
+            /// </summary>
+            /// <returns>快照。</returns>
+            public string Get_View()
+            {
+                return "————Fake_Dogs——————\nCount：" + Get_Frames().Count.ToString() + "\n";
+            }
+        }
+
+        /// <summary>
+        /// 假 cats 单元——只记录被调用的帧号。
+        /// </summary>
+        private sealed class Fake_Cats_Unit : I_Cats_Unit
+        {
+            /// <summary>
+            /// 被调用时的帧号记录（跨线程访问，自带锁）。
+            /// </summary>
+            private readonly List<int> _frames;
+
+            /// <summary>
+            /// 构造记录器。
+            /// </summary>
+            public Fake_Cats_Unit()
+            {
+                _frames = new List<int>();
+            }
+
+            /// <summary>
+            /// 单元名。
+            /// </summary>
+            public string Unit_Name
+            {
+                get
+                {
+                    return "Fake_Cats";
+                }
+            }
+
+            /// <summary>
+            /// 取帧号记录副本（加锁快照）。
+            /// </summary>
+            /// <returns>帧号副本。</returns>
+            public List<int> Get_Frames()
+            {
+                lock (_frames)
+                {
+                    return new List<int>(_frames);
+                }
+            }
+
+            /// <summary>
+            /// 每帧记录一次帧号。
+            /// </summary>
+            /// <param name="span">本帧入参。</param>
+            public void Tick(Frame_Span span)
+            {
+                lock (_frames)
+                {
+                    _frames.Add(span.Frame_Index);
+                }
+            }
+
+            /// <summary>
+            /// 单元信息串。
+            /// </summary>
+            /// <returns>一句话说明。</returns>
+            public string Get_Unit_Info()
+            {
+                return "————Fake_Cats——————\nTotal：帧号记录器\n";
+            }
+
+            /// <summary>
+            /// 外观层快照串。
+            /// </summary>
+            /// <returns>快照。</returns>
+            public string Get_View()
+            {
+                return "————Fake_Cats——————\nCount：" + Get_Frames().Count.ToString() + "\n";
+            }
+        }
+
+        /// <summary>
+        /// 四类块注册 + 写值 → 打包 → 另一实例恢复 → 数据一致。
+        /// </summary>
+        [Fact]
+        public void Pack_Should_Roundtrip_All_Block_Types()
+        {
+            K_Core source = new K_Core();
+            source.Data.Add_Block_Int(1000, 3, "单位序号");
+            source.Data.Add_Block_Long(2000, 2, "单位坐标");
+            source.Data.Add_Block_Bool(3000, 2, "单位存活");
+            source.Data.Add_Block_Str(4000, 2, "单位名称");
+            source.Data.Get_Int(1000)[0] = 7;
+            source.Data.Get_Int(1000)[2] = 9;
+            source.Data.Get_Long(2000)[1] = 12345L;
+            source.Data.Get_Bool(3000)[0] = true;
+            source.Data.Get_Str(4000)[0] = "位置";
+            source.Data.Get_Str(4000)[1] = "速度";
+
+            string pack = source.Data.Get_Pack();
+            Assert.Contains("————Pack——————", pack);
+            Assert.Contains("Protocol：", pack);
+            Assert.Contains("Block_Count：4", pack);
+            Assert.Contains("————Int——————", pack);
+            Assert.Contains("1000：[7,0,9]", pack);
+            Assert.Contains("2000：[0,12345]", pack);
+            Assert.Contains("3000：[true,false]", pack);
+            Assert.Contains("4000：[\"位置\",\"速度\"]", pack);
+            source.Dispose();
+
+            K_Core target = new K_Core();
+            target.Data.Add_Block_Int(1000, 3, "单位序号");
+            target.Data.Add_Block_Long(2000, 2, "单位坐标");
+            target.Data.Add_Block_Bool(3000, 2, "单位存活");
+            target.Data.Add_Block_Str(4000, 2, "单位名称");
+
+            Assert.Equal(Unpack_Result.Unpack_OK, target.Data.Set_Unpack(pack));
+            Assert.Equal(7, target.Data.Get_Int_Read(1000)[0]);
+            Assert.Equal(9, target.Data.Get_Int_Read(1000)[2]);
+            Assert.Equal(12345L, target.Data.Get_Long_Read(2000)[1]);
+            Assert.True(target.Data.Get_Bool_Read(3000)[0]);
+            Assert.Equal("位置", target.Data.Get_Str_Read(4000)[0]);
+            Assert.Equal("速度", target.Data.Get_Str_Read(4000)[1]);
+            target.Dispose();
+        }
+
+        /// <summary>
+        /// 打包门禁：协议主版本不符 / 块数不符 / 长度不符 / 格式非法，各自返回对应码且不写入。
+        /// </summary>
+        [Fact]
+        public void Set_Unpack_Should_Reject_Bad_Payloads()
+        {
+            K_Core source = new K_Core();
+            source.Data.Add_Block_Int(1000, 2, "单位序号");
+            source.Data.Get_Int(1000)[0] = 5;
+            string pack = source.Data.Get_Pack();
+            source.Dispose();
+
+            K_Core target = new K_Core();
+            target.Data.Add_Block_Int(1000, 2, "单位序号");
+
+            Assert.Equal(Unpack_Result.Unpack_Fail_Format, target.Data.Set_Unpack(""));
+            Assert.Equal(Unpack_Result.Unpack_Fail_Protocol, target.Data.Set_Unpack(Replace_Once(pack, Get_Protocol_Line(pack), "Protocol：9.3")));
+            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "Block_Count：1", "Block_Count：2")));
+            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000：[5,0]", "1000：[5]")));
+            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000：[5,0]", "1001：[5,0]")));
+
+            // 全部失败路径都不得部分写入
+            Assert.Equal(0, target.Data.Get_Int_Read(1000)[0]);
+
+            Assert.Equal(Unpack_Result.Unpack_OK, target.Data.Set_Unpack(pack));
+            Assert.Equal(5, target.Data.Get_Int_Read(1000)[0]);
+            target.Dispose();
+        }
+
+        /// <summary>
+        /// 运行期切换 state——本帧仍执行旧态、帧末换人、下一帧新态接管。
+        /// </summary>
+        [Fact]
+        public void State_Set_Should_Switch_At_Frame_End()
+        {
+            K_Core core = new K_Core();
+            Fake_State_Unit first = new Fake_State_Unit("First");
+            Fake_State_Unit second = new Fake_State_Unit("Second");
+            Assert.Equal(Control_Result.Control_OK, core.State_Set(first));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+
+            Frame_Row[] head = new Frame_Row[3];
+            Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(head));
+            Assert.True(Wait_For_Drain(core, 3000));
+            Assert.Equal(3, first.Get_Frames().Count);
+
+            Assert.Equal(Control_Result.Control_OK, core.State_Set(second));
+            Frame_Row[] tail = new Frame_Row[3];
+            Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(tail));
+            Assert.True(Wait_For_Drain(core, 3000));
+
+            // 旧态在切换生效前的那一帧仍完整执行（帧 3），此后不再调用
+            List<int> first_frames = first.Get_Frames();
+            List<int> second_frames = second.Get_Frames();
+            Assert.Equal(4, first_frames.Count);
+            Assert.Equal(3, first_frames[3]);
+            Assert.Equal(2, second_frames.Count);
+            Assert.Equal(4, second_frames[0]);
+            Assert.Equal(5, second_frames[1]);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// modal 栈顶独占：state 与 dogs 被挡住、cats 继续；弹栈后恢复。
+        /// </summary>
+        [Fact]
+        public void Modal_Should_Block_State_And_Dogs()
+        {
+            K_Core core = new K_Core();
+            Fake_State_Unit state = new Fake_State_Unit("Main");
+            Fake_Modal_Unit modal = new Fake_Modal_Unit("Pause");
+            Fake_Dogs_Unit dogs = new Fake_Dogs_Unit();
+            Fake_Cats_Unit cats = new Fake_Cats_Unit();
+
+            Assert.Equal(Control_Result.Control_OK, core.State_Set(state));
+            core.Register_Dogs(dogs);
+            core.Register_Cats(cats);
+            Assert.Equal(Control_Result.Control_OK, core.Modal_Push(modal));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+
+            Frame_Row[] blocked = new Frame_Row[5];
+            Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(blocked));
+            Assert.True(Wait_For_Drain(core, 3000));
+
+            Assert.Equal(5, modal.Get_Frames().Count);
+            Assert.Empty(state.Get_Frames());
+            Assert.Empty(dogs.Get_Frames());
+            Assert.Equal(5, cats.Get_Frames().Count);
+
+            Assert.Equal(Control_Result.Control_OK, core.Modal_Pop());
+            Frame_Row[] resumed = new Frame_Row[4];
+            Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(resumed));
+            Assert.True(Wait_For_Drain(core, 3000));
+
+            // 弹栈在帧 5 的 End 生效——帧 5 仍由 modal 独占，帧 6..8 交回 state 与 dogs
+            Assert.Equal(6, modal.Get_Frames().Count);
+            List<int> state_frames = state.Get_Frames();
+            List<int> dogs_frames = dogs.Get_Frames();
+            Assert.Equal(3, state_frames.Count);
+            Assert.Equal(6, state_frames[0]);
+            Assert.Equal(3, dogs_frames.Count);
+            Assert.Equal(6, dogs_frames[0]);
+            Assert.Equal(9, cats.Get_Frames().Count);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 控制面返回码：null 与被拒路径。
+        /// </summary>
+        [Fact]
+        public void Control_Result_Should_Report_Invalid_And_Empty()
+        {
+            K_Core core = new K_Core();
+            Assert.Equal(Control_Result.Control_Fail_Invalid, core.State_Set(null!));
+            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Modal_Push(null!));
+            Assert.Equal(Control_Result.Control_Fail_Empty, core.Modal_Pop());
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 打包门禁：内核运行中禁止整区打包 / 恢复。
+        /// </summary>
+        [Fact]
+        public void Pack_Should_Be_Rejected_While_Running()
+        {
+            K_Core core = new K_Core();
+            core.Data.Add_Block_Int(1000, 1, "单位序号");
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            bool pack_rejected = false;
+            try
+            {
+                core.Data.Get_Pack();
+            }
+            catch (System.InvalidOperationException)
+            {
+                pack_rejected = true;
+            }
+            Assert.True(pack_rejected);
+            bool unpack_rejected = false;
+            try
+            {
+                core.Data.Set_Unpack("————Pack——————\\n");
+            }
+            catch (System.InvalidOperationException)
+            {
+                unpack_rejected = true;
+            }
+            Assert.True(unpack_rejected);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 从打包串里取出协议行——避免把版本号硬编码进断言（Tree 升级即失效）。
+        /// </summary>
+        /// <param name="pack">打包串。</param>
+        /// <returns>协议行原文。</returns>
+        private static string Get_Protocol_Line(string pack)
+        {
+            string[] lines = pack.Split('\n');
+            for (int i = 0; i < lines.Length; i = i + 1)
+            {
+                string line = lines[i].TrimEnd('\r');
+                if (line.StartsWith("Protocol：", System.StringComparison.Ordinal) == true)
+                {
+                    return line;
+                }
+            }
+            throw new System.InvalidOperationException("打包串缺少协议行");
+        }
+
+        /// <summary>
+        /// 把源串中的一段替换一次——用于构造非法打包串。
+        /// </summary>
+        /// <param name="source">源串。</param>
+        /// <param name="old_value">待替换片段。</param>
+        /// <param name="new_value">替换值。</param>
+        /// <returns>替换后的串。</returns>
+        private static string Replace_Once(string source, string old_value, string new_value)
+        {
+            int index = source.IndexOf(old_value, System.StringComparison.Ordinal);
+            Assert.True(index >= 0);
+            return source.Substring(0, index) + new_value + source.Substring(index + old_value.Length);
+        }
+
+        /// <summary>
+        /// 等待池排空——待执行数归零且已有帧执行过。
+        /// </summary>
+        /// <param name="core">内核实例。</param>
+        /// <param name="timeout_ms">超时毫秒。</param>
+        /// <returns>排空返回 true。</returns>
+        private static bool Wait_For_Drain(K_Core core, int timeout_ms)
+        {
+            int waited = 0;
+            while (waited < timeout_ms)
+            {
+                if (core.Pending_Count == 0 && core.Frame_Index >= 0)
+                {
+                    Thread.Sleep(20);
+                    if (core.Pending_Count == 0)
+                    {
+                        return true;
+                    }
+                }
+                Thread.Sleep(10);
+                waited = waited + 10;
+            }
+            return false;
+        }
+    }
+}
