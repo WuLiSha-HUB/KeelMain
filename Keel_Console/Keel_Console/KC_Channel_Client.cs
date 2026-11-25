@@ -15,6 +15,10 @@ namespace Keel_Console
         /// 响应块结束哨兵行。
         /// </summary>
         private const string End_Marker = "__END__";
+        /// <summary>
+        /// 状态响应里的详细模式行前缀。
+        /// </summary>
+        private const string Status_Debug_Prefix = "Debug：";
 
         /// <summary>
         /// 拉内核参数快照。
@@ -103,6 +107,42 @@ namespace Keel_Console
                 builder.Append("\n");
             }
             return builder.ToString();
+        }
+        /// <summary>
+        /// 从状态响应里取详细模式开关——形如 <c>Debug：True</c> 一行；取不到返回 false。
+        /// </summary>
+        /// <param name="status_text">状态响应全文。</param>
+        /// <param name="debug_on">取到的开关值。</param>
+        /// <returns>是否取到。</returns>
+        public static bool Try_Get_Debug(string status_text, out bool debug_on)
+        {
+            debug_on = false;
+            if (string.IsNullOrEmpty(status_text) == true)
+            {
+                return false;
+            }
+            string[] lines = status_text.Split('\n');
+            for (int i = 0; i < lines.Length; i = i + 1)
+            {
+                string line = lines[i].Trim();
+                if (line.StartsWith(Status_Debug_Prefix, StringComparison.Ordinal) == false)
+                {
+                    continue;
+                }
+                string value = line.Substring(Status_Debug_Prefix.Length).Trim();
+                if (string.Equals(value, "True", StringComparison.Ordinal) == true)
+                {
+                    debug_on = true;
+                    return true;
+                }
+                if (string.Equals(value, "False", StringComparison.Ordinal) == true)
+                {
+                    debug_on = false;
+                    return true;
+                }
+                return false;
+            }
+            return false;
         }
     }
 }

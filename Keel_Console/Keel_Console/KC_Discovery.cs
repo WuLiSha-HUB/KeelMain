@@ -15,16 +15,6 @@ namespace Keel_Console
         private const long Dead_Threshold_Ms = 3000;
 
         /// <summary>
-        /// 观测目录主根名。
-        /// </summary>
-        private const string Root_Name = "KeelGames";
-
-        /// <summary>
-        /// 观测目录名。
-        /// </summary>
-        private const string Obs_Dir_Name = "keel_obs";
-
-        /// <summary>
         /// 观测目录绝对路径。
         /// </summary>
         private readonly string _dir;
@@ -34,8 +24,7 @@ namespace Keel_Console
         /// </summary>
         public KC_Discovery()
         {
-            string base_dir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _dir = Path.Combine(base_dir, Root_Name, Obs_Dir_Name);
+            _dir = KC_Paths.Obs_Dir;
         }
 
         /// <summary>

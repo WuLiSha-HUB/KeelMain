@@ -1,272 +1,287 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Drawing;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Windows.Forms;
 
 namespace Keel_Console
 {
     /// <summary>
-    /// 主窗口——观测台：左实例列表，右详情与日志；定时刷新实例。
+    /// 主窗口——观测台：概览（实例列表 + 自信息）/ 详情（Core 与日志）/ 配置三页签。
+    /// 数据由后台轮询泵维护，界面只渲染缓存（切换实例不触发重拉）。
     /// </summary>
     internal sealed class KC_Main_Window : Form
     {
+        /// <summary>
+        /// 实例扫描周期（毫秒）。
+        /// </summary>
+        private const int Scan_Interval_Ms = 1000;
+
+        /// <summary>
+        /// 界面渲染周期（毫秒）。
+        /// </summary>
+        private const int Render_Interval_Ms = 200;
+
+        /// <summary>
+        /// 手动命令超时（毫秒）。
+        /// </summary>
+        private const int Manual_Timeout_Ms = 500;
+
+        /// <summary>
+        /// console 配置。
+        /// </summary>
+        private readonly KC_Config _config;
+
         /// <summary>
         /// 发现器。
         /// </summary>
         private readonly KC_Discovery _discovery;
 
         /// <summary>
-        /// 实例列表视图。
+        /// 会话表。
         /// </summary>
-        private readonly KC_Instance_List_View _list_view;
+        private readonly KC_Session_Store _store;
 
         /// <summary>
-        /// 详情文本（内核参数快照）。
+        /// 自信息。
         /// </summary>
-        private readonly TextBox _detail;
+        private readonly KC_App_Info _app_info;
 
         /// <summary>
-        /// 日志流视图。
+        /// 后台轮询泵。
         /// </summary>
-        private readonly KC_Log_Stream_View _log_view;
+        private readonly KC_Poll_Pump _pump;
 
         /// <summary>
-        /// 左侧分栏——用于延迟设分隔位置。
+        /// 页签容器。
         /// </summary>
-        private readonly SplitContainer _split;
+        private readonly TabControl _tabs;
 
         /// <summary>
-        /// 刷新定时器。
+        /// 概览页。
         /// </summary>
-        private readonly Timer _timer;
-        /// <summary>
-        /// 已自动开过 debug 的实例（按管道名）——新实例只开一次。
-        /// </summary>
-        private readonly HashSet<string> _debug_opened = new HashSet<string>();
+        private readonly KC_Home_Page _home_page;
 
         /// <summary>
-        /// 构造主窗口——搭界面、起定时刷新。
+        /// 详情页。
+        /// </summary>
+        private readonly KC_Detail_Page _detail_page;
+
+        /// <summary>
+        /// 配置页。
+        /// </summary>
+        private readonly KC_Config_Page _config_page;
+
+        /// <summary>
+        /// 扫描定时器。
+        /// </summary>
+        private readonly Timer _scan_timer;
+
+        /// <summary>
+        /// 渲染定时器。
+        /// </summary>
+        private readonly Timer _render_timer;
+
+        /// <summary>
+        /// 构造主窗口——装三页、起定时器；轮询在载入后启动。
         /// </summary>
         public KC_Main_Window()
         {
             Text = "Keel Console — 观测台";
             Width = 1180;
-            Height = 720;
+            Height = 760;
             StartPosition = FormStartPosition.CenterScreen;
 
+            _config = new KC_Config();
+            _config.Load();
             _discovery = new KC_Discovery();
+            _store = new KC_Session_Store();
+            _app_info = new KC_App_Info();
+            _pump = new KC_Poll_Pump(_store, _config);
 
-            _list_view = new KC_Instance_List_View();
-            _list_view.Dock = DockStyle.Fill;
-            _list_view.Selected_Changed += On_Selected_Changed;
+            _home_page = new KC_Home_Page();
+            _home_page.Dock = DockStyle.Fill;
 
-            _detail = new TextBox();
-            _detail.Dock = DockStyle.Top;
-            _detail.Height = 200;
-            _detail.Multiline = true;
-            _detail.ReadOnly = true;
-            _detail.ScrollBars = ScrollBars.Vertical;
-            _detail.WordWrap = false;
-            _detail.Font = new Font("Consolas", 9F);
+            _detail_page = new KC_Detail_Page();
+            _detail_page.Dock = DockStyle.Fill;
+            _detail_page.Pid_Changed += On_Detail_Pid_Changed;
+            _detail_page.Debug_On_Requested += On_Debug_On_Requested;
+            _detail_page.Debug_Off_Requested += On_Debug_Off_Requested;
 
-            _log_view = new KC_Log_Stream_View();
-            _log_view.Dock = DockStyle.Fill;
+            _config_page = new KC_Config_Page();
+            _config_page.Dock = DockStyle.Fill;
+            _config_page.Save_Requested += On_Config_Save_Requested;
+            _config_page.Load_From(_config);
 
-            Panel right = new Panel();
-            right.Dock = DockStyle.Fill;
-            right.Controls.Add(_log_view);
-            right.Controls.Add(_detail);
+            TabPage home_tab = new TabPage("概览");
+            home_tab.Controls.Add(_home_page);
+            TabPage detail_tab = new TabPage("详情");
+            detail_tab.Controls.Add(_detail_page);
+            TabPage config_tab = new TabPage("配置");
+            config_tab.Controls.Add(_config_page);
 
-            _split = new SplitContainer();
-            _split.Dock = DockStyle.Fill;
-            _split.FixedPanel = FixedPanel.Panel1;
-            _split.Panel1.Controls.Add(_list_view);
-            _split.Panel2.Controls.Add(right);
+            _tabs = new TabControl();
+            _tabs.Dock = DockStyle.Fill;
+            _tabs.TabPages.Add(home_tab);
+            _tabs.TabPages.Add(detail_tab);
+            _tabs.TabPages.Add(config_tab);
 
-            Panel toolbar = new Panel();
-            toolbar.Dock = DockStyle.Top;
-            toolbar.Height = 40;
-            Button refresh_button = new Button();
-            refresh_button.Text = "刷新";
-            refresh_button.Width = 80;
-            refresh_button.Location = new Point(8, 6);
-            refresh_button.Click += On_Refresh_Clicked;
-            Button debug_on_button = new Button();
-            debug_on_button.Text = "开 debug";
-            debug_on_button.Width = 90;
-            debug_on_button.Location = new Point(96, 6);
-            debug_on_button.Click += On_Debug_On_Clicked;
-            Button debug_off_button = new Button();
-            debug_off_button.Text = "关 debug";
-            debug_off_button.Width = 90;
-            debug_off_button.Location = new Point(194, 6);
-            debug_off_button.Click += On_Debug_Off_Clicked;
-            toolbar.Controls.Add(refresh_button);
-            toolbar.Controls.Add(debug_on_button);
-            toolbar.Controls.Add(debug_off_button);
+            Controls.Add(_tabs);
 
-            Controls.Add(_split);
-            Controls.Add(toolbar);
+            _scan_timer = new Timer();
+            _scan_timer.Interval = Scan_Interval_Ms;
+            _scan_timer.Tick += On_Scan_Tick;
+
+            _render_timer = new Timer();
+            _render_timer.Interval = Render_Interval_Ms;
+            _render_timer.Tick += On_Render_Tick;
 
             Load += On_Window_Loaded;
-
-            _timer = new Timer();
-            _timer.Interval = 1000;
-            _timer.Tick += On_Tick;
-            _timer.Start();
-
-            Refresh_Instances();
+            FormClosed += On_Window_Closed;
         }
 
         /// <summary>
-        /// 窗口载入——此时尺寸已定，设分栏位置。
+        /// 窗口载入——首扫、起轮询与定时器。
         /// </summary>
         /// <param name="sender">事件源。</param>
         /// <param name="e">事件参数。</param>
         private void On_Window_Loaded(object? sender, EventArgs e)
         {
-            _split.SplitterDistance = 480;
+            Scan_Once();
+            _pump.Start();
+            _scan_timer.Start();
+            _render_timer.Start();
         }
 
         /// <summary>
-        /// 定时刷新——刷实例列表与当前详情。
+        /// 窗口关闭——停定时器、收轮询线程。
         /// </summary>
         /// <param name="sender">事件源。</param>
         /// <param name="e">事件参数。</param>
-        private void On_Tick(object? sender, EventArgs e)
+        private void On_Window_Closed(object? sender, FormClosedEventArgs e)
         {
-            Refresh_Instances();
-            Load_Selected();
+            _scan_timer.Stop();
+            _render_timer.Stop();
+            _pump.Dispose();
         }
 
         /// <summary>
-        /// 选中变化——切详情。
+        /// 扫描定时——刷发现与会话表。
         /// </summary>
         /// <param name="sender">事件源。</param>
         /// <param name="e">事件参数。</param>
-        private void On_Selected_Changed(object? sender, EventArgs e)
+        private void On_Scan_Tick(object? sender, EventArgs e)
         {
-            Load_Selected();
+            Scan_Once();
         }
 
         /// <summary>
-        /// 刷新按钮。
+        /// 渲染定时——按缓存重绘详情与自信息。
         /// </summary>
         /// <param name="sender">事件源。</param>
         /// <param name="e">事件参数。</param>
-        private void On_Refresh_Clicked(object? sender, EventArgs e)
+        private void On_Render_Tick(object? sender, EventArgs e)
         {
-            Refresh_Instances();
-            Load_Selected();
+            _detail_page.Render(_store.Get_Session(_detail_page.Selected_Id));
+            Update_Home_Info();
         }
 
         /// <summary>
-        /// 开 debug 按钮。
+        /// 扫一次目录——同步会话表、刷两页显示面。
+        /// </summary>
+        private void Scan_Once()
+        {
+            List<KC_Instance_Card> cards = _discovery.Scan();
+            for (int i = 0; i < cards.Count; i = i + 1)
+            {
+                _app_info.Note_Seen(cards[i].Pipe_Name);
+            }
+            _store.Sync_Cards(cards);
+            List<KC_Instance_Session> sessions = _store.Get_Sessions();
+            _home_page.Fill(sessions);
+            _detail_page.Fill(sessions);
+            Update_Home_Info();
+        }
+
+        /// <summary>
+        /// 刷概览页的自信息汇总。
+        /// </summary>
+        private void Update_Home_Info()
+        {
+            string[] version_parts = KC_App_Info.Split_Version(KC_App_Info.Version_Text);
+            _home_page.Set_Info_Item("版本", version_parts[0]);
+            _home_page.Set_Info_Item("编译时间", KC_App_Info.Format_Build_Time(version_parts[1]));
+            _home_page.Set_Info_Item("哈希", version_parts[2]);
+            _home_page.Set_Info_Item("运行时长", _app_info.Get_Uptime_Text());
+            _home_page.Set_Info_Item("活动实例", _store.Get_Online_Count().ToString(CultureInfo.InvariantCulture));
+            _home_page.Set_Info_Item("累积发现", _app_info.Seen_Count.ToString(CultureInfo.InvariantCulture));
+            _home_page.Set_Info_Item("观测目录", _discovery.Dir);
+        }
+
+        /// <summary>
+        /// 详情页选中变化——只重渲染缓存。
         /// </summary>
         /// <param name="sender">事件源。</param>
         /// <param name="e">事件参数。</param>
-        private void On_Debug_On_Clicked(object? sender, EventArgs e)
+        private void On_Detail_Pid_Changed(object? sender, EventArgs e)
+        {
+            _detail_page.Render(_store.Get_Session(_detail_page.Selected_Id));
+        }
+
+        /// <summary>
+        /// 开 debug 按钮——对选中实例发命令。
+        /// </summary>
+        /// <param name="sender">事件源。</param>
+        /// <param name="e">事件参数。</param>
+        private void On_Debug_On_Requested(object? sender, EventArgs e)
         {
             Send_To_Selected(KC_Channel_Client.Command_Debug_On);
         }
 
         /// <summary>
-        /// 关 debug 按钮。
+        /// 关 debug 按钮——对选中实例发命令。
         /// </summary>
         /// <param name="sender">事件源。</param>
         /// <param name="e">事件参数。</param>
-        private void On_Debug_Off_Clicked(object? sender, EventArgs e)
+        private void On_Debug_Off_Requested(object? sender, EventArgs e)
         {
             Send_To_Selected(KC_Channel_Client.Command_Debug_Off);
         }
 
-        /// <summary>
-        /// 向选中实例发一条命令——无选中等同无操作。
-        /// </summary>
+        /// <summary>向详情页选中实例发一条命令——无选中等同无操作；失败留 Trace 痕迹，同时由随后的轮询把错误反映到状态行。</summary>
         /// <param name="command">命令原文。</param>
         private void Send_To_Selected(string command)
         {
-            KC_Instance_Card? card = _list_view.Selected_Card;
-            if (card == null)
+            KC_Instance_Session? session = _store.Get_Session(_detail_page.Selected_Id);
+            if (session == null)
             {
                 return;
             }
-            Try_Pull(card.Pipe_Name, command);
-        }
-
-        /// <summary>
-        /// 刷实例列表。
-        /// </summary>
-        private void Refresh_Instances()
-        {
-            List<KC_Instance_Card> cards = _discovery.Scan();
-            Apply_Auto_Debug(cards);
-            _list_view.Fill(cards);
-        }
-        /// <summary>
-        /// 自动开 debug——新发现的实例发一次开启指令（已开过的跳过）。
-        /// </summary>
-        /// <param name="cards">本次扫到的活实例。</param>
-        private void Apply_Auto_Debug(List<KC_Instance_Card> cards)
-        {
-            for (int i = 0; i < cards.Count; i = i + 1)
-            {
-                KC_Instance_Card card = cards[i];
-                if (_debug_opened.Contains(card.Pipe_Name) == true)
-                {
-                    continue;
-                }
-                _debug_opened.Add(card.Pipe_Name);
-                Try_Pull(card.Pipe_Name, KC_Channel_Client.Command_Debug_On);
-            }
-        }
-
-        /// <summary>
-        /// 拉当前选中实例的详情与日志。
-        /// </summary>
-        private void Load_Selected()
-        {
-            KC_Instance_Card? card = _list_view.Selected_Card;
-            if (card == null)
-            {
-                _detail.Text = string.Empty;
-                _log_view.Set_Text(string.Empty);
-                return;
-            }
-            _detail.Text = To_Windows_Newlines(Try_Pull(card.Pipe_Name, KC_Channel_Client.Command_Pull_Core));
-            _log_view.Set_Text(To_Windows_Newlines(Try_Pull(card.Pipe_Name, KC_Channel_Client.Command_Pull_Logs)));
-        }
-        /// <summary>
-        /// 把换行统一为 Windows 形式——多行 TextBox 显示需要 \r\n。
-        /// </summary>
-        /// <param name="text">原文。</param>
-        /// <returns>统一换行后的文本。</returns>
-        private static string To_Windows_Newlines(string text)
-        {
-            return text.Replace("\r\n", "\n").Replace("\n", "\r\n");
-        }
-
-        /// <summary>
-        /// 发一次拉取——失败转成可显示的错误行。
-        /// </summary>
-        /// <param name="pipe_name">目标管道。</param>
-        /// <param name="command">命令原文。</param>
-        /// <returns>响应正文或错误行。</returns>
-        private static string Try_Pull(string pipe_name, string command)
-        {
             try
             {
-                return KC_Channel_Client.Send(pipe_name, command, 500);
+                KC_Channel_Client.Send(session.Pipe_Name, command, Manual_Timeout_Ms);
             }
             catch (IOException ex)
             {
-                return "连接失败：" + ex.Message;
+                System.Diagnostics.Trace.TraceWarning("Keel_Console | 手动命令失败 | " + command + " | " + ex.Message);
             }
             catch (TimeoutException ex)
             {
-                return "连接超时：" + ex.Message;
+                System.Diagnostics.Trace.TraceWarning("Keel_Console | 手动命令超时 | " + command + " | " + ex.Message);
             }
+        }
+
+        /// <summary>
+        /// 配置页保存——写回配置对象并落盘。
+        /// </summary>
+        /// <param name="sender">事件源。</param>
+        /// <param name="e">事件参数。</param>
+        private void On_Config_Save_Requested(object? sender, EventArgs e)
+        {
+            _config_page.Save_To(_config);
+            _config_page.Set_Status("已保存（轮询周期与日志上限对下一轮生效）");
+            Update_Home_Info();
         }
     }
 }
