@@ -15,6 +15,11 @@ namespace Keel_Console
         /// 响应块结束哨兵行。
         /// </summary>
         private const string End_Marker = "__END__";
+
+        /// <summary>
+        /// 无新增日志时的拉取应答——与服务端成对。
+        /// </summary>
+        public const string No_New_Marker = "NO_NEW";
         /// <summary>
         /// 状态响应里的详细模式行前缀。
         /// </summary>

@@ -101,14 +101,14 @@ namespace Keel_Main
         /// <summary>
         /// 统一出声出口——内核注入。
         /// </summary>
-        private K_Log_Port _log;
+        private I_Log _log;
 
         /// <summary>
         /// 构造空数据区。
         /// </summary>
         /// <param name="pack_gate">打包门禁；返回 false 时整区打包 / 恢复被拒。</param>
         /// <param name="log">统一出声出口。</param>
-        public Data_Space(Func<bool> pack_gate, K_Log_Port log)
+        public Data_Space(Func<bool> pack_gate, I_Log log)
         {
             _int_blocks = new Dictionary<int, int[]>();
             _long_blocks = new Dictionary<int, long[]>();
@@ -313,7 +313,7 @@ namespace Keel_Main
         {
             if (pack == null)
             {
-                _log.Alarm("Data_Space | 整区恢复失败 | 打包串为 null");
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 打包串为 null");
                 return Unpack_Result.Unpack_Fail_Format;
             }
             if (_pack_gate() == false)
@@ -333,12 +333,12 @@ namespace Keel_Main
             }
             if (string.Equals(Get_Major(protocol), Get_Major(_protocol), StringComparison.Ordinal) == false)
             {
-                _log.Alarm("Data_Space | 整区恢复失败 | 协议不兼容 | pack=" + protocol + " | current=" + _protocol);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 协议不兼容 | pack=" + protocol + " | current=" + _protocol);
                 return Unpack_Result.Unpack_Fail_Protocol;
             }
             if (declared_count != _notes.Count)
             {
-                _log.Alarm("Data_Space | 整区恢复失败 | 块数不符 | declared=" + declared_count.ToString() + " | current=" + _notes.Count.ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 块数不符 | declared=" + declared_count.ToString() + " | current=" + _notes.Count.ToString());
                 return Unpack_Result.Unpack_Fail_Block;
             }
             Dictionary<int, int[]> int_decoded;
@@ -431,7 +431,7 @@ namespace Keel_Main
                 int separator = line.IndexOf('：');
                 if (separator <= 0)
                 {
-                    _log.Alarm("Data_Space | 整区恢复失败 | 行无键值分隔 | line=" + (i + 1).ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 行无键值分隔 | line=" + (i + 1).ToString());
                     return Unpack_Result.Unpack_Fail_Format;
                 }
                 string key = line.Substring(0, separator);
@@ -448,42 +448,42 @@ namespace Keel_Main
                         int count;
                         if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out count) == false)
                         {
-                            _log.Alarm("Data_Space | 整区恢复失败 | 块数不可解析 | value=" + value);
+                            _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 块数不可解析 | value=" + value);
                             return Unpack_Result.Unpack_Fail_Format;
                         }
                         declared_count = count;
                         continue;
                     }
-                    _log.Alarm("Data_Space | 整区恢复失败 | 打包头未知键 | key=" + key);
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 打包头未知键 | key=" + key);
                     return Unpack_Result.Unpack_Fail_Format;
                 }
                 Dictionary<int, string>? target = Pick_Raw_Section(section, int_raw, long_raw, bool_raw, str_raw);
                 if (target == null)
                 {
-                    _log.Alarm("Data_Space | 整区恢复失败 | 未知段落 | section=" + section);
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 未知段落 | section=" + section);
                     return Unpack_Result.Unpack_Fail_Format;
                 }
                 int block_id;
                 if (int.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out block_id) == false)
                 {
-                    _log.Alarm("Data_Space | 整区恢复失败 | 块 ID 不可解析 | key=" + key);
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 块 ID 不可解析 | key=" + key);
                     return Unpack_Result.Unpack_Fail_Format;
                 }
                 if (target.ContainsKey(block_id) == true)
                 {
-                    _log.Alarm("Data_Space | 整区恢复失败 | 块 ID 重复 | id=" + block_id.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 块 ID 重复 | id=" + block_id.ToString());
                     return Unpack_Result.Unpack_Fail_Format;
                 }
                 target.Add(block_id, value);
             }
             if (declared_count < 0)
             {
-                _log.Alarm("Data_Space | 整区恢复失败 | 缺少块数声明");
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 缺少块数声明");
                 return Unpack_Result.Unpack_Fail_Format;
             }
             if (protocol.Length == 0)
             {
-                _log.Alarm("Data_Space | 整区恢复失败 | 缺少协议声明");
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 缺少协议声明");
                 return Unpack_Result.Unpack_Fail_Format;
             }
             return Unpack_Result.Unpack_OK;
@@ -538,7 +538,7 @@ namespace Keel_Main
             {
                 if (blocks.ContainsKey(block_id) == false)
                 {
-                    _log.Alarm("Data_Space | 整区恢复失败 | 块未注册 | section=" + section_name + " | id=" + block_id.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 块未注册 | section=" + section_name + " | id=" + block_id.ToString());
                     return false;
                 }
             }
@@ -546,7 +546,7 @@ namespace Keel_Main
             {
                 if (raw.ContainsKey(block_id) == false)
                 {
-                    _log.Alarm("Data_Space | 整区恢复失败 | 打包缺少块 | section=" + section_name + " | id=" + block_id.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 打包缺少块 | section=" + section_name + " | id=" + block_id.ToString());
                     return false;
                 }
             }
@@ -559,17 +559,17 @@ namespace Keel_Main
                 }
                 catch (JsonException ex)
                 {
-                    _log.Alarm("Data_Space | 整区恢复失败 | 数据不可解析 | section=" + section_name + " | id=" + block_id.ToString() + " | " + ex.Message);
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 数据不可解析 | section=" + section_name + " | id=" + block_id.ToString() + " | " + ex.Message);
                     return false;
                 }
                 if (values == null)
                 {
-                    _log.Alarm("Data_Space | 整区恢复失败 | 数据为空 | section=" + section_name + " | id=" + block_id.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 数据为空 | section=" + section_name + " | id=" + block_id.ToString());
                     return false;
                 }
                 if (values.Length != blocks[block_id].Length)
                 {
-                    _log.Alarm("Data_Space | 整区恢复失败 | 长度不符 | section=" + section_name + " | id=" + block_id.ToString() + " | expected=" + blocks[block_id].Length.ToString() + " | actual=" + values.Length.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 长度不符 | section=" + section_name + " | id=" + block_id.ToString() + " | expected=" + blocks[block_id].Length.ToString() + " | actual=" + values.Length.ToString());
                     return false;
                 }
                 decoded.Add(block_id, values);

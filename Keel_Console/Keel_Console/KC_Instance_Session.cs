@@ -190,38 +190,22 @@ namespace Keel_Console
         }
 
         /// <summary>
-        /// 记录一次成功的日志拉取——按尾部锚合并增量，超出上限则截头。
+        /// 记录一次成功的日志拉取——按增量追加，超出上限则截头。
         /// </summary>
-        /// <param name="snapshot">服务端全量日志快照（一行一条）。</param>
+        /// <param name="delta">服务端增量日志（一行一条）；无新增时为 NO_NEW。</param>
         /// <param name="log_limit">缓存行数上限。</param>
         /// <param name="now_ms">当前时刻（Unix 毫秒）。</param>
-        public void Set_Logs_OK(string snapshot, int log_limit, long now_ms)
+        public void Set_Logs_OK(string delta, int log_limit, long now_ms)
         {
-            string[] new_lines = Split_Lines(snapshot);
-            int start = 0;
-            bool broken = false;
-            if (_log_lines.Count > 0 && new_lines.Length > 0)
+            if (string.Equals(delta, KC_Channel_Client.No_New_Marker, StringComparison.Ordinal) == true)
             {
-                string anchor = _log_lines[_log_lines.Count - 1];
-                int anchor_index = -1;
-                for (int i = new_lines.Length - 1; i >= 0; i = i - 1)
-                {
-                    if (string.Equals(new_lines[i], anchor, StringComparison.Ordinal) == true)
-                    {
-                        anchor_index = i;
-                        break;
-                    }
-                }
-                if (anchor_index >= 0)
-                {
-                    start = anchor_index + 1;
-                }
-                else
-                {
-                    broken = true;
-                }
+                Connected = true;
+                Last_Error = string.Empty;
+                Updated_Ms = now_ms;
+                return;
             }
-            for (int i = start; i < new_lines.Length; i = i + 1)
+            string[] new_lines = Split_Lines(delta);
+            for (int i = 0; i < new_lines.Length; i = i + 1)
             {
                 _log_lines.Add(new_lines[i]);
             }
@@ -233,14 +217,7 @@ namespace Keel_Console
             }
             _log_dirty = true;
             Connected = true;
-            if (broken == true)
-            {
-                Last_Error = "日志断档：上一批尾部未出现在新快照中（可能溢出）";
-            }
-            else
-            {
-                Last_Error = string.Empty;
-            }
+            Last_Error = string.Empty;
             Updated_Ms = now_ms;
         }
 

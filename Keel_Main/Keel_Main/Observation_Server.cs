@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Pipes;
 using System.Text;
 using System.Threading;
+using Keel_Tree;
 
 namespace Keel_Main
 {
@@ -26,7 +27,7 @@ namespace Keel_Main
         /// <summary>
         /// 统一出声出口。
         /// </summary>
-        private readonly K_Log_Port _log;
+        private readonly I_Log _log;
 
         /// <summary>
         /// 命名管道名。
@@ -54,7 +55,7 @@ namespace Keel_Main
         /// <param name="observation">取数来源。</param>
         /// <param name="log">统一出声出口。</param>
         /// <param name="pipe_name">命名管道名。</param>
-        public Observation_Server(K_Observation observation, K_Log_Port log, string pipe_name)
+        public Observation_Server(K_Observation observation, I_Log log, string pipe_name)
         {
             _observation = observation;
             _log = log;
@@ -133,7 +134,7 @@ namespace Keel_Main
                 {
                     if (_disposed == false)
                     {
-                        _log.Alarm("Keel_Observation | 通道监听失败 | pipe=" + _pipe_name + " | " + ex.Message);
+                        _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Observation", "通道监听失败 | pipe=" + _pipe_name + " | " + ex.Message);
                     }
                     if (pipe != null)
                     {

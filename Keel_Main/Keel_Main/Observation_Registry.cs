@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Threading;
+using Keel_Tree;
 
 namespace Keel_Main
 {
@@ -15,12 +16,12 @@ namespace Keel_Main
         /// <summary>
         /// 观测目录主根名——Keel 系列用户目录。
         /// </summary>
-        private const string Root_Name = "KeelGames";
+        private const string Root_Name = Keel_Dirs.Keel_Dir_Root;
 
         /// <summary>
         /// 观测目录名。
         /// </summary>
-        private const string Obs_Dir_Name = "keel_obs";
+        private const string Obs_Dir_Name = Keel_Dirs.Obs_Dir;
 
         /// <summary>
         /// 心跳间隔（毫秒）。
@@ -50,7 +51,7 @@ namespace Keel_Main
         /// <summary>
         /// 统一出声出口。
         /// </summary>
-        private readonly K_Log_Port _log;
+        private readonly I_Log _log;
 
         /// <summary>
         /// 心跳定时器。
@@ -71,7 +72,7 @@ namespace Keel_Main
         /// 构造发现登记——生成实例标识（通道名与卡路径），尚未落盘。
         /// </summary>
         /// <param name="log">统一出声出口。</param>
-        public Observation_Registry(K_Log_Port log)
+        public Observation_Registry(I_Log log)
         {
             _log = log;
             _start_time_ms = Now_Ms();
@@ -160,7 +161,7 @@ namespace Keel_Main
                 if (_heartbeat_failed_reported == false)
                 {
                     _heartbeat_failed_reported = true;
-                    _log.Alarm("Keel_Observation | 心跳写入失败 | path=" + _card_path + " | " + ex.Message);
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Observation", "心跳写入失败 | path=" + _card_path + " | " + ex.Message);
                 }
             }
         }
@@ -193,7 +194,7 @@ namespace Keel_Main
             }
             catch (IOException ex)
             {
-                _log.Alarm("Keel_Observation | 实例卡删除失败 | path=" + _card_path + " | " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Observation", "实例卡删除失败 | path=" + _card_path + " | " + ex.Message);
             }
         }
 

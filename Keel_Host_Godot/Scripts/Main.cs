@@ -30,7 +30,7 @@ namespace Keel_Host_Godot
             "时间：逻辑 = 帧号 × 固定 16 ms",
             "输出：画面帧 = 全体单元 View 的拼接",
             "宿主：Keel_Host_Godot 选单演示",
-            "版本：Tree / Main 0.5.0",
+            "版本：Tree / Main 0.7.0 / 0.8.0",
             "作者：雾理莎",
         };
 

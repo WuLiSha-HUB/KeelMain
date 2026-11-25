@@ -32,6 +32,15 @@ namespace Keel_Tree
         }
 
         /// <summary>
+        /// 内核日志出口——全部内核日志经此发出，是内核唯一的日志入口与出口。
+        /// 时间戳由实现方在入口处生成；日志落盘与观测通道对调用方不可见。
+        /// </summary>
+        I_Log Log
+        {
+            get;
+        }
+
+        /// <summary>
         /// 事实帧号——取自池内游标，起点 -1（尚未执行任何帧）。
         /// </summary>
         int Frame_Index

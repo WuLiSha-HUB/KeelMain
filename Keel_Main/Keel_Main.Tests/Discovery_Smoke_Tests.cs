@@ -16,7 +16,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Registry_Should_Publish_Then_Remove_Card()
         {
-            K_Log_Port log = new K_Log_Port();
+            Keel_Tree.I_Log log = new Log_Fake();
             Observation_Registry registry = new Observation_Registry(log);
             string path = registry.Card_Path;
             Assert.False(File.Exists(path));

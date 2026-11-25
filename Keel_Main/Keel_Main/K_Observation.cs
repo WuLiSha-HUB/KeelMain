@@ -15,10 +15,6 @@ namespace Keel_Main
         /// </summary>
         private const int Idle_Interval = 10;
 
-        /// <summary>
-        /// 日志缓冲容量——超出丢最早（保留最后一批）。
-        /// </summary>
-        private const int Max_Log_Count = 512;
 
         /// <summary>
         /// 所属内核——采集数据的来源（只读）。
@@ -41,14 +37,9 @@ namespace Keel_Main
         private readonly Observation_Server? _server;
 
         /// <summary>
-        /// 日志环形缓冲——接管内核日志后按序累积。
+        /// 日志模块——日志的队列、游标、拉取与落盘全归它，本模块只做转发。
         /// </summary>
-        private readonly List<string> _log_buffer;
-
-        /// <summary>
-        /// 日志缓冲互斥锁。
-        /// </summary>
-        private readonly object _log_lock;
+        private readonly K_Log _log;
 
         /// <summary>
         /// debug 深度——关（默认）时静默采集，开时每帧采集。
@@ -80,17 +71,16 @@ namespace Keel_Main
         /// </summary>
         /// <param name="core">所属内核（只读来源）。</param>
         /// <param name="enabled">是否接入观测网络。</param>
-        public K_Observation(K_Core core, bool enabled)
+        public K_Observation(K_Core core, K_Log log, bool enabled)
         {
             _core = core;
+            _log = log;
             _enabled = enabled;
             _debug_mode = false;
             _frame_count = 0;
             _cost_ms = 0;
             _latest = string.Empty;
             _disposed = false;
-            _log_buffer = new List<string>();
-            _log_lock = new object();
             if (enabled == true)
             {
                 _registry = new Observation_Registry(core.Log);
@@ -155,7 +145,6 @@ namespace Keel_Main
             {
                 return;
             }
-            _core.Log.Set_Sink(On_Log);
             Observation_Registry? registry = _registry;
             if (registry != null)
             {
@@ -232,16 +221,7 @@ namespace Keel_Main
         /// <returns>日志全文（一行一条）。</returns>
         internal string Pull_Logs()
         {
-            lock (_log_lock)
-            {
-                System.Text.StringBuilder builder = new System.Text.StringBuilder();
-                for (int i = 0; i < _log_buffer.Count; i = i + 1)
-                {
-                    builder.Append(_log_buffer[i]);
-                    builder.Append("\n");
-                }
-                return builder.ToString();
-            }
+            return _log.Pull_Logs();
         }
 
         /// <summary>
@@ -259,7 +239,6 @@ namespace Keel_Main
             {
                 server.Dispose();
             }
-            _core.Log.Set_Sink(null);
             Observation_Registry? registry = _registry;
             if (registry != null)
             {
@@ -267,26 +246,7 @@ namespace Keel_Main
             }
         }
 
-        /// <summary>
-        /// 日志接收端——诊断级在 debug 关时截断，其余入环形缓冲。
-        /// </summary>
-        /// <param name="level">日志级别。</param>
-        /// <param name="message">消息全文。</param>
-        private void On_Log(Log_Level level, string message)
-        {
-            if (level == Log_Level.Diagnostic && _debug_mode == false)
-            {
-                return;
-            }
-            lock (_log_lock)
-            {
-                _log_buffer.Add(message);
-                if (_log_buffer.Count > Max_Log_Count)
-                {
-                    _log_buffer.RemoveAt(0);
-                }
-            }
-        }
+
 
         /// <summary>
         /// 采集全部三类观测输出——debug 开态每帧调用。
