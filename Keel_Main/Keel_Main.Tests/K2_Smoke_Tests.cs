@@ -303,7 +303,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Pack_Should_Roundtrip_All_Block_Types()
         {
-            K_Core source = new K_Core();
+            K_Core source = new K_Core(false);
             source.Data.Add_Block_Int(1000, 3, "单位序号");
             source.Data.Add_Block_Long(2000, 2, "单位坐标");
             source.Data.Add_Block_Bool(3000, 2, "单位存活");
@@ -326,7 +326,7 @@ namespace Keel_Main.Tests
             Assert.Contains("4000：[\"位置\",\"速度\"]", pack);
             source.Dispose();
 
-            K_Core target = new K_Core();
+            K_Core target = new K_Core(false);
             target.Data.Add_Block_Int(1000, 3, "单位序号");
             target.Data.Add_Block_Long(2000, 2, "单位坐标");
             target.Data.Add_Block_Bool(3000, 2, "单位存活");
@@ -348,13 +348,13 @@ namespace Keel_Main.Tests
         [Fact]
         public void Set_Unpack_Should_Reject_Bad_Payloads()
         {
-            K_Core source = new K_Core();
+            K_Core source = new K_Core(false);
             source.Data.Add_Block_Int(1000, 2, "单位序号");
             source.Data.Get_Int(1000)[0] = 5;
             string pack = source.Data.Get_Pack();
             source.Dispose();
 
-            K_Core target = new K_Core();
+            K_Core target = new K_Core(false);
             target.Data.Add_Block_Int(1000, 2, "单位序号");
 
             Assert.Equal(Unpack_Result.Unpack_Fail_Format, target.Data.Set_Unpack(""));
@@ -377,7 +377,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void State_Set_Should_Switch_At_Frame_End()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Fake_State_Unit first = new Fake_State_Unit("First");
             Fake_State_Unit second = new Fake_State_Unit("Second");
             Assert.Equal(Control_Result.Control_OK, core.State_Set(first));
@@ -410,7 +410,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Modal_Should_Block_State_And_Dogs()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Fake_State_Unit state = new Fake_State_Unit("Main");
             Fake_Modal_Unit modal = new Fake_Modal_Unit("Pause");
             Fake_Dogs_Unit dogs = new Fake_Dogs_Unit();
@@ -454,7 +454,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Control_Result_Should_Report_Invalid_And_Empty()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Assert.Equal(Control_Result.Control_Fail_Invalid, core.State_Set(null!));
             Assert.Equal(Control_Result.Control_Fail_Invalid, core.Modal_Push(null!));
             Assert.Equal(Control_Result.Control_Fail_Empty, core.Modal_Pop());
@@ -467,7 +467,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Pack_Should_Be_Rejected_While_Running()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             core.Data.Add_Block_Int(1000, 1, "单位序号");
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             bool pack_rejected = false;

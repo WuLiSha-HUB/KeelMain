@@ -3,6 +3,7 @@
 | 工具 | 用途 |
 |:--|:--|
 | `keel-bench/` | 纯内核吞吐基准——推满帧池后 `Dispose` 排空，测各装配档的帧/秒 |
+| `publish-console.ps1` | 发布 Keel_Console 到 `public/console`（Release，每次清空重发） |
 
 ## keel-bench
 
@@ -23,3 +24,12 @@ dotnet run --project tools/keel-bench/keel-bench.csproj -c Release
 **读数注意：** 未登记系统段的指令会走「出声 + 跳过」分支，`Trace` 日志开销可达两个数量级——压测前必须注册对应的空处理者，否则测的是日志不是内核。
 
 **归档值不代表平台下限**：低端机 / 单核环境需重测。真遇主线程饥饿先调内核线程优先级，不是加帧数配额（见 `design-tick.md` §6.2）。
+
+## publish-console.ps1
+
+```powershell
+pwsh tools/publish-console.ps1                    # Release（默认）
+pwsh tools/publish-console.ps1 -Configuration Debug
+```
+
+产物落 `public/console/`（`public/` 不入库，`.gitignore` 已排除）；每次先清空目标目录再发布，故该目录恒为最新一份。

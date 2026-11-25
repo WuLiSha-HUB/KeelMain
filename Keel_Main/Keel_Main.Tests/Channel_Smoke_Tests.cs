@@ -1,0 +1,124 @@
+﻿using System;
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
+using Keel_Main;
+using Keel_Tree;
+using Xunit;
+
+namespace Keel_Main.Tests
+{
+    /// <summary>
+    /// 观测通道冒烟——命名管道服务端：三串拉取、debug 切换、日志拉取。
+    /// 客户端连本机管道，会话式请求-应答（响应以 __END__ 哨兵行结束）。
+    /// </summary>
+    public class Channel_Smoke_Tests
+    {
+        /// <summary>
+        /// 拉内核参数快照——响应含 Core 段。
+        /// </summary>
+        [Fact]
+        public void Channel_Should_Answer_Pull_Core()
+        {
+            K_Core core = new K_Core(true);
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            try
+            {
+                string block = Send(core, "Pull_Core");
+                Assert.Contains("————Core——————", block);
+                Assert.Contains("Run_State：Running", block);
+            }
+            finally
+            {
+                core.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// 切 debug ——Set_Debug 1 后状态显示 Debug：True。
+        /// </summary>
+        [Fact]
+        public void Channel_Should_Toggle_Debug()
+        {
+            K_Core core = new K_Core(true);
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            try
+            {
+                Assert.Contains("OK", Send(core, "Set_Debug 1"));
+                Assert.Contains("Debug：True", Send(core, "Get_Status"));
+            }
+            finally
+            {
+                core.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// 拉日志——无告警时为空块，但仍以哨兵结束（通道可达）。
+        /// </summary>
+        [Fact]
+        public void Channel_Should_Answer_Pull_Logs()
+        {
+            K_Core core = new K_Core(true);
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            try
+            {
+                string block = Send(core, "Pull_Logs");
+                Assert.NotNull(block);
+            }
+            finally
+            {
+                core.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// 发一条命令并收一块响应——每命令单独开连接，避免会话状态残留。
+        /// </summary>
+        /// <param name="core">目标内核。</param>
+        /// <param name="command">命令原文。</param>
+        /// <returns>响应块正文（不含哨兵行）。</returns>
+        private static string Send(K_Core core, string command)
+        {
+            string pipe_name = core.Observation.Registry!.Pipe_Name;
+            UTF8Encoding encoding = new UTF8Encoding(false);
+            using (NamedPipeClientStream client = new NamedPipeClientStream(".", pipe_name, PipeDirection.InOut))
+            {
+                client.Connect(2000);
+                using (StreamReader reader = new StreamReader(client, encoding))
+                using (StreamWriter writer = new StreamWriter(client, encoding))
+                {
+                    writer.NewLine = "\n";
+                    writer.AutoFlush = true;
+                    writer.WriteLine(command);
+                    return Read_Block(reader);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 读一块响应——直到哨兵行。
+        /// </summary>
+        /// <param name="reader">会话读取器。</param>
+        /// <returns>块正文。</returns>
+        private static string Read_Block(StreamReader reader)
+        {
+            StringBuilder builder = new StringBuilder();
+            while (true)
+            {
+                string? line = reader.ReadLine();
+                if (line == null)
+                {
+                    break;
+                }
+                if (string.Equals(line, "__END__", StringComparison.Ordinal) == true)
+                {
+                    break;
+                }
+                builder.Append(line);
+                builder.Append("\n");
+            }
+            return builder.ToString();
+        }
+    }
+}

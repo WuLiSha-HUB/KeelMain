@@ -104,7 +104,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Push_Ten_Frames_Should_Tick_Ten_Times()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
 
             Fake_Cats_Unit unit = new Fake_Cats_Unit();
             Tick_Handle handle = core.Register_Cats(unit);
@@ -141,7 +141,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Push_Before_Start_Should_Be_Rejected()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Assert.Equal(Core_State.Stopped, core.Core_State);
             Assert.Equal(Push_Result.Push_Rejected_Stopped, core.Push_Frame(default(Frame_Row)));
             Assert.Equal(-1, core.Frame_Index);
@@ -155,7 +155,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Data_Space_Should_Register_And_Report()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             core.Data.Add_Block_Long(1000, 4, "单位坐标");
             core.Data.Add_Block_Int(0, 2, "玩家位置");
 
@@ -180,7 +180,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Unregister_Should_Stop_Ticking()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Fake_Cats_Unit unit = new Fake_Cats_Unit();
             Tick_Handle handle = core.Register_Cats(unit);
 

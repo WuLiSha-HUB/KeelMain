@@ -47,14 +47,20 @@ namespace Keel_Main
         /// 账本与待办表互斥锁。
         /// </summary>
         private readonly object _lock;
+        /// <summary>
+        /// 统一出声出口——内核注入。
+        /// </summary>
+        private K_Log_Port _log;
 
         /// <summary>
         /// 构造探针账本。
         /// </summary>
         /// <param name="core">取值来源。</param>
-        public K_Probe_Log(I_Core core)
+        /// <param name="log">统一出声出口。</param>
+        public K_Probe_Log(I_Core core, K_Log_Port log)
         {
             _core = core;
+            _log = log;
             _entries = new List<string>();
             _pending_kinds = new List<int>();
             _pending_labels = new List<int>();
@@ -96,7 +102,7 @@ namespace Keel_Main
             {
                 if (_pending_kinds.Count >= Max_Request_Per_Frame)
                 {
-                    Trace.TraceError("K_Probe_Log | 单帧探针请求超限，本条被丢弃 | frame=" + span.Frame_Index.ToString() + " | kind=" + kind.ToString());
+                    _log.Alarm("K_Probe_Log | 单帧探针请求超限，本条被丢弃 | frame=" + span.Frame_Index.ToString() + " | kind=" + kind.ToString());
                     return;
                 }
                 _pending_kinds.Add(kind);
@@ -199,7 +205,7 @@ namespace Keel_Main
                 builder.Append(_core.Get_Frame_View());
                 return builder.ToString();
             }
-            Trace.TraceError("K_Probe_Log | 未知探针种类 | frame=" + frame_index.ToString() + " | kind=" + kind.ToString());
+            _log.Alarm("K_Probe_Log | 未知探针种类 | frame=" + frame_index.ToString() + " | kind=" + kind.ToString());
             return string.Empty;
         }
 

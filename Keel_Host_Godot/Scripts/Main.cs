@@ -306,7 +306,7 @@ namespace Keel_Host_Godot
         {
             _buffer = new Host_Input_Buffer();
             _pump = new Host_Frame_Pump();
-            _core = new K_Core();
+            _core = new K_Core(true);
             _main_menu = new Main_Menu_State();
             _router = new Host_Command_Router(_core, Info_Lines.Length, Info_Visible_Lines);
 

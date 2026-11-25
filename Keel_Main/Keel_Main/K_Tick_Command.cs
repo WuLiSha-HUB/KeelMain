@@ -25,14 +25,20 @@ namespace Keel_Main
         /// 登记表访问锁——登记在装配期、派发在核线程，两侧互斥。
         /// </summary>
         private readonly object _lock;
+        /// <summary>
+        /// 统一出声出口——内核注入。
+        /// </summary>
+        private K_Log_Port _log;
 
         /// <summary>
         /// 构造空派发表。
         /// </summary>
-        public K_Tick_Command()
+        /// <param name="log">统一出声出口。</param>
+        public K_Tick_Command(K_Log_Port log)
         {
             _handlers = new Dictionary<int, I_Command_Handler>();
             _lock = new object();
+            _log = log;
         }
 
         /// <summary>
@@ -46,7 +52,7 @@ namespace Keel_Main
             {
                 if (_handlers.ContainsKey(handler.System_Id) == true)
                 {
-                    Trace.TraceError("K_Tick_Command | 系统段重复登记 | system=" + handler.System_Id.ToString());
+                    _log.Alarm("K_Tick_Command | 系统段重复登记 | system=" + handler.System_Id.ToString());
                     return false;
                 }
                 _handlers.Add(handler.System_Id, handler);
@@ -69,7 +75,7 @@ namespace Keel_Main
             }
             if (slot_count > Max_Slot_Count)
             {
-                Trace.TraceError("K_Tick_Command | 槽数越界，超出部分不派发 | frame=" + span.Frame_Index.ToString() + " | slot_count=" + slot_count.ToString());
+                _log.Alarm("K_Tick_Command | 槽数越界，超出部分不派发 | frame=" + span.Frame_Index.ToString() + " | slot_count=" + slot_count.ToString());
                 slot_count = Max_Slot_Count;
             }
             // [段2] 按槽序逐槽派发
@@ -101,7 +107,7 @@ namespace Keel_Main
             }
             if (found == false || handler == null)
             {
-                Trace.TraceError("K_Tick_Command | 未登记的系统段 | frame=" + span.Frame_Index.ToString() + " | op=" + slot.Op.ToString() + " | system=" + system_id.ToString());
+                _log.Alarm("K_Tick_Command | 未登记的系统段 | frame=" + span.Frame_Index.ToString() + " | op=" + slot.Op.ToString() + " | system=" + system_id.ToString());
                 return;
             }
             // [段3] 单槽调用——异常只废掉本槽，同帧其余槽照常派发
@@ -111,7 +117,7 @@ namespace Keel_Main
             }
             catch (Exception ex)
             {
-                Trace.TraceError("K_Tick_Command | 命令处理异常 | frame=" + span.Frame_Index.ToString() + " | op=" + slot.Op.ToString() + " | " + ex.GetType().Name + ": " + ex.Message);
+                _log.Alarm("K_Tick_Command | 命令处理异常 | frame=" + span.Frame_Index.ToString() + " | op=" + slot.Op.ToString() + " | " + ex.GetType().Name + ": " + ex.Message);
             }
         }
 

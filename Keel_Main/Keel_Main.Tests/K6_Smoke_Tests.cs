@@ -103,7 +103,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Probe_Should_Record_At_Frame_End()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             core.Data.Add_Block_Int(1000, 1, "计数");
             core.Register_Cats(new Counter_Cats(1000));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
@@ -129,7 +129,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dump_All_Should_Emit_All_Three_Sources()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             core.Data.Add_Block_Long(2000, 2, "单位坐标");
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
@@ -163,7 +163,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Probe_Log_Should_Keep_Last_512_Entries()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             core.Data.Add_Block_Int(1000, 1, "计数");
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
@@ -188,7 +188,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Probe_System_Segment_Should_Be_Reserved()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Assert.Equal(Control_Result.Control_Fail_Invalid, core.Register_Command(new Probe_Impostor()));
             core.Dispose();
         }
@@ -200,7 +200,7 @@ namespace Keel_Main.Tests
         /// <returns>整区打包串。</returns>
         private static string Run_Script(bool with_probe)
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             core.Data.Add_Block_Int(1000, 2, "计数");
             core.Data.Add_Block_Long(2000, 1, "坐标");
             core.Data.Add_Block_Str(3000, 2, "名称");

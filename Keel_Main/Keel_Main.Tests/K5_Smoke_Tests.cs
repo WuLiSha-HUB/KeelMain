@@ -245,7 +245,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Order_Sections()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Stub_State state = new Stub_State("state_main");
             Stub_Modal modal = new Stub_Modal("modal_help");
             Stub_Cats cats = new Stub_Cats("cats_counter");
@@ -277,7 +277,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Keep_Blocked_State_Section()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Stub_State state = new Stub_State("state_main");
             Stub_Modal modal = new Stub_Modal("modal_help");
             Stub_Cats cats = new Stub_Cats("cats_counter");
@@ -305,7 +305,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Isolate_Throwing_Unit()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Throwing_State bad = new Throwing_State();
             Stub_Cats cats = new Stub_Cats("cats_counter");
             Assert.Equal(Control_Result.Control_OK, core.State_Set(bad));

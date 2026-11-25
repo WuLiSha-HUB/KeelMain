@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Keel_Console 观测台（WinForms GUI）。
+       开发期工具，只在开发机（Windows）运行，不随游戏发布——不触「平台无关」约束。
+       🔴 纯消费者：零 Keel 工程引用——它读实例卡与通道响应文本，不引内核类型。 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Keel_Console</RootNamespace>
+    <AssemblyName>Keel_Console</AssemblyName>
+  </PropertyGroup>
+
+  <!-- 测试访问 console 内部成员（发现器 / 通道客户端 / 卡片为 internal） -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Keel_Console.Tests" />
+  </ItemGroup>
+
+</Project>

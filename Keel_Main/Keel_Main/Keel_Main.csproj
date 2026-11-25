@@ -11,4 +11,9 @@
     <ProjectReference Include="..\..\Keel_Tree\Keel_Tree\Keel_Tree.csproj" />
   </ItemGroup>
 
+  <!-- 测试访问内核内部成员（观测模块 / 日志端口为 internal） -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Keel_Main.Tests" />
+  </ItemGroup>
+
 </Project>

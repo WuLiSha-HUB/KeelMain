@@ -77,7 +77,7 @@ namespace Keel_Bench
         {
             for (int round = 0; round < 2; round = round + 1)
             {
-                K_Core core = new K_Core();
+                K_Core core = new K_Core(false);
                 assemble(core);
                 core.Start("bench");
                 Frame_Row[] rows = build_rows();

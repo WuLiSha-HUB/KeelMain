@@ -235,7 +235,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dispatch_Should_Route_By_System_Segment()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Fake_Handler first = new Fake_Handler(1);
             Fake_Handler second = new Fake_Handler(2);
             Assert.Equal(Control_Result.Control_OK, core.Register_Command(first));
@@ -267,7 +267,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dispatch_Should_Keep_Slot_Order()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Fake_Handler handler = new Fake_Handler(1);
             Assert.Equal(Control_Result.Control_OK, core.Register_Command(handler));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
@@ -292,7 +292,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dispatch_Should_Skip_Unknown_And_Empty_Slots()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Fake_Handler handler = new Fake_Handler(1);
             Assert.Equal(Control_Result.Control_OK, core.Register_Command(handler));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
@@ -315,7 +315,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dispatch_Should_Isolate_Handler_Exception()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Throwing_Handler thrower = new Throwing_Handler();
             Fake_Handler handler = new Fake_Handler(1);
             Assert.Equal(Control_Result.Control_OK, core.Register_Command(thrower));
@@ -342,7 +342,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Register_Command_Should_Reject_Invalid_Duplicate_And_Running()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Assert.Equal(Control_Result.Control_Fail_Invalid, core.Register_Command(null!));
 
             Fake_Handler first = new Fake_Handler(1);
@@ -362,7 +362,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dual_Role_Instance_Should_Serve_Both_Channels()
         {
-            K_Core core = new K_Core();
+            K_Core core = new K_Core(false);
             Fake_Dual_Unit unit = new Fake_Dual_Unit();
             Assert.Equal(Control_Result.Control_OK, core.Register_Command(unit));
             core.Register_Cats(unit);

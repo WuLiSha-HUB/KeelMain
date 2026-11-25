@@ -1,0 +1,75 @@
+﻿using System;
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
+using System.Threading;
+using Keel_Console;
+using Xunit;
+
+namespace Keel_Console.Tests
+{
+    /// <summary>
+    /// 通道客户端冒烟——起一个假服务端（本进程内），验证请求-应答与哨兵分块。
+    /// </summary>
+    public class KC_Channel_Tests
+    {
+        /// <summary>
+        /// 假服务端——接一次连接，回一条固定正文 + 哨兵。
+        /// </summary>
+        private sealed class Fake_Server
+        {
+            /// <summary>管道名。</summary>
+            public string Pipe_Name = string.Empty;
+
+            /// <summary>应答正文（不含量词行）。</summary>
+            public string Response_Body = string.Empty;
+
+            /// <summary>收到的命令原文。</summary>
+            public string Received_Command = string.Empty;
+
+            /// <summary>服务循环——等连接、读命令、写正文 + 哨兵。</summary>
+            public void Serve()
+            {
+                UTF8Encoding encoding = new UTF8Encoding(false);
+                using (NamedPipeServerStream pipe = new NamedPipeServerStream(Pipe_Name, PipeDirection.InOut, 1))
+                {
+                    pipe.WaitForConnection();
+                    using (StreamReader reader = new StreamReader(pipe, encoding))
+                    using (StreamWriter writer = new StreamWriter(pipe, encoding))
+                    {
+                        writer.NewLine = "\n";
+                        writer.AutoFlush = true;
+                        string? command = reader.ReadLine();
+                        Received_Command = command ?? string.Empty;
+                        writer.Write(Response_Body);
+                        writer.Write("\n");
+                        writer.Write("__END__");
+                        writer.Write("\n");
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 发命令收块——正文被读到、哨兵被剥掉、命令被服务端收到。
+        /// </summary>
+        [Fact]
+        public void Send_Should_Read_Response_Block()
+        {
+            Fake_Server server = new Fake_Server();
+            server.Pipe_Name = "kc_test_" + Guid.NewGuid().ToString("N");
+            server.Response_Body = "————Core——————\nRun_State：Running";
+            Thread thread = new Thread(new ThreadStart(server.Serve));
+            thread.IsBackground = true;
+            thread.Start();
+
+            string block = KC_Channel_Client.Send(server.Pipe_Name, KC_Channel_Client.Command_Pull_Core, 2000);
+            thread.Join(2000);
+
+            Assert.Equal("Pull_Core", server.Received_Command);
+            Assert.Contains("————Core——————", block);
+            Assert.Contains("Run_State：Running", block);
+            Assert.DoesNotContain("__END__", block);
+        }
+    }
+}
