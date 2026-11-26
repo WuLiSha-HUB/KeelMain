@@ -27,6 +27,10 @@ namespace Keel_Main
         /// 空种子映射值——内核不自造随机、不读时钟。
         /// </summary>
         private const string Unset_Seed = "unset";
+        /// <summary>
+        /// 退出宽限期（毫秒）——接入开时，内核排空后保留通道与实例卡等待这段时间，给 console 一个拉取窗口。
+        /// </summary>
+        private const int Shutdown_Grace_Ms = 2000;
 
         /// <summary>
         /// 池 / 状态 / 统计字段的互斥锁。
@@ -551,13 +555,11 @@ namespace Keel_Main
             _probe.Clear();
         }
 
-        /// <summary>
-        /// 优雅关闭：拒收 → 唤醒 → 排空队列（逐帧执行完）→ 退出内核线程 → 释放。
-        /// 同步返回，不设超时——某帧卡死属业务缺陷，由日志暴露。
-        /// </summary>
+        /// <summary>优雅关闭：封闭帧入口 → 唤醒 → 排空队列（逐帧执行完）→ 退出内核线程 → 退场宽限期（接入开时保留通道与实例卡 2000 ms，给 console 一个拉取窗口）→ 停观察面与日志。宽限期为固定时长，其余环节不设超时——某帧卡死属业务缺陷，由日志暴露。</summary>
         public void Dispose()
         {
             Thread? thread;
+            // [段1] 封闭帧入口并唤醒内核线程
             lock (_pool_lock)
             {
                 if (_disposed == true)
@@ -569,6 +571,7 @@ namespace Keel_Main
                 thread = _core_thread;
                 _wake.Set();
             }
+            // [段2] 等内核线程排空已入池的帧
             if (thread != null)
             {
                 thread.Join();
@@ -578,6 +581,12 @@ namespace Keel_Main
                 _state = Keel_Tree.Core_State.Stopped;
                 _core_thread = null;
             }
+            // [段3] 退场宽限期——通道与实例卡仍存活，给 console 一个拉取窗口
+            if (_observation.Enabled == true)
+            {
+                Thread.Sleep(Shutdown_Grace_Ms);
+            }
+            // [段4] 停观察面与日志——日志在此做最后一次全量落盘
             _observation.Dispose();
             _log.Dispose();
             _wake.Dispose();

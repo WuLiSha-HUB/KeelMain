@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
+using System.Threading;
 using Keel_Main;
 using Keel_Tree;
 using Xunit;
@@ -119,6 +121,59 @@ namespace Keel_Main.Tests
                 builder.Append("\n");
             }
             return builder.ToString();
+        }
+        /// <summary>
+        /// 退场宽限期内通道仍可应答——Dispose 在后台线程执行，其间发 Pull_Logs 应收到排空前写入的最后一条。
+        /// </summary>
+        [Fact]
+        public void Channel_Should_Answer_During_Shutdown_Grace()
+        {
+            K_Core core = new K_Core(true);
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            core.Log.Log_Write(Log_Levels.Log_Level_Info, "Grace_Test", "tail_marker");
+            string pipe_name = core.Observation.Registry!.Pipe_Name;
+
+            Thread disposer = new Thread(Dispose_Core);
+            disposer.Start(core);
+            Thread.Sleep(400);
+
+            UTF8Encoding encoding = new UTF8Encoding(false);
+            using (NamedPipeClientStream client = new NamedPipeClientStream(".", pipe_name, PipeDirection.InOut))
+            {
+                client.Connect(2000);
+                using (StreamReader reader = new StreamReader(client, encoding))
+                using (StreamWriter writer = new StreamWriter(client, encoding))
+                {
+                    writer.NewLine = "\n";
+                    writer.AutoFlush = true;
+                    writer.WriteLine("Command:Pull_Logs");
+                    string block = Read_Block(reader);
+                    Assert.Contains("tail_marker", block);
+                }
+            }
+            disposer.Join();
+        }
+        /// <summary>
+        /// 接入关时无观察面可等——Dispose 立即返回，不耗宽限期。
+        /// </summary>
+        [Fact]
+        public void Dispose_Should_Not_Wait_When_Observation_Off()
+        {
+            K_Core core = new K_Core(false);
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Stopwatch watch = Stopwatch.StartNew();
+            core.Dispose();
+            watch.Stop();
+            Assert.True(watch.ElapsedMilliseconds < 1000);
+        }
+        /// <summary>
+        /// 后台执行内核销毁——供宽限期用例在 Dispose 进行中发请求。
+        /// </summary>
+        /// <param name="state">目标内核。</param>
+        private static void Dispose_Core(object? state)
+        {
+            K_Core core = (K_Core)state!;
+            core.Dispose();
         }
     }
 }

@@ -378,6 +378,30 @@ namespace Keel_Main.Tests
             Assert.Single(unit.Get_Ticks());
             core.Dispose();
         }
+        /// <summary>
+        /// 来源为玩家的指令派发时出声一条——含帧号、来源与解出的系统段 / 指令号；来源为内核的不出声。
+        /// </summary>
+        [Fact]
+        public void Dispatch_Should_Log_Player_Sourced_Command()
+        {
+            K_Core core = new K_Core(false);
+            Fake_Handler handler = new Fake_Handler(1);
+            Assert.Equal(Control_Result.Control_OK, core.Register_Command(handler));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+
+            Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(2,
+                Build_Slot(0, 1, 1, 11, 0),
+                Build_Slot(-1, 1, 1, 22, 0))));
+            Assert.True(Wait_For_Drain(core, 3000));
+
+            K_Log log = (K_Log)core.Log;
+            int count;
+            string pulled = log.Pull_Logs(out count);
+
+            Assert.Contains("玩家指令 ｜ frame=0 ｜ owner=0 ｜ system=1 ｜ cmd=1", pulled);
+            Assert.Equal(2, pulled.Split("玩家指令").Length);
+            core.Dispose();
+        }
 
         /// <summary>
         /// 构造一条指令槽。

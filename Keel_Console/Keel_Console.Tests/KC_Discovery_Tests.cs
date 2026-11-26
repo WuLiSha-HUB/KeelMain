@@ -76,5 +76,31 @@ namespace Keel_Console.Tests
                 File.Delete(dead_path);
             }
         }
+        /// <summary>
+        /// 清理——心跳超清理阈值的残留卡被删除；死但未超阈值的卡保留文件（仅不进列表）。
+        /// </summary>
+        [Fact]
+        public void Scan_Should_Remove_Stale_Card_Past_Clean_Threshold()
+        {
+            KC_Discovery discovery = new KC_Discovery();
+            Directory.CreateDirectory(discovery.Dir);
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            string stale_path = Path.Combine(discovery.Dir, "999003_1.card");
+            string dead_path = Path.Combine(discovery.Dir, "999004_1.card");
+            File.WriteAllText(stale_path, "#Keel\nProtocol:0.10\nKind:Obs_Card\n#Card\nPid:999003\nPipe_Name:keel_obs_999003_1\nHeartbeat_Ms:" + (now - 60000).ToString() + "\n");
+            File.WriteAllText(dead_path, "#Keel\nProtocol:0.10\nKind:Obs_Card\n#Card\nPid:999004\nPipe_Name:keel_obs_999004_1\nHeartbeat_Ms:" + (now - 5000).ToString() + "\n");
+            try
+            {
+                discovery.Scan();
+                Assert.False(File.Exists(stale_path));
+                Assert.True(File.Exists(dead_path));
+                Assert.Equal(0, discovery.Remove_Failed_Count);
+            }
+            finally
+            {
+                File.Delete(stale_path);
+                File.Delete(dead_path);
+            }
+        }
     }
 }

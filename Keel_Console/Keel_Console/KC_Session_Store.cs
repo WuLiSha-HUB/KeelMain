@@ -166,9 +166,7 @@ namespace Keel_Console
             return null;
         }
 
-        /// <summary>
-        /// 排序——活动实例在前（按实例 ID 升序），已死的在后（按最后心跳时刻升序，先死的在前）。
-        /// </summary>
+        /// <summary>排序——活动实例在前（按实例 ID 升序），已死的在后（按最后心跳时刻升序，先死的在前）；心跳相同时按实例 ID 兜底，保证全序（List.Sort 不稳定，键相等会让顺序每轮抖动）。</summary>
         /// <param name="a">左会话。</param>
         /// <param name="b">右会话。</param>
         /// <returns>比较结果。</returns>
@@ -186,7 +184,14 @@ namespace Keel_Console
             {
                 return a.Instance_Id.CompareTo(b.Instance_Id);
             }
-            return a.Heartbeat_Ms.CompareTo(b.Heartbeat_Ms);
+            int by_heartbeat = a.Heartbeat_Ms.CompareTo(b.Heartbeat_Ms);
+            if (by_heartbeat != 0)
+            {
+                return by_heartbeat;
+            }
+            // 心跳相同时按实例 ID 兜底——比较函数必须构成全序；List.Sort 不稳定，
+            // 键相等即顺序无保证，会让列表指纹每轮抖动、界面每秒重建。
+            return a.Instance_Id.CompareTo(b.Instance_Id);
         }
     }
 }

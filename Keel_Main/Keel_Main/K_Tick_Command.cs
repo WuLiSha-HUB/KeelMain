@@ -93,8 +93,15 @@ namespace Keel_Main
             {
                 return;
             }
-            // [段2] 按 Op 高位查处理者
+            // [段2] 解 Op——高 16 位系统段、低 16 位段内指令号
             int system_id = slot.Op >> 16;
+            int command_id = slot.Op & 0xFFFF;
+            // [段3] 记录玩家来源指令——Owner >= 0 即来源为玩家
+            if (slot.Owner >= 0)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Info, "K_Tick_Command", "玩家指令 ｜ frame=" + span.Frame_Index.ToString() + " ｜ owner=" + slot.Owner.ToString() + " ｜ system=" + system_id.ToString() + " ｜ cmd=" + command_id.ToString());
+            }
+            // [段4] 按系统段查处理者
             I_Command_Handler? handler;
             bool found;
             lock (_lock)
@@ -106,7 +113,7 @@ namespace Keel_Main
                 _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "未登记的系统段 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString() + " ｜ system=" + system_id.ToString());
                 return;
             }
-            // [段3] 单槽调用——异常只废掉本槽，同帧其余槽照常派发
+            // [段5] 单槽调用——异常只废掉本槽，同帧其余槽照常派发
             try
             {
                 handler.Handle_Command(span, slot);
