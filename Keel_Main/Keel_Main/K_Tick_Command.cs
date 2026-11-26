@@ -1,58 +1,94 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Keel_Tree;
 
 namespace Keel_Main
 {
     /// <summary>
-    /// 指令派发表——系统段到处理者的登记，以及帧内 Dispatch 阶段按槽序派发。
-    /// 登记只允许发生在装配期（由 K_Core 把关）；逐帧派发在核线程执行。
+    /// 指令注册表——指令码到单元的登记，以及帧内 Dispatch 阶段按槽序派发。
+    /// 键是指令码（Op 两级编码合成的一个 int），不是系统段：同段不同码可以各归各的单元。
+    /// 表内容由内核在「生效单元集合」变化时整体重建——注册与实例生命周期同源。
     /// </summary>
     internal sealed class K_Tick_Command
     {
-
         /// <summary>
-        /// 系统段到处理者的登记表。
+        /// 指令码到单元的登记表。
         /// </summary>
-        private readonly Dictionary<int, I_Command_Handler> _handlers;
+        private readonly Dictionary<int, I_Tick_Unit> _owners;
 
         /// <summary>
-        /// 登记表访问锁——登记在装配期、派发在核线程，两侧互斥。
+        /// 登记表访问锁——重建在帧末、派发在核线程，两侧互斥。
         /// </summary>
         private readonly object _lock;
+
         /// <summary>
         /// 统一出声出口——内核注入。
         /// </summary>
-        private I_Log _log;
+        private readonly I_Log _log;
 
         /// <summary>
-        /// 构造空派发表。
+        /// 构造空注册表。
         /// </summary>
         /// <param name="log">统一出声出口。</param>
         public K_Tick_Command(I_Log log)
         {
-            _handlers = new Dictionary<int, I_Command_Handler>();
+            _owners = new Dictionary<int, I_Tick_Unit>();
             _lock = new object();
             _log = log;
         }
 
         /// <summary>
-        /// 登记一个处理者——同一系统段只允许一个；重复即拒绝并出声。
+        /// 预检一批指令码是否与在册单元冲突——创建前调用，冲突即拒绝创建。
         /// </summary>
-        /// <param name="handler">命令处理者。</param>
-        /// <returns>登记成功返回 true；系统段已被占用返回 false。</returns>
-        public bool Add(I_Command_Handler handler)
+        /// <param name="codes">待登记的指令码清单。</param>
+        /// <returns>存在冲突返回 true。</returns>
+        public bool Would_Conflict(IReadOnlyList<int> codes)
         {
             lock (_lock)
             {
-                if (_handlers.ContainsKey(handler.System_Id) == true)
+                for (int i = 0; i < codes.Count; i = i + 1)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "系统段重复登记 ｜ system=" + handler.System_Id.ToString());
-                    return false;
+                    if (_owners.ContainsKey(codes[i]) == true)
+                    {
+                        return true;
+                    }
+                    for (int j = 0; j < i; j = j + 1)
+                    {
+                        if (codes[j] == codes[i])
+                        {
+                            return true;
+                        }
+                    }
                 }
-                _handlers.Add(handler.System_Id, handler);
-                return true;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 整体重建注册表——按生效单元集合重算全部指令码归属。
+        /// 同码冲突出声后保留先到者（创建路径已预检，此处是兜底）。
+        /// </summary>
+        /// <param name="units">当前生效的单元集合。</param>
+        public void Rebuild(IReadOnlyList<I_Tick_Unit> units)
+        {
+            lock (_lock)
+            {
+                _owners.Clear();
+                for (int i = 0; i < units.Count; i = i + 1)
+                {
+                    I_Tick_Unit unit = units[i];
+                    IReadOnlyList<int> codes = unit.Get_Command_Codes();
+                    for (int j = 0; j < codes.Count; j = j + 1)
+                    {
+                        int code = codes[j];
+                        if (_owners.ContainsKey(code) == true)
+                        {
+                            _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "指令码冲突 ｜ op=" + code.ToString() + " ｜ unit=" + unit.Unit_Name);
+                            continue;
+                        }
+                        _owners.Add(code, unit);
+                    }
+                }
             }
         }
 
@@ -82,7 +118,7 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 派发单个槽——空槽静默跳过，未注册系统段与处理异常各自出声后跳过本槽。
+        /// 派发单个槽——空槽静默跳过，未登记指令码与处理异常各自出声后跳过本槽。
         /// </summary>
         /// <param name="span">本帧入参。</param>
         /// <param name="slot">待派发的槽。</param>
@@ -93,34 +129,41 @@ namespace Keel_Main
             {
                 return;
             }
-            // [段2] 解 Op——高 16 位系统段、低 16 位段内指令号
-            int system_id = slot.Op >> 16;
-            int command_id = slot.Op & 0xFFFF;
-            // [段3] 记录玩家来源指令——Owner >= 0 即来源为玩家
+            // [段2] 记录玩家来源指令——Owner >= 0 即来源为玩家
             if (slot.Owner >= 0)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Info, "K_Tick_Command", "玩家指令 ｜ frame=" + span.Frame_Index.ToString() + " ｜ owner=" + slot.Owner.ToString() + " ｜ system=" + system_id.ToString() + " ｜ cmd=" + command_id.ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Info, "K_Tick_Command", "玩家指令 ｜ frame=" + span.Frame_Index.ToString() + " ｜ owner=" + slot.Owner.ToString() + " ｜ system=" + (slot.Op >> 16).ToString() + " ｜ cmd=" + (slot.Op & 0xFFFF).ToString());
             }
-            // [段4] 按系统段查处理者
-            I_Command_Handler? handler;
-            bool found;
+            // [段3] 按指令码查归属单元
+            I_Tick_Unit? owner;
             lock (_lock)
             {
-                found = _handlers.TryGetValue(system_id, out handler);
+                bool found = _owners.TryGetValue(slot.Op, out owner);
+                if (found == false)
+                {
+                    owner = null;
+                }
             }
-            if (found == false || handler == null)
+            if (owner == null)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "未登记的系统段 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString() + " ｜ system=" + system_id.ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "未登记的指令码 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString());
+                return;
+            }
+            // [段4] 取该单元的委托——未实现该码即出声跳过
+            Unit_Command_Delegate? handler = owner.Get_Command_Delegate(slot.Op);
+            if (handler == null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "单元未提供该指令码的委托 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString() + " ｜ unit=" + owner.Unit_Name);
                 return;
             }
             // [段5] 单槽调用——异常只废掉本槽，同帧其余槽照常派发
             try
             {
-                handler.Handle_Command(span, slot);
+                handler(span, slot);
             }
             catch (Exception ex)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "K_Tick_Command", "命令处理异常 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString() + " ｜ " + ex.GetType().Name + ": " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "K_Tick_Command", "指令处理异常 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString() + " ｜ unit=" + owner.Unit_Name + " ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
         }
     }

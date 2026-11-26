@@ -80,6 +80,61 @@ namespace Keel_Main.Tests
             {
                 return "#Fake_State\nCount:" + Get_Frames().Count.ToString() + "\n";
             }
+            /// <summary>
+            /// 实例号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _unit_id;
+            /// <summary>
+            /// 类型号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _type_id;
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return _unit_id;
+                }
+            }
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return _type_id;
+                }
+            }
+            /// <summary>
+            /// 写入实例身份——内核创建路径调用一次。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                _unit_id = unit_id;
+                _type_id = type_id;
+            }
+            /// <summary>
+            /// 本单元响应的指令码清单——替身不接指令，返回空清单。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+            /// <summary>
+            /// 取指令码处理委托——替身不接指令，一律返回 null。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>null。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
         }
 
         /// <summary>
@@ -91,6 +146,53 @@ namespace Keel_Main.Tests
             /// 被调用时的帧号记录（跨线程访问，自带锁）。
             /// </summary>
             private readonly List<int> _frames;
+            /// <summary>
+            /// 实例号——内核创建路径写入，创建后不变。
+            /// </summary>
+            public int Unit_ID
+            {
+                get;
+                private set;
+            }
+            /// <summary>
+            /// 类型号——内核创建路径写入，创建后不变。
+            /// </summary>
+            public int Type_ID
+            {
+                get;
+                private set;
+            }
+            /// <summary>
+            /// 写入实例身份——只生效一次。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                if (Unit_ID > 0)
+                {
+                    return;
+                }
+                Unit_ID = unit_id;
+                Type_ID = type_id;
+            }
+            /// <summary>
+            /// 本单元响应的指令码清单——替身不接指令。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+            /// <summary>
+            /// 取指令处理委托——替身无委托。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>null。</returns>
+            public Keel_Tree.Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
 
             /// <summary>
             /// 构造记录器。
@@ -162,6 +264,53 @@ namespace Keel_Main.Tests
             /// 被调用时的帧号记录（跨线程访问，自带锁）。
             /// </summary>
             private readonly List<int> _frames;
+            /// <summary>
+            /// 实例号——内核创建路径写入，创建后不变。
+            /// </summary>
+            public int Unit_ID
+            {
+                get;
+                private set;
+            }
+            /// <summary>
+            /// 类型号——内核创建路径写入，创建后不变。
+            /// </summary>
+            public int Type_ID
+            {
+                get;
+                private set;
+            }
+            /// <summary>
+            /// 写入实例身份——只生效一次。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                if (Unit_ID > 0)
+                {
+                    return;
+                }
+                Unit_ID = unit_id;
+                Type_ID = type_id;
+            }
+            /// <summary>
+            /// 本单元响应的指令码清单——替身不接指令。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+            /// <summary>
+            /// 取指令处理委托——替身无委托。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>null。</returns>
+            public Keel_Tree.Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
 
             /// <summary>
             /// 构造记录器。
@@ -234,6 +383,53 @@ namespace Keel_Main.Tests
             /// 被调用时的帧号记录（跨线程访问，自带锁）。
             /// </summary>
             private readonly List<int> _frames;
+            /// <summary>
+            /// 实例号——内核创建路径写入，创建后不变。
+            /// </summary>
+            public int Unit_ID
+            {
+                get;
+                private set;
+            }
+            /// <summary>
+            /// 类型号——内核创建路径写入，创建后不变。
+            /// </summary>
+            public int Type_ID
+            {
+                get;
+                private set;
+            }
+            /// <summary>
+            /// 写入实例身份——只生效一次。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                if (Unit_ID > 0)
+                {
+                    return;
+                }
+                Unit_ID = unit_id;
+                Type_ID = type_id;
+            }
+            /// <summary>
+            /// 本单元响应的指令码清单——替身不接指令。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+            /// <summary>
+            /// 取指令处理委托——替身无委托。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>null。</returns>
+            public Keel_Tree.Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
 
             /// <summary>
             /// 构造记录器。
@@ -298,12 +494,66 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
+        /// 控制面动作逐条出声——四类创建 / 销毁的成功路径带身份与单元名，拒绝路径与成功路径可区分。
+        /// </summary>
+        [Fact]
+        public void Control_Plane_Should_Log_Create_And_Destroy()
+        {
+            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Log log = (K_Log)core.Log;
+
+            // 空入参——四类创建一律拒绝
+            I_State_Unit null_state = null!;
+            I_Modal_Unit null_modal = null!;
+            I_Cats_Unit null_cats = null!;
+            Assert.Null(core.Create(null_state));
+            Assert.Null(core.Create(null_modal));
+            Assert.Null(core.Create(null_cats));
+
+            Fake_State_Unit state = new Fake_State_Unit("State_A");
+            Fake_Modal_Unit modal = new Fake_Modal_Unit("Modal_A");
+            Assert.NotNull(core.Create(state));
+            Assert.NotNull(core.Create(modal));
+
+            // 先 dogs 后 cats——身份号按创建序单调递增
+            Fake_Dogs_Unit dogs = new Fake_Dogs_Unit();
+            Fake_Cats_Unit cats = new Fake_Cats_Unit();
+            Assert.NotNull(core.Create(dogs));
+            Assert.NotNull(core.Create(cats));
+
+            Assert.Equal(Control_Result.Control_OK, core.Destroy(modal.Unit_ID));
+            Assert.Equal(Control_Result.Control_OK, core.Destroy(dogs.Unit_ID));
+            Assert.Equal(Control_Result.Control_OK, core.Destroy(cats.Unit_ID));
+            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Destroy(cats.Unit_ID));
+            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Destroy(0));
+            // state 没有销毁入口——替换即退出
+            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Destroy(state.Unit_ID));
+
+            int count;
+            string pulled = log.Pull_Logs(out count);
+
+            Assert.Contains("创建被拒 ｜ 原因=单元为空", pulled);
+            Assert.Contains("创建 state 单元 ｜ unit_id=" + state.Unit_ID.ToString() + " ｜ type_id=" + state.Type_ID.ToString() + " ｜ unit=State_A", pulled);
+            Assert.Contains("创建 modal 单元 ｜ unit_id=" + modal.Unit_ID.ToString() + " ｜ type_id=" + modal.Type_ID.ToString() + " ｜ unit=Modal_A", pulled);
+            Assert.Contains("创建 dogs 单元 ｜ unit_id=" + dogs.Unit_ID.ToString() + " ｜ type_id=" + dogs.Type_ID.ToString() + " ｜ unit=" + dogs.Unit_Name, pulled);
+            Assert.Contains("创建 cats 单元 ｜ unit_id=" + cats.Unit_ID.ToString() + " ｜ type_id=" + cats.Type_ID.ToString() + " ｜ unit=" + cats.Unit_Name, pulled);
+            Assert.Contains("销毁 modal ｜ unit_id=" + modal.Unit_ID.ToString() + " ｜ unit=Modal_A", pulled);
+            Assert.Contains("销毁 dogs 单元 ｜ unit_id=" + dogs.Unit_ID.ToString(), pulled);
+            Assert.Contains("销毁 cats 单元 ｜ unit_id=" + cats.Unit_ID.ToString(), pulled);
+            Assert.Contains("销毁被拒 ｜ unit_id=" + cats.Unit_ID.ToString() + " ｜ 原因=实例号不存在或不属于本内核", pulled);
+            Assert.Contains("销毁被拒 ｜ unit_id=0 ｜ 原因=实例号无效", pulled);
+            Assert.Contains("销毁被拒 ｜ unit_id=" + state.Unit_ID.ToString() + " ｜ 原因=state 无销毁入口，替换即退出", pulled);
+
+            core.Dispose();
+        }
+
+        /// <summary>
         /// 四类块注册 + 写值 → 打包 → 另一实例恢复 → 数据一致。
         /// </summary>
         [Fact]
         public void Pack_Should_Roundtrip_All_Block_Types()
         {
-            K_Core source = new K_Core(false);
+            K_Core source = new K_Core(false, new Test_Boot_State());
             source.Data.Add_Block_Int(1000, 3, "单位序号");
             source.Data.Add_Block_Long(2000, 2, "单位坐标");
             source.Data.Add_Block_Bool(3000, 2, "单位存活");
@@ -326,7 +576,7 @@ namespace Keel_Main.Tests
             Assert.Contains("4000:位置|速度", pack);
             source.Dispose();
 
-            K_Core target = new K_Core(false);
+            K_Core target = new K_Core(false, new Test_Boot_State());
             target.Data.Add_Block_Int(1000, 3, "单位序号");
             target.Data.Add_Block_Long(2000, 2, "单位坐标");
             target.Data.Add_Block_Bool(3000, 2, "单位存活");
@@ -348,13 +598,13 @@ namespace Keel_Main.Tests
         [Fact]
         public void Set_Unpack_Should_Reject_Bad_Payloads()
         {
-            K_Core source = new K_Core(false);
+            K_Core source = new K_Core(false, new Test_Boot_State());
             source.Data.Add_Block_Int(1000, 2, "单位序号");
             source.Data.Get_Int(1000)[0] = 5;
             string pack = source.Data.Get_Pack();
             source.Dispose();
 
-            K_Core target = new K_Core(false);
+            K_Core target = new K_Core(false, new Test_Boot_State());
             target.Data.Add_Block_Int(1000, 2, "单位序号");
 
             Assert.Equal(Unpack_Result.Unpack_Fail_Format, target.Data.Set_Unpack(""));
@@ -377,10 +627,10 @@ namespace Keel_Main.Tests
         [Fact]
         public void State_Set_Should_Switch_At_Frame_End()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             Fake_State_Unit first = new Fake_State_Unit("First");
             Fake_State_Unit second = new Fake_State_Unit("Second");
-            Assert.Equal(Control_Result.Control_OK, core.State_Set(first));
+            Assert.NotNull(core.Create(first));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Frame_Row[] head = new Frame_Row[3];
@@ -388,7 +638,7 @@ namespace Keel_Main.Tests
             Assert.True(Wait_For_Drain(core, 3000));
             Assert.Equal(3, first.Get_Frames().Count);
 
-            Assert.Equal(Control_Result.Control_OK, core.State_Set(second));
+            Assert.NotNull(core.Create(second));
             Frame_Row[] tail = new Frame_Row[3];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(tail));
             Assert.True(Wait_For_Drain(core, 3000));
@@ -410,16 +660,16 @@ namespace Keel_Main.Tests
         [Fact]
         public void Modal_Should_Block_State_And_Dogs()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             Fake_State_Unit state = new Fake_State_Unit("Main");
             Fake_Modal_Unit modal = new Fake_Modal_Unit("Pause");
             Fake_Dogs_Unit dogs = new Fake_Dogs_Unit();
             Fake_Cats_Unit cats = new Fake_Cats_Unit();
 
-            Assert.Equal(Control_Result.Control_OK, core.State_Set(state));
-            core.Register_Dogs(dogs);
-            core.Register_Cats(cats);
-            Assert.Equal(Control_Result.Control_OK, core.Modal_Push(modal));
+            Assert.NotNull(core.Create(state));
+            Assert.NotNull(core.Create(dogs));
+            Assert.NotNull(core.Create(cats));
+            Assert.NotNull(core.Create(modal));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Frame_Row[] blocked = new Frame_Row[5];
@@ -431,7 +681,7 @@ namespace Keel_Main.Tests
             Assert.Empty(dogs.Get_Frames());
             Assert.Equal(5, cats.Get_Frames().Count);
 
-            Assert.Equal(Control_Result.Control_OK, core.Modal_Pop());
+            Assert.Equal(Control_Result.Control_OK, core.Destroy(modal.Unit_ID));
             Frame_Row[] resumed = new Frame_Row[4];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(resumed));
             Assert.True(Wait_For_Drain(core, 3000));
@@ -449,15 +699,20 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 控制面返回码:null 与被拒路径。
+        /// 控制面返回码:空入参创建一律拒绝、无效实例号销毁一律失败、按号查询未命中返空。
         /// </summary>
         [Fact]
-        public void Control_Result_Should_Report_Invalid_And_Empty()
+        public void Control_Result_Should_Report_Invalid()
         {
-            K_Core core = new K_Core(false);
-            Assert.Equal(Control_Result.Control_Fail_Invalid, core.State_Set(null!));
-            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Modal_Push(null!));
-            Assert.Equal(Control_Result.Control_Fail_Empty, core.Modal_Pop());
+            K_Core core = new K_Core(false, new Test_Boot_State());
+            Assert.Null(core.Create((I_State_Unit)null!));
+            Assert.Null(core.Create((I_Modal_Unit)null!));
+            Assert.Null(core.Create((I_Cats_Unit)null!));
+            Assert.Null(core.Create((I_Dogs_Unit)null!));
+            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Destroy(0));
+            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Destroy(9999));
+            Assert.Null(core.Get_Unit_By_Id(0));
+            Assert.Null(core.Get_Unit_By_Id(9999));
             core.Dispose();
         }
 
@@ -467,7 +722,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Pack_Should_Be_Rejected_While_Running()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             core.Data.Add_Block_Int(1000, 1, "单位序号");
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             bool pack_rejected = false;

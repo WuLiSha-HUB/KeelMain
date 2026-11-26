@@ -4,13 +4,18 @@ using Keel_Tree;
 namespace Keel_Host_Godot
 {
     /// <summary>
-    /// 测试项目列表态——宿主演示的第二个单层 state，与主菜单互切。
+    /// 测试项目列表态——与主菜单互切。
     /// 条目内容住在数据区（`Block_Test_Items`），View 只报条数；显示编排全归宿主。
     /// </summary>
-    public sealed class Test_List_State : I_State_Unit
+    public sealed class GTS_State_Test_List : GTS_Unit_Base, I_State_Unit
     {
         /// <summary>
-        /// 数据区入口——注入依赖（结构引用），不是演进状态。
+        /// 内核入口——创建下一态用（注入依赖）。
+        /// </summary>
+        private readonly I_Core _core;
+
+        /// <summary>
+        /// 数据区入口——条目统计用（注入依赖，不是演进状态）。
         /// </summary>
         private readonly I_Data_Space _data;
 
@@ -22,16 +27,18 @@ namespace Keel_Host_Godot
         /// <summary>
         /// 构造列表态。
         /// </summary>
+        /// <param name="core">内核入口。</param>
         /// <param name="data">数据区入口。</param>
-        public Test_List_State(I_Data_Space data)
+        public GTS_State_Test_List(I_Core core, I_Data_Space data)
         {
+            _core = core;
             _data = data;
         }
 
         /// <summary>
         /// 单元名。
         /// </summary>
-        public string Unit_Name
+        public override string Unit_Name
         {
             get
             {
@@ -40,19 +47,25 @@ namespace Keel_Host_Godot
         }
 
         /// <summary>
-        /// 每帧推进——列表本身无业务逻辑。
+        /// 每帧推进——返回主菜单的意图到手即换态。
         /// </summary>
         /// <param name="span">本帧入参。</param>
-        public void Tick(Frame_Span span)
+        public override void Tick(Frame_Span span)
         {
             _ticks = _ticks + 1;
+            if (span.Data.Get_Int_Read(Data_Ids.Block_Intent_Flags)[Data_Ids.Intent_Back_Main] == 0)
+            {
+                return;
+            }
+            span.Data.Get_Int(Data_Ids.Block_Intent_Flags)[Data_Ids.Intent_Back_Main] = 0;
+            _core.Create(new GTS_State_Main_Menu(_core));
         }
 
         /// <summary>
         /// 单元信息串。
         /// </summary>
         /// <returns>信息。</returns>
-        public string Get_Unit_Info()
+        public override string Get_Unit_Info()
         {
             return "#state.test_list\nRole:测试项目列表\n";
         }
@@ -61,7 +74,7 @@ namespace Keel_Host_Godot
         /// 画面片段——报驻留帧数与已填条目数。
         /// </summary>
         /// <returns>View 串。</returns>
-        public string Get_View()
+        public override string Get_View()
         {
             ReadOnlySpan<string> items = _data.Get_Str_Read(Data_Ids.Block_Test_Items);
             int filled = 0;

@@ -50,16 +50,6 @@ namespace Keel_Host_Godot
         private Host_Frame_Pump _pump = null!;
 
         /// <summary>
-        /// 命令路由。
-        /// </summary>
-        private Host_Command_Router _router = null!;
-
-        /// <summary>
-        /// 主菜单态。
-        /// </summary>
-        private Main_Menu_State _main_menu = null!;
-
-        /// <summary>
         /// 画面帧诊断显示（左下角小字）。
         /// </summary>
         private Label _frame_label = null!;
@@ -213,7 +203,7 @@ namespace Keel_Host_Godot
             {
                 Take_Shots();
             }
-            if (_router.Quit_Requested == true)
+            if (_core.Data.Get_Int_Read(Data_Ids.Block_Intent_Flags)[Data_Ids.Intent_Quit] != 0)
             {
                 Shutdown();
                 return;
@@ -306,16 +296,16 @@ namespace Keel_Host_Godot
         {
             _buffer = new Host_Input_Buffer();
             _pump = new Host_Frame_Pump();
-            _core = new K_Core(true);
-            _main_menu = new Main_Menu_State();
-            _router = new Host_Command_Router(_core, Info_Lines.Length, Info_Visible_Lines);
+            GTS_State_Boot boot = new GTS_State_Boot();
+            _core = new K_Core(true, boot);
+            boot.Set_Core(_core);
 
             _core.Data.Add_Block_Int(Data_Ids.Block_Scroll_Pos, 1, "人员信息滚动位置");
             _core.Data.Add_Block_Bool(Data_Ids.Block_Window_Visible, 1, "人员信息窗口可见");
             _core.Data.Add_Block_Str(Data_Ids.Block_Test_Items, 8, "测试项目条目");
+            _core.Data.Add_Block_Int(Data_Ids.Block_Intent_Flags, 4, "命令意图标志");
 
-            _core.Register_Command(_router);
-            _core.State_Set(_main_menu);
+            _core.Create(new GTS_Cmd_Unit());
             _core.Start("host_demo");
         }
 

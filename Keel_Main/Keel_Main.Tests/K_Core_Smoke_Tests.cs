@@ -45,6 +45,68 @@ namespace Keel_Main.Tests
             }
 
             /// <summary>
+            /// 实例号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _unit_id;
+
+            /// <summary>
+            /// 类型号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _type_id;
+
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return _unit_id;
+                }
+            }
+
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return _type_id;
+                }
+            }
+
+            /// <summary>
+            /// 写入实例身份——内核创建路径调用一次。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                _unit_id = unit_id;
+                _type_id = type_id;
+            }
+
+            /// <summary>
+            /// 本单元响应的指令码清单——替身不接指令，返回空清单。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+
+            /// <summary>
+            /// 取指令码处理委托——替身不接指令，一律返回 null。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>null。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
+
+            /// <summary>
             /// 取帧号记录副本（加锁快照，供断言使用）。
             /// </summary>
             /// <returns>帧号副本。</returns>
@@ -104,11 +166,11 @@ namespace Keel_Main.Tests
         [Fact]
         public void Push_Ten_Frames_Should_Tick_Ten_Times()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
 
             Fake_Cats_Unit unit = new Fake_Cats_Unit();
-            Tick_Handle handle = core.Register_Cats(unit);
-            Assert.True(handle.Handle_Id > 0);
+            Assert.NotNull(core.Create(unit));
+            Assert.True(unit.Unit_ID > 0);
 
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             Assert.Equal(Core_State.Running, core.Core_State);
@@ -141,7 +203,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Push_Before_Start_Should_Be_Rejected()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             Assert.Equal(Core_State.Stopped, core.Core_State);
             Assert.Equal(Push_Result.Push_Rejected_Stopped, core.Push_Frame(default(Frame_Row)));
             Assert.Equal(-1, core.Frame_Index);
@@ -155,7 +217,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Data_Space_Should_Register_And_Report()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             core.Data.Add_Block_Long(1000, 4, "单位坐标");
             core.Data.Add_Block_Int(0, 2, "玩家位置");
 
@@ -175,14 +237,14 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 注册后注销 → 单元不再被调用。
+        /// 创建后销毁 → 单元不再被调用。
         /// </summary>
         [Fact]
-        public void Unregister_Should_Stop_Ticking()
+        public void Destroy_Should_Stop_Ticking()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             Fake_Cats_Unit unit = new Fake_Cats_Unit();
-            Tick_Handle handle = core.Register_Cats(unit);
+            core.Create(unit);
 
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             Frame_Row[] first = new Frame_Row[3];
@@ -190,8 +252,8 @@ namespace Keel_Main.Tests
             Assert.True(Wait_For_Drain(core, 3000));
             Assert.Equal(3, unit.Get_Frame_Indexes().Count);
 
-            Assert.True(core.Unregister(handle));
-            Assert.False(core.Unregister(handle));
+            Assert.Equal(Control_Result.Control_OK, core.Destroy(unit.Unit_ID));
+            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Destroy(unit.Unit_ID));
 
             Frame_Row[] second = new Frame_Row[2];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(second));

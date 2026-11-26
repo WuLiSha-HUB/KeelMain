@@ -70,6 +70,61 @@ namespace Keel_Main.Tests
             {
                 return "#" + _name + "\nTicks:" + _ticks.ToString() + "\n";
             }
+            /// <summary>
+            /// 实例号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _unit_id;
+            /// <summary>
+            /// 类型号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _type_id;
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return _unit_id;
+                }
+            }
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return _type_id;
+                }
+            }
+            /// <summary>
+            /// 写入实例身份——内核创建路径调用一次。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                _unit_id = unit_id;
+                _type_id = type_id;
+            }
+            /// <summary>
+            /// 本单元响应的指令码清单——替身不接指令，返回空清单。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+            /// <summary>
+            /// 取指令码处理委托——替身不接指令，一律返回 null。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>null。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
         }
 
         /// <summary>
@@ -131,6 +186,61 @@ namespace Keel_Main.Tests
             public string Get_View()
             {
                 return "#" + _name + "\nTicks:" + _ticks.ToString() + "\n";
+            }
+            /// <summary>
+            /// 实例号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _unit_id;
+            /// <summary>
+            /// 类型号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _type_id;
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return _unit_id;
+                }
+            }
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return _type_id;
+                }
+            }
+            /// <summary>
+            /// 写入实例身份——内核创建路径调用一次。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                _unit_id = unit_id;
+                _type_id = type_id;
+            }
+            /// <summary>
+            /// 本单元响应的指令码清单——替身不接指令，返回空清单。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+            /// <summary>
+            /// 取指令码处理委托——替身不接指令，一律返回 null。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>null。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
             }
         }
 
@@ -194,6 +304,61 @@ namespace Keel_Main.Tests
             {
                 return "#" + _name + "\nTicks:" + _ticks.ToString() + "\n";
             }
+            /// <summary>
+            /// 实例号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _unit_id;
+            /// <summary>
+            /// 类型号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _type_id;
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return _unit_id;
+                }
+            }
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return _type_id;
+                }
+            }
+            /// <summary>
+            /// 写入实例身份——内核创建路径调用一次。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                _unit_id = unit_id;
+                _type_id = type_id;
+            }
+            /// <summary>
+            /// 本单元响应的指令码清单——替身不接指令，返回空清单。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+            /// <summary>
+            /// 取指令码处理委托——替身不接指令，一律返回 null。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>null。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
         }
 
         /// <summary>
@@ -237,6 +402,61 @@ namespace Keel_Main.Tests
             {
                 throw new System.InvalidOperationException("View 故意抛错");
             }
+            /// <summary>
+            /// 实例号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _unit_id;
+            /// <summary>
+            /// 类型号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _type_id;
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return _unit_id;
+                }
+            }
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return _type_id;
+                }
+            }
+            /// <summary>
+            /// 写入实例身份——内核创建路径调用一次。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                _unit_id = unit_id;
+                _type_id = type_id;
+            }
+            /// <summary>
+            /// 本单元响应的指令码清单——替身不接指令，返回空清单。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+            /// <summary>
+            /// 取指令码处理委托——替身不接指令，一律返回 null。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>null。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
         }
 
         /// <summary>
@@ -245,13 +465,13 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Order_Sections()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             Stub_State state = new Stub_State("state_main");
             Stub_Modal modal = new Stub_Modal("modal_help");
             Stub_Cats cats = new Stub_Cats("cats_counter");
-            Assert.Equal(Control_Result.Control_OK, core.State_Set(state));
-            Assert.Equal(Control_Result.Control_OK, core.Modal_Push(modal));
-            core.Register_Cats(cats);
+            Assert.NotNull(core.Create(state));
+            Assert.NotNull(core.Create(modal));
+            Assert.NotNull(core.Create(cats));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Frame_Row[] rows = new Frame_Row[2];
@@ -277,13 +497,13 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Keep_Blocked_State_Section()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             Stub_State state = new Stub_State("state_main");
             Stub_Modal modal = new Stub_Modal("modal_help");
             Stub_Cats cats = new Stub_Cats("cats_counter");
-            Assert.Equal(Control_Result.Control_OK, core.State_Set(state));
-            Assert.Equal(Control_Result.Control_OK, core.Modal_Push(modal));
-            core.Register_Cats(cats);
+            Assert.NotNull(core.Create(state));
+            Assert.NotNull(core.Create(modal));
+            Assert.NotNull(core.Create(cats));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Frame_Row[] rows = new Frame_Row[3];
@@ -305,11 +525,11 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Isolate_Throwing_Unit()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             Throwing_State bad = new Throwing_State();
             Stub_Cats cats = new Stub_Cats("cats_counter");
-            Assert.Equal(Control_Result.Control_OK, core.State_Set(bad));
-            core.Register_Cats(cats);
+            Assert.NotNull(core.Create(bad));
+            Assert.NotNull(core.Create(cats));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Frame_Row[] rows = new Frame_Row[1];

@@ -69,31 +69,153 @@ namespace Keel_Main.Tests
             {
                 return "#cats.counter\nTick_Count:1\n";
             }
-        }
-
-        /// <summary>
-        /// 冒名的系统层处理者——用于验证 -1 段被拒绝。
-        /// </summary>
-        private sealed class Probe_Impostor : I_Command_Handler
-        {
             /// <summary>
-            /// 冒占系统层。
+            /// 实例号——内核创建时写入（0 = 尚未写入）。
             /// </summary>
-            public int System_Id
+            private int _unit_id;
+            /// <summary>
+            /// 类型号——内核创建时写入（0 = 尚未写入）。
+            /// </summary>
+            private int _type_id;
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
             {
                 get
                 {
-                    return Probe_Ids.Probe_System_Id;
+                    return _unit_id;
+                }
+            }
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return _type_id;
+                }
+            }
+            /// <summary>
+            /// 写入实例身份——内核创建路径调用一次。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                _unit_id = unit_id;
+                _type_id = type_id;
+            }
+            /// <summary>
+            /// 本单元响应的指令码清单——替身不接指令，返回空清单。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+            /// <summary>
+            /// 取指令码处理委托——替身不接指令，一律返回 null。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>null。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// 启动 state 替身——内核构造需要，只占位不做任何事。
+        /// </summary>
+        private sealed class Boot_State : I_State_Unit
+        {
+            /// <summary>
+            /// 单元名。
+            /// </summary>
+            public string Unit_Name
+            {
+                get
+                {
+                    return "Boot";
                 }
             }
 
             /// <summary>
-            /// 空实现。
+            /// 实例号——替身不参与身份分配。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return 0;
+                }
+            }
+
+            /// <summary>
+            /// 类型号——替身不参与身份分配。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return 0;
+                }
+            }
+
+            /// <summary>
+            /// 接收身份——替身忽略。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+            }
+
+            /// <summary>
+            /// 声明的指令码——不接指令。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return System.Array.Empty<int>();
+            }
+
+            /// <summary>
+            /// 取指令委托——不接指令。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>恒为空。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
+
+            /// <summary>
+            /// 每帧动作——空。
             /// </summary>
             /// <param name="span">本帧入参。</param>
-            /// <param name="slot">本槽。</param>
-            public void Handle_Command(Frame_Span span, Frame_Slot slot)
+            public void Tick(Frame_Span span)
             {
+            }
+
+            /// <summary>
+            /// 单元信息串。
+            /// </summary>
+            /// <returns>一句话说明。</returns>
+            public string Get_Unit_Info()
+            {
+                return "#Boot\nTotal:启动占位\n";
+            }
+
+            /// <summary>
+            /// 外观层快照串。
+            /// </summary>
+            /// <returns>快照。</returns>
+            public string Get_View()
+            {
+                return "#Boot\nCount:0\n";
             }
         }
 
@@ -103,9 +225,9 @@ namespace Keel_Main.Tests
         [Fact]
         public void Probe_Should_Record_At_Frame_End()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Boot_State());
             core.Data.Add_Block_Int(1000, 1, "计数");
-            core.Register_Cats(new Counter_Cats(1000));
+            core.Create(new Counter_Cats(1000));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Frame_Row[] rows = new Frame_Row[3];
@@ -131,7 +253,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dump_All_Should_Emit_All_Three_Sources()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Boot_State());
             core.Data.Add_Block_Long(2000, 2, "单位坐标");
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
@@ -166,7 +288,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Probe_Log_Should_Keep_Last_512_Entries()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Boot_State());
             core.Data.Add_Block_Int(1000, 1, "计数");
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
@@ -186,14 +308,128 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 系统段 -1 保留给内核探针——外部登记被拒。
+        /// 系统层 -1 的探针指令码由内核服务单元持有——外部单元声明同码即被拒。
         /// </summary>
         [Fact]
-        public void Probe_System_Segment_Should_Be_Reserved()
+        public void Probe_Codes_Should_Be_Held_By_Core_Service()
         {
-            K_Core core = new K_Core(false);
-            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Register_Command(new Probe_Impostor()));
+            K_Core core = new K_Core(false, new Boot_State());
+            int probe_code = (Probe_Ids.Probe_System_Id << 16) | Probe_Ids.Probe_Command_Core_Info;
+            Probe_Claiming_Cats claimant = new Probe_Claiming_Cats(probe_code);
+            Assert.Null(core.Create(claimant));
+
+            K_Log log = (K_Log)core.Log;
+            int count;
+            string pulled = log.Pull_Logs(out count);
+            Assert.Contains("创建被拒 ｜ 原因=指令码冲突", pulled);
             core.Dispose();
+        }
+
+        /// <summary>
+        /// 冒占系统层探针码的单元——用于验证该码已被内核服务单元持有。
+        /// </summary>
+        private sealed class Probe_Claiming_Cats : I_Cats_Unit
+        {
+            /// <summary>
+            /// 声明的指令码（探针码）。
+            /// </summary>
+            private readonly int[] _codes;
+
+            /// <summary>
+            /// 构造冒占单元。
+            /// </summary>
+            /// <param name="code">声明的指令码。</param>
+            public Probe_Claiming_Cats(int code)
+            {
+                _codes = new int[] { code };
+            }
+
+            /// <summary>
+            /// 单元名。
+            /// </summary>
+            public string Unit_Name
+            {
+                get
+                {
+                    return "cats.probe_claimant";
+                }
+            }
+
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return 0;
+                }
+            }
+
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return 0;
+                }
+            }
+
+            /// <summary>
+            /// 接收身份——本替身预期创建被拒，不会走到这里。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+            }
+
+            /// <summary>
+            /// 声明的指令码清单。
+            /// </summary>
+            /// <returns>指令码清单。</returns>
+            public System.Collections.Generic.IReadOnlyList<int> Get_Command_Codes()
+            {
+                return _codes;
+            }
+
+            /// <summary>
+            /// 取指令委托——本替身不会收到指令。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>恒为空。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
+
+            /// <summary>
+            /// 每帧动作——空。
+            /// </summary>
+            /// <param name="span">本帧入参。</param>
+            public void Tick(Frame_Span span)
+            {
+            }
+
+            /// <summary>
+            /// 单元信息串。
+            /// </summary>
+            /// <returns>一句话说明。</returns>
+            public string Get_Unit_Info()
+            {
+                return "#cats.probe_claimant\nTotal:冒占替身\n";
+            }
+
+            /// <summary>
+            /// 外观层快照串。
+            /// </summary>
+            /// <returns>快照。</returns>
+            public string Get_View()
+            {
+                return "#cats.probe_claimant\nCount:0\n";
+            }
         }
 
         /// <summary>
@@ -203,11 +439,11 @@ namespace Keel_Main.Tests
         /// <returns>整区打包串。</returns>
         private static string Run_Script(bool with_probe)
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Boot_State());
             core.Data.Add_Block_Int(1000, 2, "计数");
             core.Data.Add_Block_Long(2000, 1, "坐标");
             core.Data.Add_Block_Str(3000, 2, "名称");
-            core.Register_Cats(new Counter_Cats(1000));
+            core.Create(new Counter_Cats(1000));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Frame_Row[] rows = new Frame_Row[20];

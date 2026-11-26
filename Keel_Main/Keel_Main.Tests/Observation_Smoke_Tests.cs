@@ -17,7 +17,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Observation_Disabled_Should_Not_Collect()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             core.Push_Frames(Build_Rows(20));
             core.Dispose();
@@ -32,7 +32,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Observation_Idle_Should_Collect_Every_10_Frames()
         {
-            K_Core core = new K_Core(true);
+            K_Core core = new K_Core(true, new Test_Boot_State());
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             core.Push_Frames(Build_Rows(10));
             core.Dispose();
@@ -47,7 +47,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Observation_Idle_Before_10_Frames_Should_Be_Empty()
         {
-            K_Core core = new K_Core(true);
+            K_Core core = new K_Core(true, new Test_Boot_State());
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             core.Push_Frames(Build_Rows(9));
             core.Dispose();
@@ -61,7 +61,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Observation_Debug_Should_Collect_All_Sources()
         {
-            K_Core core = new K_Core(true);
+            K_Core core = new K_Core(true, new Test_Boot_State());
             core.Observation.Debug_Mode = true;
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             core.Push_Frames(Build_Rows(1));
@@ -78,7 +78,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Observation_Cost_Should_Be_Non_Negative()
         {
-            K_Core core = new K_Core(true);
+            K_Core core = new K_Core(true, new Test_Boot_State());
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             core.Push_Frames(Build_Rows(10));
             core.Dispose();

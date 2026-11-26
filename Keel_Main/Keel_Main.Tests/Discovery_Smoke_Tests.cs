@@ -39,7 +39,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Core_With_Observation_Should_Publish_Card()
         {
-            K_Core core = new K_Core(true);
+            K_Core core = new K_Core(true, new Test_Boot_State());
             string path = core.Observation.Registry!.Card_Path;
             Assert.True(File.Exists(path));
 
@@ -53,7 +53,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Core_Without_Observation_Should_Not_Publish_Card()
         {
-            K_Core core = new K_Core(false);
+            K_Core core = new K_Core(false, new Test_Boot_State());
             Assert.Null(core.Observation.Registry);
             core.Dispose();
         }

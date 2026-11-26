@@ -1,12 +1,13 @@
 ﻿using System.Collections.Generic;
+using System.Text;
 using Keel_Tree;
 
 namespace Keel_Main
 {
     /// <summary>
     /// modal 栈——栈顶独占执行、按序压入弹出。
-    /// 运行期压弹在帧末应用（本帧仍执行旧栈顶）；装配期（内核未启动）立即生效。
-    /// 影子栈承接运行期变更，弹空判断在调用时刻即完成（失败立即可见）。
+    /// 运行期压弹在帧末应用（本帧仍执行旧栈顶）；启动阶段（内核未启动）立即生效。
+    /// 指令面只认栈顶：被压住的 modal 的指令码不进注册表，等它重新活跃再说。
     /// </summary>
     internal sealed class K_Tick_Modal
     {
@@ -45,7 +46,25 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 压栈——装配期立即生效，运行期写入影子栈等帧末应用。
+        /// 当前生效栈顶——无栈返回 null；指令注册表同步与画面帧聚合用。
+        /// </summary>
+        public I_Modal_Unit? Top
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    if (_stack.Count == 0)
+                    {
+                        return null;
+                    }
+                    return _stack[_stack.Count - 1];
+                }
+            }
+        }
+
+        /// <summary>
+        /// 压栈——启动阶段立即生效，运行期写入影子栈等帧末应用。
         /// </summary>
         /// <param name="unit">modal 单元。</param>
         /// <param name="immediate">是否立即生效。</param>
@@ -64,33 +83,40 @@ namespace Keel_Main
         /// <summary>
         /// 弹栈顶——弹的是影子栈顶（含本帧已压入的）；影子栈空即失败。
         /// </summary>
-        /// <returns>弹出成功返回 true；影子栈空返回 false。</returns>
-        public bool Pop()
+        /// <returns>被弹出的 modal 单元；影子栈空返回 null。</returns>
+        public I_Modal_Unit? Pop()
         {
             lock (_lock)
             {
                 int count = _next_stack.Count;
                 if (count == 0)
                 {
-                    return false;
+                    return null;
                 }
+                I_Modal_Unit unit = _next_stack[count - 1];
                 _next_stack.RemoveAt(count - 1);
-                return true;
+                return unit;
             }
         }
 
         /// <summary>
         /// 帧末应用——影子栈整体替换生效栈。
         /// </summary>
-        public void Apply_Pending()
+        /// <returns>生效栈内容发生变化返回 true。</returns>
+        public bool Apply_Pending()
         {
             lock (_lock)
             {
+                if (Is_Same_Stack(_stack, _next_stack) == true)
+                {
+                    return false;
+                }
                 _stack.Clear();
                 for (int i = 0; i < _next_stack.Count; i = i + 1)
                 {
                     _stack.Add(_next_stack[i]);
                 }
+                return true;
             }
         }
 
@@ -100,24 +126,55 @@ namespace Keel_Main
         /// <param name="span">本帧入参。</param>
         public void Tick(Frame_Span span)
         {
-            int count = _stack.Count;
-            if (count == 0)
+            I_Modal_Unit? unit;
+            lock (_lock)
             {
-                return;
+                if (_stack.Count == 0)
+                {
+                    return;
+                }
+                unit = _stack[_stack.Count - 1];
             }
-            _stack[count - 1].Tick(span);
+            unit.Tick(span);
         }
 
         /// <summary>
         /// 追加栈内全部 modal 的 View 串——自底向顶，被压住的也输出（暂停不等于消失）。
         /// </summary>
         /// <param name="builder">目标缓冲。</param>
-        public void Append_Views(System.Text.StringBuilder builder)
+        public void Append_Views(StringBuilder builder)
         {
-            for (int i = 0; i < _stack.Count; i = i + 1)
+            List<I_Modal_Unit> snapshot;
+            lock (_lock)
             {
-                builder.Append(_stack[i].Get_View());
+                snapshot = new List<I_Modal_Unit>(_stack);
             }
+            for (int i = 0; i < snapshot.Count; i = i + 1)
+            {
+                builder.Append(snapshot[i].Get_View());
+            }
+        }
+
+        /// <summary>
+        /// 比较两栈是否逐项同引用——避免内容未变时的无谓替换。
+        /// </summary>
+        /// <param name="left">左栈。</param>
+        /// <param name="right">右栈。</param>
+        /// <returns>逐项同引用返回 true。</returns>
+        private static bool Is_Same_Stack(List<I_Modal_Unit> left, List<I_Modal_Unit> right)
+        {
+            if (left.Count != right.Count)
+            {
+                return false;
+            }
+            for (int i = 0; i < left.Count; i = i + 1)
+            {
+                if (object.ReferenceEquals(left[i], right[i]) == false)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 }

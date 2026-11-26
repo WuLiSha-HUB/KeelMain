@@ -78,9 +78,34 @@ namespace Keel_Main
         private readonly K_Tick_Command _commands;
 
         /// <summary>
-        /// 内核探针——系统段 -1 的处理者，兼探针账本。
+        /// 内核探针账本——系统层探针指令的落账处。
         /// </summary>
         private readonly K_Probe_Log _probe;
+
+        /// <summary>
+        /// 内核自己的 cats 服务单元——系统层探针指令的处理者，启动阶段自建。
+        /// </summary>
+        private readonly K_Cats_Core_Service _core_service;
+
+        /// <summary>
+        /// 启动 state——内核的起点；构造时创建，随替换退出。
+        /// </summary>
+        private readonly I_State_Unit _boot;
+
+        /// <summary>
+        /// 下一个待分配的实例号——全局单调递增，四类共用；住内核实例内（非静态）。
+        /// </summary>
+        private int _next_unit_id;
+
+        /// <summary>
+        /// 各类型的实例计数——按 CLR 类型各自累计，销毁不回退。
+        /// </summary>
+        private readonly Dictionary<Type, int> _type_counts;
+
+        /// <summary>
+        /// 已创建实例登记——同一实例只允许创建一次（身份不可重写）。
+        /// </summary>
+        private readonly HashSet<I_Tick_Unit> _created;
 
         /// <summary>
         /// 内核线程——未启动前为 null（Dispose 后亦置 null）。
@@ -146,11 +171,17 @@ namespace Keel_Main
         private K_Observation _observation;
 
         /// <summary>
-        /// 构造内核实例——宿主创建后按装配配置注册单元与数据块，再 Start。
+        /// 构造内核实例——宿主只做三件事：new 内核、给起点、推帧读 View。
+        /// 启动阶段在构造末尾完成：内核服务单元与启动 state 由内核自建，不经宿主之手。
         /// </summary>
         /// <param name="observation">是否接入观测网络——每个 new 点显式声明（接入关 = 零观测开销）。</param>
-        public K_Core(bool observation)
+        /// <param name="boot">启动 state——内核的起点；null 即抛异常。</param>
+        public K_Core(bool observation, I_State_Unit boot)
         {
+            if (boot == null)
+            {
+                throw new ArgumentNullException("boot", "启动 state 不可为 null");
+            }
             _pool_lock = new object();
             _frame_pool = new List<Frame_Row>();
             _wake = new AutoResetEvent(false);
@@ -164,7 +195,11 @@ namespace Keel_Main
             _modal = new K_Tick_Modal();
             _commands = new K_Tick_Command(_log);
             _probe = new K_Probe_Log(this, _log);
-            _commands.Add(_probe);
+            _core_service = new K_Cats_Core_Service(_probe);
+            _boot = boot;
+            _next_unit_id = 1;
+            _type_counts = new Dictionary<Type, int>();
+            _created = new HashSet<I_Tick_Unit>();
             _cursor = -1;
             _pool_watermark = Pool_Watermark_Value;
             _frame_cost_ms = 0;
@@ -177,6 +212,9 @@ namespace Keel_Main
             _state = Keel_Tree.Core_State.Stopped;
             _observation = new K_Observation(this, _log, observation);
             _observation.Start();
+            // [启动阶段] 内核服务单元与启动 state 自建——内核行为不依赖外部
+            Create(_core_service);
+            Create(_boot);
         }
 
         /// <summary>
@@ -356,140 +394,281 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 注册 cats 单元——内核未启动时立即生效，运行期在帧末生效。
+        /// 创建 cats 单元——内核随即分配实例身份、提取指令码登记、入表。
+        /// 启动阶段立即生效；运行期入表与指令登记在帧末 End 阶段生效。
         /// </summary>
         /// <param name="unit">cats 单元。</param>
-        /// <returns>单元句柄。</returns>
-        public Tick_Handle Register_Cats(I_Cats_Unit unit)
+        /// <returns>同一实例；入参为空、实例重复创建或指令码冲突时返回 null 并出声。</returns>
+        public I_Cats_Unit? Create(I_Cats_Unit unit)
         {
-            if (unit == null)
+            if (Prepare_Create(unit) == false)
             {
-                throw new ArgumentNullException("unit", "cats 单元不可为 null");
+                return null;
             }
-            bool immediate;
-            lock (_pool_lock)
+            if (Is_Disposed() == true)
             {
-                immediate = _state == Keel_Tree.Core_State.Stopped;
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=实例已释放 ｜ unit=" + unit.Unit_Name);
+                return null;
             }
-            return _cats.Add(unit, immediate);
+            bool immediate = Is_Assembly_Phase();
+            _cats.Add(unit, immediate);
+            Write_Create_Log("cats", unit, immediate);
+            if (immediate == true)
+            {
+                Sync_Commands();
+            }
+            return unit;
         }
 
         /// <summary>
-        /// 登记命令处理者——按系统段唯一，只允许装配期（内核未启动）登记。
-        /// </summary>
-        /// <param name="handler">命令处理者。</param>
-        /// <returns>控制面结果。</returns>
-        public Control_Result Register_Command(I_Command_Handler handler)
-        {
-            if (handler == null)
-            {
-                return Control_Result.Control_Fail_Invalid;
-            }
-            if (handler.System_Id == Probe_Ids.Probe_System_Id)
-            {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "命令处理者登记被拒 ｜ 系统层保留给内核探针 ｜ system=" + handler.System_Id.ToString());
-                return Control_Result.Control_Fail_Invalid;
-            }
-            if (Is_Assembly_Phase() == false)
-            {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "命令处理者登记被拒 ｜ 只允许装配期登记 ｜ system=" + handler.System_Id.ToString());
-                return Control_Result.Control_Fail_Invalid;
-            }
-            if (_commands.Add(handler) == false)
-            {
-                return Control_Result.Control_Fail_Duplicate;
-            }
-            return Control_Result.Control_OK;
-        }
-
-        /// <summary>
-        /// 按句柄注销单元——适用于 cats / dogs 两类。
-        /// modal 只允许经 <see cref="Modal_Pop"/> 出栈，state 靠 <see cref="State_Set"/> 替换。
-        /// </summary>
-        /// <param name="handle">单元句柄。</param>
-        /// <returns>已排入注销队列返回 true；句柄无效或不存在返回 false。</returns>
-        public bool Unregister(Tick_Handle handle)
-        {
-            if (handle.Handle_Id <= 0)
-            {
-                return false;
-            }
-            if (_cats.Remove(handle) == true)
-            {
-                return true;
-            }
-            return _dogs.Remove(handle);
-        }
-
-        /// <summary>
-        /// 注册 dogs 单元——内核未启动时立即生效，运行期在帧末生效。
+        /// 创建 dogs 单元——语义同 cats。
         /// </summary>
         /// <param name="unit">dogs 单元。</param>
-        /// <returns>单元句柄。</returns>
-        public Tick_Handle Register_Dogs(I_Dogs_Unit unit)
+        /// <returns>同一实例；入参为空、实例重复创建或指令码冲突时返回 null 并出声。</returns>
+        public I_Dogs_Unit? Create(I_Dogs_Unit unit)
         {
-            if (unit == null)
+            if (Prepare_Create(unit) == false)
             {
-                throw new ArgumentNullException("unit", "dogs 单元不可为 null");
+                return null;
+            }
+            if (Is_Disposed() == true)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=实例已释放 ｜ unit=" + unit.Unit_Name);
+                return null;
             }
             bool immediate = Is_Assembly_Phase();
-            return _dogs.Add(unit, immediate);
+            _dogs.Add(unit, immediate);
+            Write_Create_Log("dogs", unit, immediate);
+            if (immediate == true)
+            {
+                Sync_Commands();
+            }
+            return unit;
         }
 
         /// <summary>
-        /// 设当前 state 单元——单层替换；本帧仍完整执行旧态、帧末换人、下一帧新态接管。
+        /// 创建 state 单元——语义等同「设当前态」：本帧仍完整执行旧态、帧末换人、下一帧新态接管。
+        /// state 没有销毁入口，替换即退出。
         /// </summary>
         /// <param name="unit">state 单元。</param>
-        /// <returns>控制面结果。</returns>
-        public Control_Result State_Set(I_State_Unit unit)
+        /// <returns>同一实例；入参为空、实例重复创建或指令码冲突时返回 null 并出声。</returns>
+        public I_State_Unit? Create(I_State_Unit unit)
         {
-            if (unit == null)
+            if (Prepare_Create(unit) == false)
             {
-                return Control_Result.Control_Fail_Invalid;
+                return null;
+            }
+            if (Is_Disposed() == true)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=实例已释放 ｜ unit=" + unit.Unit_Name);
+                return null;
             }
             bool immediate = Is_Assembly_Phase();
-            if (immediate == false && Is_Disposed() == true)
-            {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "state 设置被拒 ｜ 实例已释放");
-                return Control_Result.Control_Fail_Invalid;
-            }
             _state_table.Set(unit, immediate);
-            return Control_Result.Control_OK;
+            Write_Create_Log("state", unit, immediate);
+            if (immediate == true)
+            {
+                Sync_Commands();
+            }
+            return unit;
         }
 
         /// <summary>
-        /// 压入 modal 单元——本帧仍执行旧栈顶、帧末压入、下一帧新栈顶接管。
+        /// 创建 modal 单元——语义等同「压栈」：本帧仍执行旧栈顶、帧末压入、下一帧新栈顶接管。
         /// </summary>
         /// <param name="unit">modal 单元。</param>
-        /// <returns>控制面结果。</returns>
-        public Control_Result Modal_Push(I_Modal_Unit unit)
+        /// <returns>同一实例；入参为空、实例重复创建或指令码冲突时返回 null 并出声。</returns>
+        public I_Modal_Unit? Create(I_Modal_Unit unit)
         {
-            if (unit == null)
+            if (Prepare_Create(unit) == false)
             {
-                return Control_Result.Control_Fail_Invalid;
+                return null;
+            }
+            if (Is_Disposed() == true)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=实例已释放 ｜ unit=" + unit.Unit_Name);
+                return null;
             }
             bool immediate = Is_Assembly_Phase();
-            if (immediate == false && Is_Disposed() == true)
-            {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "modal 压栈被拒 ｜ 实例已释放");
-                return Control_Result.Control_Fail_Invalid;
-            }
             _modal.Push(unit, immediate);
-            return Control_Result.Control_OK;
+            Write_Create_Log("modal", unit, immediate);
+            if (immediate == true)
+            {
+                Sync_Commands();
+            }
+            return unit;
         }
 
         /// <summary>
-        /// 弹出 modal 栈顶——本帧仍执行栈顶、帧末弹出；栈空即拒绝。
+        /// 按实例号销毁单元——cats / dogs 出表；modal 只允许销毁栈顶；state 无销毁入口。
+        /// 启动阶段立即生效；运行期出表在帧末 End 阶段生效。
         /// </summary>
-        /// <returns>栈空返回 Control_Fail_Empty；否则返回 Control_OK。</returns>
-        public Control_Result Modal_Pop()
+        /// <param name="unit_id">实例号。</param>
+        /// <returns>控制面结果。</returns>
+        public Control_Result Destroy(int unit_id)
         {
-            if (_modal.Pop() == false)
+            if (unit_id <= 0)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "modal 弹栈被拒 ｜ 栈为空");
-                return Control_Result.Control_Fail_Empty;
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "销毁被拒 ｜ unit_id=" + unit_id.ToString() + " ｜ 原因=实例号无效");
+                return Control_Result.Control_Fail_Invalid;
             }
-            return Control_Result.Control_OK;
+            I_State_Unit? state = _state_table.Current;
+            if (state != null && state.Unit_ID == unit_id)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "销毁被拒 ｜ unit_id=" + unit_id.ToString() + " ｜ 原因=state 无销毁入口，替换即退出");
+                return Control_Result.Control_Fail_Invalid;
+            }
+            I_Modal_Unit? top = _modal.Top;
+            if (top != null && top.Unit_ID == unit_id)
+            {
+                _modal.Pop();
+                _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "销毁 modal ｜ unit_id=" + unit_id.ToString() + " ｜ unit=" + top.Unit_Name);
+                if (Is_Assembly_Phase() == true)
+                {
+                    _modal.Apply_Pending();
+                    Sync_Commands();
+                }
+                return Control_Result.Control_OK;
+            }
+            if (_cats.Remove(unit_id) == true)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "销毁 cats 单元 ｜ unit_id=" + unit_id.ToString());
+                if (Is_Assembly_Phase() == true)
+                {
+                    _cats.Apply_Pending();
+                    Sync_Commands();
+                }
+                return Control_Result.Control_OK;
+            }
+            if (_dogs.Remove(unit_id) == true)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "销毁 dogs 单元 ｜ unit_id=" + unit_id.ToString());
+                if (Is_Assembly_Phase() == true)
+                {
+                    _dogs.Apply_Pending();
+                    Sync_Commands();
+                }
+                return Control_Result.Control_OK;
+            }
+            _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "销毁被拒 ｜ unit_id=" + unit_id.ToString() + " ｜ 原因=实例号不存在或不属于本内核");
+            return Control_Result.Control_Fail_Invalid;
+        }
+
+        /// <summary>
+        /// 按实例号查单元——四类不分；只覆盖生效面（当前 state、栈顶 modal、cats / dogs 主表）。
+        /// </summary>
+        /// <param name="unit_id">实例号。</param>
+        /// <returns>单元实例；不存在返回 null。</returns>
+        public I_Tick_Unit? Get_Unit_By_Id(int unit_id)
+        {
+            if (unit_id <= 0)
+            {
+                return null;
+            }
+            I_State_Unit? state = _state_table.Current;
+            if (state != null && state.Unit_ID == unit_id)
+            {
+                return state;
+            }
+            I_Modal_Unit? top = _modal.Top;
+            if (top != null && top.Unit_ID == unit_id)
+            {
+                return top;
+            }
+            I_Cats_Unit? cat = _cats.Get_By_Id(unit_id);
+            if (cat != null)
+            {
+                return cat;
+            }
+            return _dogs.Get_By_Id(unit_id);
+        }
+
+        /// <summary>
+        /// 创建前置校验——空入参、重复创建、指令码冲突三类一律拒绝并出声。
+        /// 校验通过才分配身份，保证被拒的创建不消耗实例号。
+        /// </summary>
+        /// <param name="unit">待创建的单元。</param>
+        /// <returns>通过返回 true。</returns>
+        private bool Prepare_Create(I_Tick_Unit unit)
+        {
+            if (unit == null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=单元为空");
+                return false;
+            }
+            if (_created.Contains(unit) == true)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=实例重复创建，身份不可重写 ｜ unit=" + unit.Unit_Name);
+                return false;
+            }
+            if (_commands.Would_Conflict(unit.Get_Command_Codes()) == true)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=指令码冲突 ｜ unit=" + unit.Unit_Name);
+                return false;
+            }
+            Assign_Identity(unit);
+            _created.Add(unit);
+            return true;
+        }
+
+        /// <summary>
+        /// 分配并写入实例身份——实例号全局单调递增；类型号按 CLR 类型各自累计，销毁不回退。
+        /// </summary>
+        /// <param name="unit">待分配身份的单元。</param>
+        private void Assign_Identity(I_Tick_Unit unit)
+        {
+            int unit_id = _next_unit_id;
+            _next_unit_id = _next_unit_id + 1;
+            Type type = unit.GetType();
+            int type_id = 0;
+            if (_type_counts.TryGetValue(type, out type_id) == false)
+            {
+                type_id = 0;
+            }
+            type_id = type_id + 1;
+            _type_counts[type] = type_id;
+            unit.Init_ID(unit_id, type_id);
+        }
+
+        /// <summary>
+        /// 重建指令注册表——生效单元集合 = cats 主表 + dogs 主表 + 当前 state + 栈顶 modal。
+        /// 被压住的 modal 与被替换掉的 state 自然不在集合内，其指令码随之离开注册表。
+        /// </summary>
+        private void Sync_Commands()
+        {
+            List<I_Tick_Unit> units = new List<I_Tick_Unit>();
+            IReadOnlyList<I_Cats_Unit> cats = _cats.Units;
+            for (int i = 0; i < cats.Count; i = i + 1)
+            {
+                units.Add(cats[i]);
+            }
+            IReadOnlyList<I_Dogs_Unit> dogs = _dogs.Units;
+            for (int i = 0; i < dogs.Count; i = i + 1)
+            {
+                units.Add(dogs[i]);
+            }
+            I_State_Unit? state = _state_table.Current;
+            if (state != null)
+            {
+                units.Add(state);
+            }
+            I_Modal_Unit? top = _modal.Top;
+            if (top != null)
+            {
+                units.Add(top);
+            }
+            _commands.Rebuild(units);
+        }
+
+        /// <summary>
+        /// 写一条创建出声——记录类别、身份、单元名与生效时机。
+        /// </summary>
+        /// <param name="kind">类别名（cats / dogs / state / modal）。</param>
+        /// <param name="unit">单元实例。</param>
+        /// <param name="immediate">是否立即生效。</param>
+        private void Write_Create_Log(string kind, I_Tick_Unit unit, bool immediate)
+        {
+            _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "创建 " + kind + " 单元 ｜ unit_id=" + unit.Unit_ID.ToString() + " ｜ type_id=" + unit.Type_ID.ToString() + " ｜ unit=" + unit.Unit_Name + " ｜ immediate=" + immediate.ToString());
         }
 
         /// <summary>
@@ -659,11 +838,24 @@ namespace Keel_Main
                 _dogs.Tick(span, modal_active);
                 // [段3] Cats——不受暂停影响
                 _cats.Tick(span);
-                // [段4] End——注册 / 注销 / 态与栈变更生效
-                _state_table.Apply_Pending();
-                _modal.Apply_Pending();
-                _dogs.Apply_Pending();
-                _cats.Apply_Pending();
+                // [段4] End——创建 / 销毁 / 态与栈变更生效；指令注册表随生效集合同批重建
+                bool changed = _state_table.Apply_Pending();
+                if (_modal.Apply_Pending() == true)
+                {
+                    changed = true;
+                }
+                if (_dogs.Apply_Pending() == true)
+                {
+                    changed = true;
+                }
+                if (_cats.Apply_Pending() == true)
+                {
+                    changed = true;
+                }
+                if (changed == true)
+                {
+                    Sync_Commands();
+                }
             }
             catch (Exception ex)
             {

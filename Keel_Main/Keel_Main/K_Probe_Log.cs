@@ -7,11 +7,11 @@ using Keel_Tree;
 namespace Keel_Main
 {
     /// <summary>
-    /// 内核探针——既是系统段 -1 的指令处理者，也是探针账本。
+    /// 内核探针账本——系统层探针指令的落账处，由内核服务单元 K_Cats_Core_Service 转交。
     /// 指令只登记「本帧结束后取什么」，取值统一在帧末全部阶段跑完后进行；
     /// 不写数据区、不碰帧序与注册表，因此开了探针与不开探针的世界状态逐字节相同。
     /// </summary>
-    internal sealed class K_Probe_Log : I_Command_Handler
+    internal sealed class K_Probe_Log
     {
         /// <summary>
         /// 账本容量——超出后丢弃最早条目，永远保留最后 512 条。
@@ -65,17 +65,6 @@ namespace Keel_Main
             _pending_kinds = new List<int>();
             _pending_labels = new List<int>();
             _lock = new object();
-        }
-
-        /// <summary>
-        /// 负责的系统段——系统层（-1）。
-        /// </summary>
-        public int System_Id
-        {
-            get
-            {
-                return Probe_Ids.Probe_System_Id;
-            }
         }
 
         /// <summary>

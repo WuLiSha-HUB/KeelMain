@@ -7,43 +7,208 @@ using Xunit;
 namespace Keel_Main.Tests
 {
     /// <summary>
-    /// K3 冒烟——指令派发:按槽序、按系统段路由、空槽跳过、单槽隔离、登记门禁。
+    /// K3 冒烟——指令派发:按槽序、按指令码路由、空槽跳过、单槽隔离、登记随实例生命周期。
     /// </summary>
     public class K3_Smoke_Tests
     {
         /// <summary>
-        /// 记录型命令处理者——把收到的槽按顺序记下来，供断言。
+        /// 启动 state 替身——内核构造需要，只占位不做任何事。
         /// </summary>
-        private sealed class Fake_Handler : I_Command_Handler
+        private sealed class Boot_State : I_State_Unit
         {
             /// <summary>
-            /// 负责的系统段。
+            /// 单元名。
             /// </summary>
-            private readonly int _system_id;
+            public string Unit_Name
+            {
+                get
+                {
+                    return "Boot";
+                }
+            }
+
+            /// <summary>
+            /// 实例号——替身不参与身份分配。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return 0;
+                }
+            }
+
+            /// <summary>
+            /// 类型号——替身不参与身份分配。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return 0;
+                }
+            }
+
+            /// <summary>
+            /// 接收身份——替身忽略。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+            }
+
+            /// <summary>
+            /// 声明的指令码——不接指令。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public IReadOnlyList<int> Get_Command_Codes()
+            {
+                return new int[0];
+            }
+
+            /// <summary>
+            /// 取指令委托——不接指令。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>恒为空。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
+
+            /// <summary>
+            /// 每帧动作——空。
+            /// </summary>
+            /// <param name="span">本帧入参。</param>
+            public void Tick(Frame_Span span)
+            {
+            }
+
+            /// <summary>
+            /// 单元信息串。
+            /// </summary>
+            /// <returns>一句话说明。</returns>
+            public string Get_Unit_Info()
+            {
+                return "#Boot\nTotal:启动占位\n";
+            }
+
+            /// <summary>
+            /// 外观层快照串。
+            /// </summary>
+            /// <returns>快照。</returns>
+            public string Get_View()
+            {
+                return "#Boot\nCount:0\n";
+            }
+        }
+
+        /// <summary>
+        /// 记录型单元——声明一批指令码，把收到的槽按顺序记下来；同时记录 Tick 帧号。
+        /// </summary>
+        private sealed class Fake_Unit : I_Cats_Unit
+        {
+            /// <summary>
+            /// 本单元声明的指令码。
+            /// </summary>
+            private readonly int[] _codes;
             /// <summary>
             /// 收到的槽记录（跨线程访问，自带锁）。
             /// </summary>
             private readonly List<Frame_Slot> _slots;
+            /// <summary>
+            /// 被 Tick 的帧号（跨线程访问，自带锁）。
+            /// </summary>
+            private readonly List<int> _ticks;
+            /// <summary>
+            /// 实例号——由内核写入。
+            /// </summary>
+            private int _unit_id;
+            /// <summary>
+            /// 类型号——由内核写入。
+            /// </summary>
+            private int _type_id;
 
             /// <summary>
             /// 构造记录器。
             /// </summary>
-            /// <param name="system_id">负责的系统段。</param>
-            public Fake_Handler(int system_id)
+            /// <param name="codes">本单元声明的指令码。</param>
+            public Fake_Unit(int[] codes)
             {
-                _system_id = system_id;
+                _codes = codes;
                 _slots = new List<Frame_Slot>();
+                _ticks = new List<int>();
             }
 
             /// <summary>
-            /// 负责的系统段。
+            /// 单元名。
             /// </summary>
-            public int System_Id
+            public string Unit_Name
             {
                 get
                 {
-                    return _system_id;
+                    return "Fake_Unit";
                 }
+            }
+
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return _unit_id;
+                }
+            }
+
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return _type_id;
+                }
+            }
+
+            /// <summary>
+            /// 接收身份——由内核创建路径调用。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                _unit_id = unit_id;
+                _type_id = type_id;
+            }
+
+            /// <summary>
+            /// 声明的指令码清单。
+            /// </summary>
+            /// <returns>指令码清单。</returns>
+            public IReadOnlyList<int> Get_Command_Codes()
+            {
+                return _codes;
+            }
+
+            /// <summary>
+            /// 取指定指令码的处理委托。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>处理委托；未声明返回 null。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                for (int i = 0; i < _codes.Length; i = i + 1)
+                {
+                    if (_codes[i] == op)
+                    {
+                        return Handle;
+                    }
+                }
+                return null;
             }
 
             /// <summary>
@@ -59,122 +224,7 @@ namespace Keel_Main.Tests
             }
 
             /// <summary>
-            /// 记录一条指令。
-            /// </summary>
-            /// <param name="span">本帧入参。</param>
-            /// <param name="slot">本槽。</param>
-            public void Handle_Command(Frame_Span span, Frame_Slot slot)
-            {
-                lock (_slots)
-                {
-                    _slots.Add(slot);
-                }
-            }
-        }
-
-        /// <summary>
-        /// 抛异常的处理者——验证单槽隔离。
-        /// </summary>
-        private sealed class Throwing_Handler : I_Command_Handler
-        {
-            /// <summary>
-            /// 被调用次数。
-            /// </summary>
-            private int _calls;
-
-            /// <summary>
-            /// 负责的系统段。
-            /// </summary>
-            public int System_Id
-            {
-                get
-                {
-                    return 9;
-                }
-            }
-
-            /// <summary>
-            /// 被调用次数。
-            /// </summary>
-            public int Calls
-            {
-                get
-                {
-                    return _calls;
-                }
-            }
-
-            /// <summary>
-            /// 每次都抛异常。
-            /// </summary>
-            /// <param name="span">本帧入参。</param>
-            /// <param name="slot">本槽。</param>
-            public void Handle_Command(Frame_Span span, Frame_Slot slot)
-            {
-                _calls = _calls + 1;
-                throw new System.InvalidOperationException("handler 故意抛错");
-            }
-        }
-
-        /// <summary>
-        /// 同时是 cats 单元与命令处理者——验证两个维度互不干扰。
-        /// </summary>
-        private sealed class Fake_Dual_Unit : I_Cats_Unit, I_Command_Handler
-        {
-            /// <summary>
-            /// 收到的指令条数（跨线程访问，自带锁）。
-            /// </summary>
-            private readonly List<int> _commands;
-            /// <summary>
-            /// 被 Tick 的帧号（跨线程访问，自带锁）。
-            /// </summary>
-            private readonly List<int> _ticks;
-
-            /// <summary>
-            /// 构造记录器。
-            /// </summary>
-            public Fake_Dual_Unit()
-            {
-                _commands = new List<int>();
-                _ticks = new List<int>();
-            }
-
-            /// <summary>
-            /// 单元名。
-            /// </summary>
-            public string Unit_Name
-            {
-                get
-                {
-                    return "Fake_Dual";
-                }
-            }
-
-            /// <summary>
-            /// 负责的系统段。
-            /// </summary>
-            public int System_Id
-            {
-                get
-                {
-                    return 3;
-                }
-            }
-
-            /// <summary>
-            /// 取收到的指令参数副本。
-            /// </summary>
-            /// <returns>Arg_1 副本。</returns>
-            public List<int> Get_Commands()
-            {
-                lock (_commands)
-                {
-                    return new List<int>(_commands);
-                }
-            }
-
-            /// <summary>
-            /// 取 Tick 帧号副本。
+            /// 取 Tick 帧号副本（加锁快照）。
             /// </summary>
             /// <returns>帧号副本。</returns>
             public List<int> Get_Ticks()
@@ -190,11 +240,11 @@ namespace Keel_Main.Tests
             /// </summary>
             /// <param name="span">本帧入参。</param>
             /// <param name="slot">本槽。</param>
-            public void Handle_Command(Frame_Span span, Frame_Slot slot)
+            private void Handle(Frame_Span span, Frame_Slot slot)
             {
-                lock (_commands)
+                lock (_slots)
                 {
-                    _commands.Add(slot.Arg_1);
+                    _slots.Add(slot);
                 }
             }
 
@@ -216,7 +266,7 @@ namespace Keel_Main.Tests
             /// <returns>一句话说明。</returns>
             public string Get_Unit_Info()
             {
-                return "#Fake_Dual\nTotal:双角色记录器\n";
+                return "#Fake_Unit\nTotal:指令记录器\n";
             }
 
             /// <summary>
@@ -225,21 +275,168 @@ namespace Keel_Main.Tests
             /// <returns>快照。</returns>
             public string Get_View()
             {
-                return "#Fake_Dual\nCount:" + Get_Commands().Count.ToString() + "\n";
+                return "#Fake_Unit\nCount:" + Get_Slots().Count.ToString() + "\n";
             }
         }
 
         /// <summary>
-        /// 两条指令分属两个系统段——各自收到一次，参数原样送达，槽序即派发序。
+        /// 抛异常的单元——验证单槽隔离。
+        /// </summary>
+        private sealed class Throwing_Unit : I_Cats_Unit
+        {
+            /// <summary>
+            /// 本单元声明的指令码。
+            /// </summary>
+            private readonly int[] _codes;
+            /// <summary>
+            /// 被调用次数。
+            /// </summary>
+            private int _calls;
+            /// <summary>
+            /// 实例号——由内核写入。
+            /// </summary>
+            private int _unit_id;
+            /// <summary>
+            /// 类型号——由内核写入。
+            /// </summary>
+            private int _type_id;
+
+            /// <summary>
+            /// 构造抛错单元。
+            /// </summary>
+            /// <param name="code">声明的指令码。</param>
+            public Throwing_Unit(int code)
+            {
+                _codes = new int[] { code };
+            }
+
+            /// <summary>
+            /// 单元名。
+            /// </summary>
+            public string Unit_Name
+            {
+                get
+                {
+                    return "Throwing_Unit";
+                }
+            }
+
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return _unit_id;
+                }
+            }
+
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return _type_id;
+                }
+            }
+
+            /// <summary>
+            /// 被调用次数。
+            /// </summary>
+            public int Calls
+            {
+                get
+                {
+                    return _calls;
+                }
+            }
+
+            /// <summary>
+            /// 接收身份——由内核创建路径调用。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                _unit_id = unit_id;
+                _type_id = type_id;
+            }
+
+            /// <summary>
+            /// 声明的指令码清单。
+            /// </summary>
+            /// <returns>指令码清单。</returns>
+            public IReadOnlyList<int> Get_Command_Codes()
+            {
+                return _codes;
+            }
+
+            /// <summary>
+            /// 取指定指令码的处理委托。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>处理委托；未声明返回 null。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                if (_codes[0] == op)
+                {
+                    return Handle;
+                }
+                return null;
+            }
+
+            /// <summary>
+            /// 每次都抛异常。
+            /// </summary>
+            /// <param name="span">本帧入参。</param>
+            /// <param name="slot">本槽。</param>
+            private void Handle(Frame_Span span, Frame_Slot slot)
+            {
+                _calls = _calls + 1;
+                throw new System.InvalidOperationException("unit 故意抛错");
+            }
+
+            /// <summary>
+            /// 每帧动作——空。
+            /// </summary>
+            /// <param name="span">本帧入参。</param>
+            public void Tick(Frame_Span span)
+            {
+            }
+
+            /// <summary>
+            /// 单元信息串。
+            /// </summary>
+            /// <returns>一句话说明。</returns>
+            public string Get_Unit_Info()
+            {
+                return "#Throwing_Unit\nTotal:抛错单元\n";
+            }
+
+            /// <summary>
+            /// 外观层快照串。
+            /// </summary>
+            /// <returns>快照。</returns>
+            public string Get_View()
+            {
+                return "#Throwing_Unit\nCount:" + _calls.ToString() + "\n";
+            }
+        }
+
+        /// <summary>
+        /// 两条指令分属两个指令码——各自收到一次，参数原样送达，槽序即派发序。
         /// </summary>
         [Fact]
-        public void Dispatch_Should_Route_By_System_Segment()
+        public void Dispatch_Should_Route_By_Command_Code()
         {
-            K_Core core = new K_Core(false);
-            Fake_Handler first = new Fake_Handler(1);
-            Fake_Handler second = new Fake_Handler(2);
-            Assert.Equal(Control_Result.Control_OK, core.Register_Command(first));
-            Assert.Equal(Control_Result.Control_OK, core.Register_Command(second));
+            K_Core core = new K_Core(false, new Boot_State());
+            Fake_Unit first = new Fake_Unit(new int[] { (1 << 16) | 5 });
+            Fake_Unit second = new Fake_Unit(new int[] { (2 << 16) | 6 });
+            Assert.NotNull(core.Create(first));
+            Assert.NotNull(core.Create(second));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(2,
@@ -262,23 +459,23 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 同系统段的两条指令按槽序先后到达——派发顺序即槽序，不按参数排。
+        /// 同一指令码的多条指令按槽序先后到达——派发顺序即槽序，不按参数排。
         /// </summary>
         [Fact]
         public void Dispatch_Should_Keep_Slot_Order()
         {
-            K_Core core = new K_Core(false);
-            Fake_Handler handler = new Fake_Handler(1);
-            Assert.Equal(Control_Result.Control_OK, core.Register_Command(handler));
+            K_Core core = new K_Core(false, new Boot_State());
+            Fake_Unit unit = new Fake_Unit(new int[] { (1 << 16) | 1 });
+            Assert.NotNull(core.Create(unit));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(3,
-                Build_Slot(1, 1, 2, 30, 0),
+                Build_Slot(1, 1, 1, 30, 0),
                 Build_Slot(1, 1, 1, 10, 0),
-                Build_Slot(1, 1, 3, 20, 0))));
+                Build_Slot(1, 1, 1, 20, 0))));
             Assert.True(Wait_For_Drain(core, 3000));
 
-            List<Frame_Slot> slots = handler.Get_Slots();
+            List<Frame_Slot> slots = unit.Get_Slots();
             Assert.Equal(3, slots.Count);
             Assert.Equal(30, slots[0].Arg_1);
             Assert.Equal(10, slots[1].Arg_1);
@@ -287,14 +484,14 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 未登记的系统段被跳过，同帧其余槽照常派发；空槽不派发。
+        /// 未登记的指令码被跳过，同帧其余槽照常派发；空槽不派发。
         /// </summary>
         [Fact]
         public void Dispatch_Should_Skip_Unknown_And_Empty_Slots()
         {
-            K_Core core = new K_Core(false);
-            Fake_Handler handler = new Fake_Handler(1);
-            Assert.Equal(Control_Result.Control_OK, core.Register_Command(handler));
+            K_Core core = new K_Core(false, new Boot_State());
+            Fake_Unit unit = new Fake_Unit(new int[] { (1 << 16) | 1 });
+            Assert.NotNull(core.Create(unit));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(3,
@@ -303,23 +500,23 @@ namespace Keel_Main.Tests
                 Build_Slot(1, 1, 1, 42, 0))));
             Assert.True(Wait_For_Drain(core, 3000));
 
-            List<Frame_Slot> slots = handler.Get_Slots();
+            List<Frame_Slot> slots = unit.Get_Slots();
             Assert.Single(slots);
             Assert.Equal(42, slots[0].Arg_1);
             core.Dispose();
         }
 
         /// <summary>
-        /// 处理者抛异常只废掉本槽，同帧后续槽照常派发。
+        /// 单元的处理委托抛异常只废掉本槽，同帧后续槽照常派发。
         /// </summary>
         [Fact]
         public void Dispatch_Should_Isolate_Handler_Exception()
         {
-            K_Core core = new K_Core(false);
-            Throwing_Handler thrower = new Throwing_Handler();
-            Fake_Handler handler = new Fake_Handler(1);
-            Assert.Equal(Control_Result.Control_OK, core.Register_Command(thrower));
-            Assert.Equal(Control_Result.Control_OK, core.Register_Command(handler));
+            K_Core core = new K_Core(false, new Boot_State());
+            Throwing_Unit thrower = new Throwing_Unit((9 << 16) | 1);
+            Fake_Unit unit = new Fake_Unit(new int[] { (1 << 16) | 1 });
+            Assert.NotNull(core.Create(thrower));
+            Assert.NotNull(core.Create(unit));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(2,
@@ -328,7 +525,7 @@ namespace Keel_Main.Tests
             Assert.True(Wait_For_Drain(core, 3000));
 
             Assert.Equal(1, thrower.Calls);
-            List<Frame_Slot> slots = handler.Get_Slots();
+            List<Frame_Slot> slots = unit.Get_Slots();
             Assert.Single(slots);
             Assert.Equal(99, slots[0].Arg_1);
             // 单槽异常不应把内核打成 Faulted
@@ -337,56 +534,68 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 登记门禁:null 拒绝、同段重复拒绝、运行期登记拒绝。
+        /// 创建门禁:同码冲突拒绝并出声；登记随实例生命周期，运行期创建不再被登记窗口拒绝。
         /// </summary>
         [Fact]
-        public void Register_Command_Should_Reject_Invalid_Duplicate_And_Running()
+        public void Create_Should_Reject_Code_Conflict_And_Allow_Runtime()
         {
-            K_Core core = new K_Core(false);
-            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Register_Command(null!));
+            K_Core core = new K_Core(false, new Boot_State());
+            int shared_code = (1 << 16) | 1;
+            Fake_Unit first = new Fake_Unit(new int[] { shared_code });
+            Fake_Unit conflict = new Fake_Unit(new int[] { shared_code });
+            Assert.NotNull(core.Create(first));
+            Assert.Null(core.Create(conflict));
 
-            Fake_Handler first = new Fake_Handler(1);
-            Fake_Handler same_segment = new Fake_Handler(1);
-            Assert.Equal(Control_Result.Control_OK, core.Register_Command(first));
-            Assert.Equal(Control_Result.Control_Fail_Duplicate, core.Register_Command(same_segment));
+            // 空入参拒绝
+            Assert.Null(core.Create((I_Cats_Unit)null!));
 
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
-            Fake_Handler late = new Fake_Handler(4);
-            Assert.Equal(Control_Result.Control_Fail_Invalid, core.Register_Command(late));
+
+            // 运行期创建不再被「只允许装配期登记」拒绝
+            Fake_Unit late = new Fake_Unit(new int[] { (4 << 16) | 1 });
+            Assert.NotNull(core.Create(late));
+            Assert.True(late.Unit_ID > 0);
+
+            K_Log log = (K_Log)core.Log;
+            int count;
+            string pulled = log.Pull_Logs(out count);
+            Assert.Contains("创建被拒 ｜ 原因=指令码冲突", pulled);
+            Assert.Contains("创建被拒 ｜ 原因=单元为空", pulled);
+            Assert.Contains("创建 cats 单元 ｜ unit_id=" + late.Unit_ID.ToString(), pulled);
             core.Dispose();
         }
 
         /// <summary>
-        /// 同一实例既是 cats 单元又是命令处理者——两条通道各自生效。
+        /// 同一实例既被 Tick 又收指令——单元身份与指令归属落在同一实例上。
         /// </summary>
         [Fact]
-        public void Dual_Role_Instance_Should_Serve_Both_Channels()
+        public void Same_Unit_Should_Tick_And_Receive_Command()
         {
-            K_Core core = new K_Core(false);
-            Fake_Dual_Unit unit = new Fake_Dual_Unit();
-            Assert.Equal(Control_Result.Control_OK, core.Register_Command(unit));
-            core.Register_Cats(unit);
+            K_Core core = new K_Core(false, new Boot_State());
+            Fake_Unit unit = new Fake_Unit(new int[] { (3 << 16) | 1 });
+            Assert.NotNull(core.Create(unit));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(1,
                 Build_Slot(1, 3, 1, 77, 0), default(Frame_Slot))));
             Assert.True(Wait_For_Drain(core, 3000));
 
-            List<int> commands = unit.Get_Commands();
-            Assert.Single(commands);
-            Assert.Equal(77, commands[0]);
+            List<Frame_Slot> slots = unit.Get_Slots();
+            Assert.Single(slots);
+            Assert.Equal(77, slots[0].Arg_1);
             Assert.Single(unit.Get_Ticks());
             core.Dispose();
         }
+
         /// <summary>
         /// 来源为玩家的指令派发时出声一条——含帧号、来源与解出的系统段 / 指令号；来源为内核的不出声。
         /// </summary>
         [Fact]
         public void Dispatch_Should_Log_Player_Sourced_Command()
         {
-            K_Core core = new K_Core(false);
-            Fake_Handler handler = new Fake_Handler(1);
-            Assert.Equal(Control_Result.Control_OK, core.Register_Command(handler));
+            K_Core core = new K_Core(false, new Boot_State());
+            Fake_Unit unit = new Fake_Unit(new int[] { (1 << 16) | 1 });
+            Assert.NotNull(core.Create(unit));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(2,

@@ -4,10 +4,10 @@ using Keel_Tree;
 namespace Keel_Host_Godot
 {
     /// <summary>
-    /// 开发人员信息模态——滚动展示项目详细，滚到底自行出栈销毁。
+    /// 开发人员信息模态——滚动展示项目详细，滚到底自行销毁。
     /// 滚动位置住数据区；窗口可见标志与滚动位置在自毁前复位，下次打开从头开始。
     /// </summary>
-    public sealed class Info_Modal : I_Modal_Unit
+    public sealed class GTS_Modal_Info : GTS_Unit_Base, I_Modal_Unit
     {
         /// <summary>
         /// 每多少帧推进一行——12 行名单 / 窗口 4 行 / 上限 8 步，8 × 39 帧 ≈ 5 秒滚完全程。
@@ -15,7 +15,7 @@ namespace Keel_Host_Godot
         private const int Frames_Per_Line = 39;
 
         /// <summary>
-        /// 内核控制面入口——自毁时调 <see cref="I_Core.Modal_Pop"/>。
+        /// 内核入口——自毁时按实例号销毁自身（注入依赖）。
         /// </summary>
         private readonly I_Core _core;
 
@@ -37,10 +37,10 @@ namespace Keel_Host_Godot
         /// <summary>
         /// 构造信息模态。
         /// </summary>
-        /// <param name="core">内核控制面入口。</param>
+        /// <param name="core">内核入口。</param>
         /// <param name="total_lines">名单总行数。</param>
         /// <param name="visible_lines">窗口可见行数。</param>
-        public Info_Modal(I_Core core, int total_lines, int visible_lines)
+        public GTS_Modal_Info(I_Core core, int total_lines, int visible_lines)
         {
             _core = core;
             _total_lines = total_lines;
@@ -51,7 +51,7 @@ namespace Keel_Host_Godot
         /// <summary>
         /// 单元名。
         /// </summary>
-        public string Unit_Name
+        public override string Unit_Name
         {
             get
             {
@@ -60,10 +60,10 @@ namespace Keel_Host_Godot
         }
 
         /// <summary>
-        /// 每帧推进滚动——到底即置不可见、归零并请求出栈。
+        /// 每帧推进滚动——到底即置不可见、归零并请求销毁自身。
         /// </summary>
         /// <param name="span">本帧入参。</param>
-        public void Tick(Frame_Span span)
+        public override void Tick(Frame_Span span)
         {
             Span<bool> visible = span.Data.Get_Bool(Data_Ids.Block_Window_Visible);
             Span<int> position = span.Data.Get_Int(Data_Ids.Block_Scroll_Pos);
@@ -86,17 +86,17 @@ namespace Keel_Host_Godot
             {
                 return;
             }
-            // [段1] 滚到底——复位并请求出栈（帧末生效，下一帧不再 Tick）
+            // [段1] 滚到底——复位并请求销毁自身（帧末生效，下一帧不再 Tick）
             position[0] = 0;
             visible[0] = false;
-            _core.Modal_Pop();
+            _core.Destroy(Unit_ID);
         }
 
         /// <summary>
         /// 单元信息串。
         /// </summary>
         /// <returns>信息。</returns>
-        public string Get_Unit_Info()
+        public override string Get_Unit_Info()
         {
             return "#modal.info\nRole:开发人员信息\n";
         }
@@ -105,7 +105,7 @@ namespace Keel_Host_Godot
         /// 画面片段——宿主据此渲染滚动窗口。
         /// </summary>
         /// <returns>View 串。</returns>
-        public string Get_View()
+        public override string Get_View()
         {
             int position = _core.Data.Get_Int_Read(Data_Ids.Block_Scroll_Pos)[0];
             return "#modal.info\n滚动位置:" + position.ToString()

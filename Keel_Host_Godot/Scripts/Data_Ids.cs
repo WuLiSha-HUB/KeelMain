@@ -47,6 +47,41 @@
         public const int Block_Test_Items = 1002;
 
         /// <summary>
+        /// 块：命令意图标志（int × 4）——命令装置写、世界读；槽位见 Intent_* 常量。
+        /// </summary>
+        public const int Block_Intent_Flags = 1003;
+
+        /// <summary>
+        /// 意图槽：退出。
+        /// </summary>
+        public const int Intent_Quit = 0;
+
+        /// <summary>
+        /// 意图槽：打开测试项目列表。
+        /// </summary>
+        public const int Intent_Open_List = 1;
+
+        /// <summary>
+        /// 意图槽：返回主菜单。
+        /// </summary>
+        public const int Intent_Back_Main = 2;
+
+        /// <summary>
+        /// 意图槽：打开人员信息。
+        /// </summary>
+        public const int Intent_Open_Info = 3;
+
+        /// <summary>
+        /// 人员信息名单总行数——与宿主 Main.Info_Lines 长度一致（装配配置）。
+        /// </summary>
+        public const int Info_Total_Lines = 12;
+
+        /// <summary>
+        /// 人员信息窗口可见行数。
+        /// </summary>
+        public const int Info_Visible_Lines = 4;
+
+        /// <summary>
         /// 测试项目条目槽位数——与场景内 Item_0..7 固定槽位一致。
         /// </summary>
         public const int Item_Slot_Count = 8;
