@@ -9,16 +9,11 @@ using Keel_Tree;
 namespace Keel_Main
 {
     /// <summary>
-    /// 观测通道——命名管道服务端：应答 console 的请求（拉三串 / 切 debug / 拉日志）。
+    /// 观测通道——命名管道服务端:应答 console 的请求（拉三串 / 切 debug / 拉日志）。
     /// 协议为观测面自有行文本（不进 <c>I_Core</c>）；一次一个连接，会话串行。
     /// </summary>
     internal sealed class Observation_Server : IDisposable
     {
-        /// <summary>
-        /// 请求块结束哨兵行。
-        /// </summary>
-        private const string End_Marker = "__END__";
-
         /// <summary>
         /// 取数来源——观测模块提供四类输出。
         /// </summary>
@@ -134,7 +129,7 @@ namespace Keel_Main
                 {
                     if (_disposed == false)
                     {
-                        _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Observation", "通道监听失败 | pipe=" + _pipe_name + " | " + ex.Message);
+                        _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Observation", "通道监听失败 ｜ pipe=" + _pipe_name + " ｜ " + ex.Message);
                     }
                     if (pipe != null)
                     {
@@ -167,7 +162,7 @@ namespace Keel_Main
                         {
                             break;
                         }
-                        string command = line.Trim();
+                        string command = Resolve_Command(line);
                         if (command.Length == 0)
                         {
                             continue;
@@ -190,6 +185,21 @@ namespace Keel_Main
                 pipe.Dispose();
             }
         }
+        /// <summary>
+        /// 解析命令行——规范形态为「Command:命令名[|参数]」；非该形态的行不构成请求。
+        /// </summary>
+        /// <param name="line">原始行。</param>
+        /// <returns>命令值（含参数，以多值分隔符连接）；非法行返回空串。</returns>
+        private static string Resolve_Command(string line)
+        {
+            string text = line.Trim();
+            string prefix = Format_Keys.Command_Key + Format_Keys.Key_Value_Separator.ToString();
+            if (text.StartsWith(prefix, StringComparison.Ordinal) == false)
+            {
+                return string.Empty;
+            }
+            return text.Substring(prefix.Length).Trim();
+        }
 
         /// <summary>
         /// 按命令取应答正文。
@@ -198,35 +208,69 @@ namespace Keel_Main
         /// <returns>应答正文。</returns>
         private string Respond(string command)
         {
-            if (string.Equals(command, "Pull_Core", StringComparison.Ordinal) == true)
+            int sep = command.IndexOf(Format_Keys.Value_Separator);
+            string name = command;
+            string argument = string.Empty;
+            if (sep >= 0)
+            {
+                name = command.Substring(0, sep);
+                argument = command.Substring(sep + 1);
+            }
+            if (string.Equals(name, "Pull_Core", StringComparison.Ordinal) == true)
             {
                 return _observation.Pull_Core();
             }
-            if (string.Equals(command, "Pull_Space", StringComparison.Ordinal) == true)
+            if (string.Equals(name, "Pull_Space", StringComparison.Ordinal) == true)
             {
                 return _observation.Pull_Space();
             }
-            if (string.Equals(command, "Pull_Frame", StringComparison.Ordinal) == true)
+            if (string.Equals(name, "Pull_Frame", StringComparison.Ordinal) == true)
             {
                 return _observation.Pull_Frame();
             }
-            if (string.Equals(command, "Pull_Latest", StringComparison.Ordinal) == true)
+            if (string.Equals(name, "Pull_Latest", StringComparison.Ordinal) == true)
             {
                 return _observation.Get_Latest();
             }
-            if (string.Equals(command, "Pull_Logs", StringComparison.Ordinal) == true)
+            if (string.Equals(name, "Pull_Logs", StringComparison.Ordinal) == true)
             {
-                return _observation.Pull_Logs();
+                return Build_Logs_Body();
             }
-            if (string.Equals(command, "Get_Status", StringComparison.Ordinal) == true)
+            if (string.Equals(name, "Get_Status", StringComparison.Ordinal) == true)
             {
                 return Build_Status();
             }
-            if (command.StartsWith("Set_Debug ", StringComparison.Ordinal) == true)
+            if (string.Equals(name, "Set_Debug", StringComparison.Ordinal) == true)
             {
-                return Apply_Debug(command.Substring("Set_Debug ".Length).Trim());
+                return Apply_Debug(argument);
             }
-            return "ERR：未知命令 | " + command + "\n";
+            return Build_Fail_Body("未知命令 ｜ " + command);
+        }
+        /// <summary>
+        /// 组装日志拉取正文——日志标题 + 计数 + 条目行。
+        /// </summary>
+        /// <returns>正文（不含版本头与结束哨兵）。</returns>
+        private string Build_Logs_Body()
+        {
+            int count;
+            string lines = _observation.Pull_Logs(out count);
+            StringBuilder builder = new StringBuilder();
+            K_Text.Append_Title(builder, Format_Keys.Title_Log, string.Empty);
+            K_Text.Append_Value(builder, Format_Keys.Entry_Count_Key, count.ToString(CultureInfo.InvariantCulture));
+            if (count > 0)
+            {
+                builder.Append(lines);
+            }
+            return builder.ToString();
+        }
+        /// <summary>
+        /// 组装失败回执正文——结果标题 + 状态 + 细节（细节经保留字符替换）。
+        /// </summary>
+        /// <param name="detail">细节文本。</param>
+        /// <returns>正文（不含版本头与结束哨兵）。</returns>
+        private static string Build_Fail_Body(string detail)
+        {
+            return Build_Result_Body("Fail", detail);
         }
 
         /// <summary>
@@ -236,16 +280,24 @@ namespace Keel_Main
         private string Build_Status()
         {
             StringBuilder builder = new StringBuilder();
-            builder.Append("Enabled：");
-            builder.Append(_observation.Enabled.ToString());
-            builder.Append("\n");
-            builder.Append("Debug：");
-            builder.Append(_observation.Debug_Mode.ToString());
-            builder.Append("\n");
-            builder.Append("Cost_Ms：");
-            builder.Append(_observation.Observation_Cost_Ms.ToString(CultureInfo.InvariantCulture));
-            builder.Append("\n");
+            K_Text.Append_Title(builder, Format_Keys.Title_Status, string.Empty);
+            K_Text.Append_Value(builder, Format_Keys.Enabled_Key, Bool_Text(_observation.Enabled));
+            K_Text.Append_Value(builder, Format_Keys.Debug_Key, Bool_Text(_observation.Debug_Mode));
+            K_Text.Append_Value(builder, Format_Keys.Cost_Ms_Key, _observation.Observation_Cost_Ms.ToString(CultureInfo.InvariantCulture));
             return builder.ToString();
+        }
+        /// <summary>
+        /// 布尔值的规范落法——标题与值面一律小写 <c>true</c> / <c>false</c>。
+        /// </summary>
+        /// <param name="value">布尔值。</param>
+        /// <returns>规范文本。</returns>
+        private static string Bool_Text(bool value)
+        {
+            if (value == true)
+            {
+                return "true";
+            }
+            return "false";
         }
 
         /// <summary>
@@ -258,14 +310,30 @@ namespace Keel_Main
             if (string.Equals(value, "1", StringComparison.Ordinal) == true)
             {
                 _observation.Debug_Mode = true;
-                return "OK\n";
+                return Build_Result_Body("OK", string.Empty);
             }
             if (string.Equals(value, "0", StringComparison.Ordinal) == true)
             {
                 _observation.Debug_Mode = false;
-                return "OK\n";
+                return Build_Result_Body("OK", string.Empty);
             }
-            return "ERR：Set_Debug 参数须为 0 或 1\n";
+            return Build_Fail_Body("Set_Debug 参数须为 0 或 1");
+        }
+        /// <summary>
+        /// 组装结果回执正文——结果标题 + 状态 + 细节（各段经保留字符替换）。
+        /// </summary>
+        /// <param name="status">状态文本（OK / Fail）。</param>
+        /// <param name="detail">细节文本；空串即空值行。</param>
+        /// <returns>正文（不含版本头与结束哨兵）。</returns>
+        private static string Build_Result_Body(string status, string detail)
+        {
+            StringBuilder builder = new StringBuilder();
+            K_Text.Append_Title(builder, Format_Keys.Title_Result, string.Empty);
+            string safe_status = Format_Chars.Sanitize(status, out _);
+            K_Text.Append_Value(builder, Format_Keys.Status_Key, safe_status);
+            string safe_detail = Format_Chars.Sanitize(detail, out _);
+            K_Text.Append_Value(builder, Format_Keys.Detail_Key, safe_detail);
+            return builder.ToString();
         }
 
         /// <summary>
@@ -275,13 +343,14 @@ namespace Keel_Main
         /// <param name="body">应答正文。</param>
         private static void Write_Response(StreamWriter writer, string body)
         {
-            writer.Write(body);
-            if (body.Length > 0 && body.EndsWith("\n", StringComparison.Ordinal) == false)
+            StringBuilder builder = new StringBuilder();
+            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Response);
+            if (body != null && body.Length > 0)
             {
-                writer.Write("\n");
+                builder.Append(body);
             }
-            writer.Write(End_Marker);
-            writer.Write("\n");
+            K_Text.Append_Title(builder, Format_Keys.Title_End, string.Empty);
+            writer.Write(builder.ToString());
         }
     }
 }

@@ -50,25 +50,19 @@ namespace Keel_Console
             }
             for (int i = 0; i < lines.Length; i = i + 1)
             {
-                string line = lines[i].Trim();
-                if (line.Length == 0)
+                string key;
+                string value;
+                if (KC_Text.Try_Parse_Kv(lines[i], out key, out value) == false)
                 {
                     continue;
                 }
-                if (line.StartsWith("#", StringComparison.Ordinal) == true)
-                {
-                    continue;
-                }
-                int index = line.IndexOf('：');
-                if (index <= 0)
-                {
-                    continue;
-                }
-                string key = line.Substring(0, index).Trim();
-                string value = line.Substring(index + 1).Trim();
                 if (string.Equals(key, "Auto_Debug", StringComparison.Ordinal) == true)
                 {
-                    Auto_Debug = Parse_Bool(value, Auto_Debug);
+                    bool parsed;
+                    if (KC_Text.Try_Parse_Bool(value, out parsed) == true)
+                    {
+                        Auto_Debug = parsed;
+                    }
                 }
                 else if (string.Equals(key, "Poll_Ms", StringComparison.Ordinal) == true)
                 {
@@ -89,22 +83,41 @@ namespace Keel_Console
         {
             string target = Resolve(path);
             StringBuilder builder = new StringBuilder();
-            builder.Append("# Keel Console 配置\n");
-            builder.Append("# 本文件由 console 读写，手工修改后重启 GUI 生效\n");
-            builder.Append("Auto_Debug：");
+            builder.Append(KC_Text.Title_Mark);
+            builder.Append(KC_Text.Version_Head);
+            builder.Append("\n");
+            builder.Append(KC_Text.Protocol_Key);
+            builder.Append(KC_Text.Key_Value_Separator);
+            builder.Append(KC_Text.Protocol_Value);
+            builder.Append("\n");
+            builder.Append(KC_Text.Kind_Key);
+            builder.Append(KC_Text.Key_Value_Separator);
+            builder.Append(KC_Text.Kind_Console_Config);
+            builder.Append("\n");
+            builder.Append(KC_Text.Title_Mark);
+            builder.Append(KC_Text.Title_Config);
+            builder.Append("\n");
+            builder.Append("Note");
+            builder.Append(KC_Text.Key_Value_Separator);
+            builder.Append("本文件由 console 读写，手工修改后重启 GUI 生效");
+            builder.Append("\n");
+            builder.Append("Auto_Debug");
+            builder.Append(KC_Text.Key_Value_Separator);
             if (Auto_Debug == true)
             {
-                builder.Append("1");
+                builder.Append("true");
             }
             else
             {
-                builder.Append("0");
+                builder.Append("false");
             }
             builder.Append("\n");
-            builder.Append("Poll_Ms：");
+            builder.Append("Poll_Ms");
+            builder.Append(KC_Text.Key_Value_Separator);
             builder.Append(Poll_Ms.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n");
-            builder.Append("Log_Limit：");
+            builder.Append("Log_Limit");
+            builder.Append(KC_Text.Key_Value_Separator);
             builder.Append(Log_Limit.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n");
             try
@@ -120,7 +133,7 @@ namespace Keel_Console
             catch (IOException ex)
             {
                 // 写失败不阻断 console 运行——用内存默认值继续，但留痕
-                System.Diagnostics.Trace.TraceWarning("Keel_Console | 配置保存失败 | " + target + " | " + ex.Message);
+                System.Diagnostics.Trace.TraceWarning("Keel_Console ｜ 配置保存失败 ｜ " + target + " ｜ " + ex.Message);
             }
         }
 
@@ -136,25 +149,6 @@ namespace Keel_Console
                 return KC_Paths.Config_File;
             }
             return path;
-        }
-
-        /// <summary>
-        /// 解析开关值——仅 <c>1</c>/<c>0</c> 有效，其余回落。
-        /// </summary>
-        /// <param name="value">原值。</param>
-        /// <param name="fallback">回落值。</param>
-        /// <returns>解析结果。</returns>
-        private static bool Parse_Bool(string value, bool fallback)
-        {
-            if (string.Equals(value, "1", StringComparison.Ordinal) == true)
-            {
-                return true;
-            }
-            if (string.Equals(value, "0", StringComparison.Ordinal) == true)
-            {
-                return false;
-            }
-            return fallback;
         }
 
         /// <summary>

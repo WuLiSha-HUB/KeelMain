@@ -11,10 +11,6 @@ namespace Keel_Main
     /// </summary>
     internal sealed class K_Tick_Command
     {
-        /// <summary>
-        /// 帧结构固定槽数——超出 Slot_Count 的槽不读取。
-        /// </summary>
-        private const int Max_Slot_Count = 3;
 
         /// <summary>
         /// 系统段到处理者的登记表。
@@ -52,7 +48,7 @@ namespace Keel_Main
             {
                 if (_handlers.ContainsKey(handler.System_Id) == true)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "系统段重复登记 | system=" + handler.System_Id.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "系统段重复登记 ｜ system=" + handler.System_Id.ToString());
                     return false;
                 }
                 _handlers.Add(handler.System_Id, handler);
@@ -73,15 +69,15 @@ namespace Keel_Main
             {
                 return;
             }
-            if (slot_count > Max_Slot_Count)
+            if (slot_count > Frame_Row.Slot_Max)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "槽数越界，超出部分不派发 | frame=" + span.Frame_Index.ToString() + " | slot_count=" + slot_count.ToString());
-                slot_count = Max_Slot_Count;
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "槽数越界，超出部分不派发 ｜ frame=" + span.Frame_Index.ToString() + " ｜ slot_count=" + slot_count.ToString());
+                slot_count = Frame_Row.Slot_Max;
             }
-            // [段2] 按槽序逐槽派发
+            // [段2] 按槽序逐槽派发——槽区是内联数组，按索引直取
             for (int i = 0; i < slot_count; i = i + 1)
             {
-                Dispatch_Slot(span, Pick_Slot(row, i));
+                Dispatch_Slot(span, row.Slots[i]);
             }
         }
 
@@ -107,7 +103,7 @@ namespace Keel_Main
             }
             if (found == false || handler == null)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "未登记的系统段 | frame=" + span.Frame_Index.ToString() + " | op=" + slot.Op.ToString() + " | system=" + system_id.ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "未登记的系统段 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString() + " ｜ system=" + system_id.ToString());
                 return;
             }
             // [段3] 单槽调用——异常只废掉本槽，同帧其余槽照常派发
@@ -117,27 +113,8 @@ namespace Keel_Main
             }
             catch (Exception ex)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "K_Tick_Command", "命令处理异常 | frame=" + span.Frame_Index.ToString() + " | op=" + slot.Op.ToString() + " | " + ex.GetType().Name + ": " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "K_Tick_Command", "命令处理异常 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString() + " ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
-        }
-
-        /// <summary>
-        /// 按序号取槽——Frame_Row 是定长结构体，无索引器。
-        /// </summary>
-        /// <param name="row">本帧指令集。</param>
-        /// <param name="index">槽序（0..2）。</param>
-        /// <returns>对应槽。</returns>
-        private static Frame_Slot Pick_Slot(Frame_Row row, int index)
-        {
-            if (index == 0)
-            {
-                return row.Slot_0;
-            }
-            if (index == 1)
-            {
-                return row.Slot_1;
-            }
-            return row.Slot_2;
         }
     }
 }

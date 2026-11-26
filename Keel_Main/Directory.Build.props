@@ -6,7 +6,7 @@
 
   <PropertyGroup>
     <!-- 内部各模块同版本：一起发布、一起验收 -->
-    <Version>0.8.0</Version>
+    <Version>0.11.0</Version>
   </PropertyGroup>
 
 </Project>

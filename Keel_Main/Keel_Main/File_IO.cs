@@ -381,7 +381,7 @@ namespace Keel_Main
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
             {
-                Report("权限位保真失败（按默认权限落盘）：" + temp_path + " | " + ex.Message);
+                Report("权限位保真失败（按默认权限落盘）：" + temp_path + " ｜ " + ex.Message);
             }
         }
 

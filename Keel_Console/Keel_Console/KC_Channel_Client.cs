@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
@@ -12,58 +14,49 @@ namespace Keel_Console
     internal static class KC_Channel_Client
     {
         /// <summary>
-        /// 响应块结束哨兵行。
+        /// 无新增日志时的条目数——服务端以 <c>Entry_Count</c> 表达，0 即无新增。
         /// </summary>
-        private const string End_Marker = "__END__";
-
-        /// <summary>
-        /// 无新增日志时的拉取应答——与服务端成对。
-        /// </summary>
-        public const string No_New_Marker = "NO_NEW";
-        /// <summary>
-        /// 状态响应里的详细模式行前缀。
-        /// </summary>
-        private const string Status_Debug_Prefix = "Debug：";
+        public const int No_New_Count = 0;
 
         /// <summary>
         /// 拉内核参数快照。
         /// </summary>
-        public const string Command_Pull_Core = "Pull_Core";
+        public const string Command_Pull_Core = "Command:Pull_Core";
 
         /// <summary>
         /// 拉数据区台账。
         /// </summary>
-        public const string Command_Pull_Space = "Pull_Space";
+        public const string Command_Pull_Space = "Command:Pull_Space";
 
         /// <summary>
         /// 拉画面帧。
         /// </summary>
-        public const string Command_Pull_Frame = "Pull_Frame";
+        public const string Command_Pull_Frame = "Command:Pull_Frame";
 
         /// <summary>
         /// 拉最近一次采集。
         /// </summary>
-        public const string Command_Pull_Latest = "Pull_Latest";
+        public const string Command_Pull_Latest = "Command:Pull_Latest";
 
         /// <summary>
         /// 拉日志缓冲。
         /// </summary>
-        public const string Command_Pull_Logs = "Pull_Logs";
+        public const string Command_Pull_Logs = "Command:Pull_Logs";
 
         /// <summary>
         /// 查询状态。
         /// </summary>
-        public const string Command_Get_Status = "Get_Status";
+        public const string Command_Get_Status = "Command:Get_Status";
 
         /// <summary>
         /// 开 debug。
         /// </summary>
-        public const string Command_Debug_On = "Set_Debug 1";
+        public const string Command_Debug_On = "Command:Set_Debug|1";
 
         /// <summary>
         /// 关 debug。
         /// </summary>
-        public const string Command_Debug_Off = "Set_Debug 0";
+        public const string Command_Debug_Off = "Command:Set_Debug|0";
 
         /// <summary>
         /// 发一条命令并收一块响应——每命令单独开连接（服务端单连接串行）。
@@ -104,18 +97,19 @@ namespace Keel_Console
                 {
                     break;
                 }
-                if (string.Equals(line, End_Marker, StringComparison.Ordinal) == true)
+                if (KC_Text.Is_Title(line) == true)
                 {
-                    break;
+                    if (string.Equals(KC_Text.Title_Name(line), KC_Text.Title_End, StringComparison.Ordinal) == true)
+                    {
+                        break;
+                    }
                 }
                 builder.Append(line);
                 builder.Append("\n");
             }
             return builder.ToString();
         }
-        /// <summary>
-        /// 从状态响应里取详细模式开关——形如 <c>Debug：True</c> 一行；取不到返回 false。
-        /// </summary>
+        /// <summary>从状态响应里取详细模式开关——按规范 KV 行取 Debug 键（true / false）；取不到返回 false。</summary>
         /// <param name="status_text">状态响应全文。</param>
         /// <param name="debug_on">取到的开关值。</param>
         /// <returns>是否取到。</returns>
@@ -129,25 +123,58 @@ namespace Keel_Console
             string[] lines = status_text.Split('\n');
             for (int i = 0; i < lines.Length; i = i + 1)
             {
-                string line = lines[i].Trim();
-                if (line.StartsWith(Status_Debug_Prefix, StringComparison.Ordinal) == false)
+                string key;
+                string value;
+                if (KC_Text.Try_Parse_Kv(lines[i], out key, out value) == false)
                 {
                     continue;
                 }
-                string value = line.Substring(Status_Debug_Prefix.Length).Trim();
-                if (string.Equals(value, "True", StringComparison.Ordinal) == true)
+                if (string.Equals(key, KC_Text.Debug_Key, StringComparison.Ordinal) == false)
                 {
-                    debug_on = true;
-                    return true;
+                    continue;
                 }
-                if (string.Equals(value, "False", StringComparison.Ordinal) == true)
-                {
-                    debug_on = false;
-                    return true;
-                }
-                return false;
+                return KC_Text.Try_Parse_Bool(value, out debug_on);
             }
             return false;
+        }
+        /// <summary>解析日志段正文——准入判据 = Key 为条目序号（十进制正整数，见 design-persist §8.1）；版本头 / 状态段等其它 KV 行一并滤掉。其余行原序追加。</summary>
+        /// <param name="body">日志段正文（响应块内）。</param>
+        /// <param name="into">条目行追加目标。</param>
+        /// <returns>本次追加的条目数。</returns>
+        public static int Parse_Log_Entries(string body, List<string> into)
+        {
+            if (string.IsNullOrEmpty(body) == true)
+            {
+                return 0;
+            }
+            int added = 0;
+            string[] lines = body.Split('\n');
+            for (int i = 0; i < lines.Length; i = i + 1)
+            {
+                string line = lines[i].TrimEnd('\r');
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+                string key;
+                string value;
+                if (KC_Text.Try_Parse_Kv(line, out key, out value) == false)
+                {
+                    continue;
+                }
+                int entry_index;
+                if (int.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out entry_index) == false)
+                {
+                    continue;
+                }
+                if (entry_index <= 0)
+                {
+                    continue;
+                }
+                into.Add(line);
+                added = added + 1;
+            }
+            return added;
         }
     }
 }

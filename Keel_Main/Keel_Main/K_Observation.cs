@@ -216,12 +216,13 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 拉已接管的日志缓冲。
+        /// 拉已接管的日志缓冲——自上次拉取游标起，最多单次上限条。
         /// </summary>
-        /// <returns>日志全文（一行一条）。</returns>
-        internal string Pull_Logs()
+        /// <param name="count">本次拉取条数；无新增为 0。</param>
+        /// <returns>条目行文本（一行一条）；无新增为空串。</returns>
+        internal string Pull_Logs(out int count)
         {
-            return _log.Pull_Logs();
+            return _log.Pull_Logs(out count);
         }
 
         /// <summary>

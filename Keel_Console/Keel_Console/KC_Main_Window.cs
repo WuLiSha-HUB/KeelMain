@@ -264,11 +264,11 @@ namespace Keel_Console
             }
             catch (IOException ex)
             {
-                System.Diagnostics.Trace.TraceWarning("Keel_Console | 手动命令失败 | " + command + " | " + ex.Message);
+                System.Diagnostics.Trace.TraceWarning("Keel_Console ｜ 手动命令失败 ｜ " + command + " ｜ " + ex.Message);
             }
             catch (TimeoutException ex)
             {
-                System.Diagnostics.Trace.TraceWarning("Keel_Console | 手动命令超时 | " + command + " | " + ex.Message);
+                System.Diagnostics.Trace.TraceWarning("Keel_Console ｜ 手动命令超时 ｜ " + command + " ｜ " + ex.Message);
             }
         }
 

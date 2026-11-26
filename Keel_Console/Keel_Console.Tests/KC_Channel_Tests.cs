@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
 using System.Text;
@@ -43,7 +44,7 @@ namespace Keel_Console.Tests
                         Received_Command = command ?? string.Empty;
                         writer.Write(Response_Body);
                         writer.Write("\n");
-                        writer.Write("__END__");
+                        writer.Write("#End");
                         writer.Write("\n");
                     }
                 }
@@ -58,7 +59,7 @@ namespace Keel_Console.Tests
         {
             Fake_Server server = new Fake_Server();
             server.Pipe_Name = "kc_test_" + Guid.NewGuid().ToString("N");
-            server.Response_Body = "————Core——————\nRun_State：Running";
+            server.Response_Body = "#Keel\nProtocol:0.10\nKind:Core_Info\n#Core\nRun_State:Running";
             Thread thread = new Thread(new ThreadStart(server.Serve));
             thread.IsBackground = true;
             thread.Start();
@@ -66,10 +67,27 @@ namespace Keel_Console.Tests
             string block = KC_Channel_Client.Send(server.Pipe_Name, KC_Channel_Client.Command_Pull_Core, 2000);
             thread.Join(2000);
 
-            Assert.Equal("Pull_Core", server.Received_Command);
-            Assert.Contains("————Core——————", block);
-            Assert.Contains("Run_State：Running", block);
-            Assert.DoesNotContain("__END__", block);
+            Assert.Equal("Command:Pull_Core", server.Received_Command);
+            Assert.Contains("#Core", block);
+            Assert.Contains("Run_State:Running", block);
+            Assert.DoesNotContain("#End", block);
+        }
+
+        /// <summary>
+        /// 日志段解析——准入判据 = Key 为条目序号；版本头与其它 KV 行一律滤掉。
+        /// </summary>
+        [Fact]
+        public void Parse_Log_Entries_Should_Keep_Entry_Lines_Only()
+        {
+            string body = "#Keel\nProtocol:0.10\nKind:Response\n#Log\nEntry_Count:2\n"
+                + "1:INFO|17_20_09.559|Keel_Core|内核启动\n"
+                + "2:WARN|17_20_10.000|K_Log|落盘异常汇总\n";
+            List<string> into = new List<string>();
+            int added = KC_Channel_Client.Parse_Log_Entries(body, into);
+            Assert.Equal(2, added);
+            Assert.Equal(2, into.Count);
+            Assert.StartsWith("1:INFO|", into[0]);
+            Assert.StartsWith("2:WARN|", into[1]);
         }
     }
 }

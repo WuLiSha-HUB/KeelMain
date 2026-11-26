@@ -85,7 +85,7 @@ namespace Keel_Main.Tests
             /// <returns>一句话说明。</returns>
             public string Get_Unit_Info()
             {
-                return "————Fake_Cats——————\nTotal：帧号记录器\n";
+                return "#Fake_Cats\nTotal:帧号记录器\n";
             }
 
             /// <summary>
@@ -94,7 +94,7 @@ namespace Keel_Main.Tests
             /// <returns>快照。</returns>
             public string Get_View()
             {
-                return "————Fake_Cats——————\nCount：" + Get_Frame_Indexes().Count.ToString() + "\n";
+                return "#Fake_Cats\nCount:" + Get_Frame_Indexes().Count.ToString() + "\n";
             }
         }
 
@@ -165,12 +165,12 @@ namespace Keel_Main.Tests
             Assert.Equal(42L, core.Data.Get_Long_Read(1000)[1]);
 
             string info = core.Data.Get_Space_Info();
-            Assert.Contains("————Int——————", info);
-            Assert.Contains("0：玩家位置", info);
-            Assert.Contains("————Long——————", info);
-            Assert.Contains("1000：单位坐标", info);
-            Assert.Contains("————Bool——————", info);
-            Assert.Contains("————Str——————", info);
+            Assert.Contains("#Int", info);
+            Assert.Contains("0:玩家位置", info);
+            Assert.Contains("#Long", info);
+            Assert.Contains("1000:单位坐标", info);
+            Assert.Contains("#Bool", info);
+            Assert.Contains("#Str", info);
             core.Dispose();
         }
 

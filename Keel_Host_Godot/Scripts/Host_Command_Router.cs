@@ -110,7 +110,7 @@ namespace Keel_Host_Godot
                 _core.Modal_Push(new Info_Modal(_core, _info_total_lines, _info_visible_lines));
                 return;
             }
-            Trace.TraceWarning("Host_Command_Router | 未知指令 | frame=" + span.Frame_Index.ToString() + " | command=" + command_id.ToString());
+            Trace.TraceWarning("Host_Command_Router ｜ 未知指令 ｜ frame=" + span.Frame_Index.ToString() + " ｜ command=" + command_id.ToString());
         }
     }
 }

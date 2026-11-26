@@ -9,14 +9,14 @@ namespace Keel_Host_Godot
     public sealed class Host_Frame_Reader
     {
         /// <summary>
-        /// 段头前缀（四个破折号）。
+        /// 标题标识符——行首为该字符即标题行（格式 → design-persist.md）。
         /// </summary>
-        private const string Section_Head_Prefix = "————";
+        private const char Title_Mark = '#';
 
         /// <summary>
-        /// 段头后缀（六个破折号）。
+        /// KV 边界。
         /// </summary>
-        private const string Section_Head_Suffix = "——————";
+        private const char Key_Value_Separator = ':';
 
         /// <summary>
         /// 解析结果：段落名 → （键 → 值）。
@@ -54,7 +54,7 @@ namespace Keel_Host_Godot
                 {
                     continue;
                 }
-                int separator = line.IndexOf('：');
+                int separator = line.IndexOf(Key_Value_Separator);
                 if (separator <= 0)
                 {
                     continue;
@@ -122,20 +122,24 @@ namespace Keel_Host_Godot
         private static bool Try_Parse_Section_Head(string line, out string section_name)
         {
             section_name = string.Empty;
-            if (line.StartsWith(Section_Head_Prefix, System.StringComparison.Ordinal) == false)
+            if (line.Length < 2)
             {
                 return false;
             }
-            if (line.EndsWith(Section_Head_Suffix, System.StringComparison.Ordinal) == false)
+            if (line[0] != Title_Mark)
             {
                 return false;
             }
-            int name_length = line.Length - Section_Head_Prefix.Length - Section_Head_Suffix.Length;
-            if (name_length <= 0)
+            int start = 0;
+            while (start < line.Length && line[start] == Title_Mark)
+            {
+                start = start + 1;
+            }
+            if (start >= line.Length)
             {
                 return false;
             }
-            section_name = line.Substring(Section_Head_Prefix.Length, name_length);
+            section_name = line.Substring(start);
             return true;
         }
     }

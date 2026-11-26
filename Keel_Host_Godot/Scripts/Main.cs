@@ -30,7 +30,7 @@ namespace Keel_Host_Godot
             "时间：逻辑 = 帧号 × 固定 16 ms",
             "输出：画面帧 = 全体单元 View 的拼接",
             "宿主：Keel_Host_Godot 选单演示",
-            "版本：Tree / Main 0.7.0 / 0.8.0",
+            "版本：Tree / Main 0.8.0 / 0.9.0",
             "作者：雾理莎",
         };
 
@@ -288,7 +288,7 @@ namespace Keel_Host_Godot
             Image image = GetViewport().GetTexture().GetImage();
             string path = "user://" + file_name;
             Error error = image.SavePng(path);
-            GD.Print("[Keel][shot] " + file_name + " | " + error.ToString() + " | " + ProjectSettings.GlobalizePath(path));
+            GD.Print("[Keel][shot] " + file_name + " ｜ " + error.ToString() + " ｜ " + ProjectSettings.GlobalizePath(path));
         }
 
         /// <summary>
@@ -482,7 +482,7 @@ namespace Keel_Host_Godot
         private void Stash(long command_id)
         {
             Frame_Slot slot = new Frame_Slot();
-            slot.Owner = 1;
+            slot.Owner = 0;
             slot.Op = (Data_Ids.System_Host_Demo << 16) | (int)command_id;
             slot.Arg_1 = 0;
             slot.Arg_2 = 0;

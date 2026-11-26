@@ -193,7 +193,7 @@ namespace Keel_Main
                     if (string.IsNullOrEmpty(seed) == false && string.Equals(seed, _random_seed, StringComparison.Ordinal) == false)
                     {
                         // 重复启动时新种子被忽略——不报错（报错让调用方多写一层判断），但必须出声
-                        _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "重复启动，新种子被忽略 | current=" + _random_seed + " | ignored=" + seed);
+                        _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "重复启动，新种子被忽略 ｜ current=" + _random_seed + " ｜ ignored=" + seed);
                     }
                     return Core_Start_Result.Start_ALREADY;
                 }
@@ -211,7 +211,7 @@ namespace Keel_Main
                 _core_thread = thread;
                 thread.Start();
                 _state = Keel_Tree.Core_State.Running;
-                _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "内核启动 | seed=" + _random_seed + " | step_ms=" + Step_Ms_Value.ToString() + " | watermark=" + _pool_watermark.ToString() + " | observation=" + _observation.Enabled.ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "内核启动 ｜ seed=" + _random_seed + " ｜ step_ms=" + Step_Ms_Value.ToString() + " ｜ watermark=" + _pool_watermark.ToString() + " ｜ observation=" + _observation.Enabled.ToString());
                 return Core_Start_Result.Start_OK;
             }
         }
@@ -383,12 +383,12 @@ namespace Keel_Main
             }
             if (handler.System_Id == Probe_Ids.Probe_System_Id)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "命令处理者登记被拒 | 系统层保留给内核探针 | system=" + handler.System_Id.ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "命令处理者登记被拒 ｜ 系统层保留给内核探针 ｜ system=" + handler.System_Id.ToString());
                 return Control_Result.Control_Fail_Invalid;
             }
             if (Is_Assembly_Phase() == false)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "命令处理者登记被拒 | 只允许装配期登记 | system=" + handler.System_Id.ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "命令处理者登记被拒 ｜ 只允许装配期登记 ｜ system=" + handler.System_Id.ToString());
                 return Control_Result.Control_Fail_Invalid;
             }
             if (_commands.Add(handler) == false)
@@ -446,7 +446,7 @@ namespace Keel_Main
             bool immediate = Is_Assembly_Phase();
             if (immediate == false && Is_Disposed() == true)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "state 设置被拒 | 实例已释放");
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "state 设置被拒 ｜ 实例已释放");
                 return Control_Result.Control_Fail_Invalid;
             }
             _state_table.Set(unit, immediate);
@@ -467,7 +467,7 @@ namespace Keel_Main
             bool immediate = Is_Assembly_Phase();
             if (immediate == false && Is_Disposed() == true)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "modal 压栈被拒 | 实例已释放");
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "modal 压栈被拒 ｜ 实例已释放");
                 return Control_Result.Control_Fail_Invalid;
             }
             _modal.Push(unit, immediate);
@@ -482,7 +482,7 @@ namespace Keel_Main
         {
             if (_modal.Pop() == false)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "modal 弹栈被拒 | 栈为空");
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "modal 弹栈被拒 ｜ 栈为空");
                 return Control_Result.Control_Fail_Empty;
             }
             return Control_Result.Control_OK;
@@ -510,28 +510,15 @@ namespace Keel_Main
                 random_seed = _random_seed;
             }
             StringBuilder builder = new StringBuilder();
-            builder.Append("————Core——————\n");
-            builder.Append("Run_State：");
-            builder.Append(run_state);
-            builder.Append("\n");
-            builder.Append("Frame_Index：");
-            builder.Append(frame_index.ToString());
-            builder.Append("\n");
-            builder.Append("Pending_Count：");
-            builder.Append(pending_count.ToString());
-            builder.Append("\n");
-            builder.Append("Pool_Watermark：");
-            builder.Append(pool_watermark.ToString());
-            builder.Append("\n");
-            builder.Append("Step_Ms：");
-            builder.Append(Step_Ms_Value.ToString());
-            builder.Append("\n");
-            builder.Append("Frame_Cost_Ms：");
-            builder.Append(frame_cost_ms.ToString());
-            builder.Append("\n");
-            builder.Append("Random_Seed：");
-            builder.Append(random_seed);
-            builder.Append("\n");
+            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Core_Info);
+            K_Text.Append_Title(builder, Format_Keys.Title_Core, string.Empty);
+            K_Text.Append_Safe_Value(builder, "Run_State", run_state, _log, "Keel_Core");
+            K_Text.Append_Safe_Value(builder, "Frame_Index", frame_index.ToString(), _log, "Keel_Core");
+            K_Text.Append_Safe_Value(builder, "Pending_Count", pending_count.ToString(), _log, "Keel_Core");
+            K_Text.Append_Safe_Value(builder, "Pool_Watermark", pool_watermark.ToString(), _log, "Keel_Core");
+            K_Text.Append_Safe_Value(builder, "Step_Ms", Step_Ms_Value.ToString(), _log, "Keel_Core");
+            K_Text.Append_Safe_Value(builder, "Frame_Cost_Ms", frame_cost_ms.ToString(), _log, "Keel_Core");
+            K_Text.Append_Safe_Value(builder, "Random_Seed", random_seed, _log, "Keel_Core");
             return builder.ToString();
         }
 
@@ -672,7 +659,7 @@ namespace Keel_Main
             catch (Exception ex)
             {
                 // 功能隔离：单元异常不中断内核循环；异常必须出声（日志端口定案前暂用 Trace）
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "帧执行异常 | frame=" + frame_index.ToString() + " | " + ex.GetType().Name + ": " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "帧执行异常 ｜ frame=" + frame_index.ToString() + " ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
 
             long end_ticks = Stopwatch.GetTimestamp();
@@ -703,10 +690,9 @@ namespace Keel_Main
             }
             _view_dirty = false;
             StringBuilder builder = new StringBuilder();
-            builder.Append("————Frame——————\n");
-            builder.Append("Frame_Index：");
-            builder.Append(frame_index.ToString());
-            builder.Append("\n");
+            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Frame_View);
+            K_Text.Append_Title(builder, Format_Keys.Title_Frame, string.Empty);
+            K_Text.Append_Value(builder, Format_Keys.Frame_Index_Key, frame_index.ToString());
             Append_Unit_Views(builder);
             string text = builder.ToString();
             lock (_pool_lock)
@@ -728,7 +714,7 @@ namespace Keel_Main
             }
             catch (Exception ex)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "画面帧聚合异常 | state | " + ex.GetType().Name + ": " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "画面帧聚合异常 ｜ state ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
             try
             {
@@ -736,7 +722,7 @@ namespace Keel_Main
             }
             catch (Exception ex)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "画面帧聚合异常 | modal | " + ex.GetType().Name + ": " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "画面帧聚合异常 ｜ modal ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
             try
             {
@@ -744,7 +730,7 @@ namespace Keel_Main
             }
             catch (Exception ex)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "画面帧聚合异常 | dogs | " + ex.GetType().Name + ": " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "画面帧聚合异常 ｜ dogs ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
             try
             {
@@ -752,7 +738,7 @@ namespace Keel_Main
             }
             catch (Exception ex)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "画面帧聚合异常 | cats | " + ex.GetType().Name + ": " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "画面帧聚合异常 ｜ cats ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
         }
 
@@ -803,7 +789,7 @@ namespace Keel_Main
                 if (_watermark_reported == false)
                 {
                     _watermark_reported = true;
-                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "帧池超内存水位 | count=" + _frame_pool.Count.ToString() + " | watermark=" + _pool_watermark.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "帧池超内存水位 ｜ count=" + _frame_pool.Count.ToString() + " ｜ watermark=" + _pool_watermark.ToString());
                 }
             }
             else

@@ -192,23 +192,12 @@ namespace Keel_Console
         /// <summary>
         /// 记录一次成功的日志拉取——按增量追加，超出上限则截头。
         /// </summary>
-        /// <param name="delta">服务端增量日志（一行一条）；无新增时为 NO_NEW。</param>
+        /// <param name="delta">日志段正文（含标题与条目数行；条目为规范 KV 行）。</param>
         /// <param name="log_limit">缓存行数上限。</param>
         /// <param name="now_ms">当前时刻（Unix 毫秒）。</param>
         public void Set_Logs_OK(string delta, int log_limit, long now_ms)
         {
-            if (string.Equals(delta, KC_Channel_Client.No_New_Marker, StringComparison.Ordinal) == true)
-            {
-                Connected = true;
-                Last_Error = string.Empty;
-                Updated_Ms = now_ms;
-                return;
-            }
-            string[] new_lines = Split_Lines(delta);
-            for (int i = 0; i < new_lines.Length; i = i + 1)
-            {
-                _log_lines.Add(new_lines[i]);
-            }
+            KC_Channel_Client.Parse_Log_Entries(delta, _log_lines);
             int over = _log_lines.Count - log_limit;
             if (over > 0)
             {
@@ -231,31 +220,6 @@ namespace Keel_Console
             Connected = false;
             Last_Error = error;
             Updated_Ms = now_ms;
-        }
-
-        /// <summary>
-        /// 切分快照为行数组——去掉行尾 <c>\r</c> 与末尾空行。
-        /// </summary>
-        /// <param name="snapshot">快照文本。</param>
-        /// <returns>行数组。</returns>
-        private static string[] Split_Lines(string snapshot)
-        {
-            if (string.IsNullOrEmpty(snapshot) == true)
-            {
-                return new string[0];
-            }
-            string[] raw = snapshot.Split('\n');
-            int count = raw.Length;
-            while (count > 0 && raw[count - 1].Trim().Length == 0)
-            {
-                count = count - 1;
-            }
-            string[] result = new string[count];
-            for (int i = 0; i < count; i = i + 1)
-            {
-                result[i] = raw[i].TrimEnd('\r');
-            }
-            return result;
         }
         /// <summary>
         /// 实例当前是否开着详细模式——仅在 Debug_Known 为真时有意义。

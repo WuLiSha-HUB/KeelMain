@@ -161,7 +161,7 @@ namespace Keel_Main
                 if (_heartbeat_failed_reported == false)
                 {
                     _heartbeat_failed_reported = true;
-                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Observation", "心跳写入失败 | path=" + _card_path + " | " + ex.Message);
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Observation", "心跳写入失败 ｜ path=" + _card_path + " ｜ " + ex.Message);
                 }
             }
         }
@@ -194,7 +194,7 @@ namespace Keel_Main
             }
             catch (IOException ex)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Observation", "实例卡删除失败 | path=" + _card_path + " | " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Observation", "实例卡删除失败 ｜ path=" + _card_path + " ｜ " + ex.Message);
             }
         }
 

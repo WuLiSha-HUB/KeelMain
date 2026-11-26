@@ -7,7 +7,7 @@ using Xunit;
 namespace Keel_Main.Tests
 {
     /// <summary>
-    /// K3 冒烟——指令派发：按槽序、按系统段路由、空槽跳过、单槽隔离、登记门禁。
+    /// K3 冒烟——指令派发:按槽序、按系统段路由、空槽跳过、单槽隔离、登记门禁。
     /// </summary>
     public class K3_Smoke_Tests
     {
@@ -216,7 +216,7 @@ namespace Keel_Main.Tests
             /// <returns>一句话说明。</returns>
             public string Get_Unit_Info()
             {
-                return "————Fake_Dual——————\nTotal：双角色记录器\n";
+                return "#Fake_Dual\nTotal:双角色记录器\n";
             }
 
             /// <summary>
@@ -225,7 +225,7 @@ namespace Keel_Main.Tests
             /// <returns>快照。</returns>
             public string Get_View()
             {
-                return "————Fake_Dual——————\nCount：" + Get_Commands().Count.ToString() + "\n";
+                return "#Fake_Dual\nCount:" + Get_Commands().Count.ToString() + "\n";
             }
         }
 
@@ -337,7 +337,7 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 登记门禁：null 拒绝、同段重复拒绝、运行期登记拒绝。
+        /// 登记门禁:null 拒绝、同段重复拒绝、运行期登记拒绝。
         /// </summary>
         [Fact]
         public void Register_Command_Should_Reject_Invalid_Duplicate_And_Running()
@@ -410,9 +410,9 @@ namespace Keel_Main.Tests
         {
             Frame_Row row = new Frame_Row();
             row.Slot_Count = slot_count;
-            row.Slot_0 = slot_0;
-            row.Slot_1 = slot_1;
-            row.Slot_2 = slot_2;
+            row.Slots[0] = slot_0;
+            row.Slots[1] = slot_1;
+            row.Slots[2] = slot_2;
             return row;
         }
 

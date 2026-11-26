@@ -39,7 +39,7 @@ namespace Keel_Host_Godot
         /// <returns>信息。</returns>
         public string Get_Unit_Info()
         {
-            return "————state.main_menu——————\nRole：主菜单\n";
+            return "#state.main_menu\nRole:主菜单\n";
         }
 
         /// <summary>
@@ -48,7 +48,7 @@ namespace Keel_Host_Godot
         /// <returns>View 串。</returns>
         public string Get_View()
         {
-            return "————state.main_menu——————\n阶段：Main_Menu\n驻留帧数：" + _ticks.ToString() + "\n";
+            return "#state.main_menu\n阶段:Main_Menu\n驻留帧数:" + _ticks.ToString() + "\n";
         }
     }
 }

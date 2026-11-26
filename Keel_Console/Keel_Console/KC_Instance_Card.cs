@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System;
+using System.Globalization;
 
 namespace Keel_Console
 {
@@ -32,9 +33,7 @@ namespace Keel_Console
         /// </summary>
         public long Heartbeat_Ms { get; set; }
 
-        /// <summary>
-        /// 解析卡文本——键：值，一行一条；缺字段回落默认。
-        /// </summary>
+        /// <summary>解析卡文本——规范格式（版本头 + 标题行 + 半角冒号 KV）；缺字段回落默认。</summary>
         /// <param name="text">卡文本。</param>
         /// <returns>实例卡；进程 ID 无法解析时返回 null。</returns>
         public static KC_Instance_Card? Parse(string text)
@@ -44,15 +43,13 @@ namespace Keel_Console
             string[] lines = text.Split('\n');
             for (int i = 0; i < lines.Length; i = i + 1)
             {
-                string line = lines[i].Trim();
-                int index = line.IndexOf('：');
-                if (index <= 0)
+                string key;
+                string value;
+                if (KC_Text.Try_Parse_Kv(lines[i], out key, out value) == false)
                 {
                     continue;
                 }
-                string key = line.Substring(0, index);
-                string value = line.Substring(index + 1);
-                if (key == "Pid")
+                if (string.Equals(key, KC_Text.Pid_Key, StringComparison.Ordinal) == true)
                 {
                     int pid;
                     if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out pid) == true)
@@ -61,11 +58,11 @@ namespace Keel_Console
                         has_pid = true;
                     }
                 }
-                else if (key == "Process_Name")
+                else if (string.Equals(key, KC_Text.Process_Name_Key, StringComparison.Ordinal) == true)
                 {
                     card.Process_Name = value;
                 }
-                else if (key == "Start_Time_Ms")
+                else if (string.Equals(key, KC_Text.Start_Time_Ms_Key, StringComparison.Ordinal) == true)
                 {
                     long start_time;
                     if (long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out start_time) == true)
@@ -73,11 +70,11 @@ namespace Keel_Console
                         card.Start_Time_Ms = start_time;
                     }
                 }
-                else if (key == "Pipe_Name")
+                else if (string.Equals(key, KC_Text.Pipe_Name_Key, StringComparison.Ordinal) == true)
                 {
                     card.Pipe_Name = value;
                 }
-                else if (key == "Heartbeat_Ms")
+                else if (string.Equals(key, KC_Text.Heartbeat_Ms_Key, StringComparison.Ordinal) == true)
                 {
                     long heartbeat;
                     if (long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out heartbeat) == true)

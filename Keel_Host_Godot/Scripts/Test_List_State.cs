@@ -54,7 +54,7 @@ namespace Keel_Host_Godot
         /// <returns>信息。</returns>
         public string Get_Unit_Info()
         {
-            return "————state.test_list——————\nRole：测试项目列表\n";
+            return "#state.test_list\nRole:测试项目列表\n";
         }
 
         /// <summary>
@@ -72,7 +72,7 @@ namespace Keel_Host_Godot
                     filled = filled + 1;
                 }
             }
-            return "————state.test_list——————\n阶段：Test_List\n驻留帧数：" + _ticks.ToString() + "\n条目数：" + filled.ToString() + "\n";
+            return "#state.test_list\n阶段:Test_List\n驻留帧数:" + _ticks.ToString() + "\n条目数:" + filled.ToString() + "\n";
         }
     }
 }

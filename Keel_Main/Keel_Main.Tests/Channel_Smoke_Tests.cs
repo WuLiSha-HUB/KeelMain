@@ -9,8 +9,8 @@ using Xunit;
 namespace Keel_Main.Tests
 {
     /// <summary>
-    /// 观测通道冒烟——命名管道服务端：三串拉取、debug 切换、日志拉取。
-    /// 客户端连本机管道，会话式请求-应答（响应以 __END__ 哨兵行结束）。
+    /// 观测通道冒烟——命名管道服务端:三串拉取、debug 切换、日志拉取。
+    /// 客户端连本机管道，会话式请求-应答（响应以 #End 哨兵行结束）。
     /// </summary>
     public class Channel_Smoke_Tests
     {
@@ -24,9 +24,9 @@ namespace Keel_Main.Tests
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             try
             {
-                string block = Send(core, "Pull_Core");
-                Assert.Contains("————Core——————", block);
-                Assert.Contains("Run_State：Running", block);
+                string block = Send(core, "Command:Pull_Core");
+                Assert.Contains("#Core", block);
+                Assert.Contains("Run_State:Running", block);
             }
             finally
             {
@@ -35,7 +35,7 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 切 debug ——Set_Debug 1 后状态显示 Debug：True。
+        /// 切 debug ——Set_Debug 1 后状态显示 Debug:True。
         /// </summary>
         [Fact]
         public void Channel_Should_Toggle_Debug()
@@ -44,8 +44,8 @@ namespace Keel_Main.Tests
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             try
             {
-                Assert.Contains("OK", Send(core, "Set_Debug 1"));
-                Assert.Contains("Debug：True", Send(core, "Get_Status"));
+                Assert.Contains("OK", Send(core, "Command:Set_Debug|1"));
+                Assert.Contains("Debug:true", Send(core, "Command:Get_Status"));
             }
             finally
             {
@@ -63,7 +63,7 @@ namespace Keel_Main.Tests
             Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
             try
             {
-                string block = Send(core, "Pull_Logs");
+                string block = Send(core, "Command:Pull_Logs");
                 Assert.NotNull(block);
             }
             finally
@@ -111,7 +111,7 @@ namespace Keel_Main.Tests
                 {
                     break;
                 }
-                if (string.Equals(line, "__END__", StringComparison.Ordinal) == true)
+                if (string.Equals(line, "#End", StringComparison.Ordinal) == true)
                 {
                     break;
                 }

@@ -8,7 +8,7 @@
 |:--|:--|
 | TFM | `net10.0` |
 | 引用面 | 只含 BCL——核验以引用来源为准：`obj/project.assets.json` 的 `"libraries"` 段为空（零包），`frameworkReferences` 只有 `Microsoft.NETCore.App` |
-| 内容 | 接口、契约数据结构、协议版本常量；**XML 注释即契约正文**（`GenerateDocumentationFile=true`） |
+| 内容 | 接口、契约数据结构、格式常量（`Format_Keys`）、协议版本常量；**XML 注释即契约正文**（`GenerateDocumentationFile=true`） |
 | 测试 | 不配 `Tests`——零实现，用结构哨兵核验 |
 | 版本 | 协议版本（对外唯一基准）：兼容新增 → MINOR+1；破坏性变更 → MAJOR+1 |
 
@@ -22,5 +22,4 @@
 ## 待定义
 
 - 接口族细分（project.md 待决 3）
-- 帧序语义（待决 4）——契约第一块
-- 端口全集（待决 5）
+- 端口全集（project.md 待决 5）

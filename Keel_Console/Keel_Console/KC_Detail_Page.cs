@@ -258,8 +258,8 @@ namespace Keel_Console
                 Set_Log_Text(string.Empty);
                 return;
             }
-            Set_Core_Text(To_Windows_Newlines(session.Core_Text));
-            Set_Log_Text(To_Windows_Newlines(session.Log_Text));
+            Set_Core_Text(To_Windows_Newlines(KC_Text_Render.Render_Info(session.Core_Text)));
+            Set_Log_Text(To_Windows_Newlines(KC_Text_Render.Render_Log(session.Log_Text)));
         }
 
         /// <summary>

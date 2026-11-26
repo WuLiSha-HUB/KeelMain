@@ -1,0 +1,220 @@
+﻿namespace Keel_Tree
+{
+    /// <summary>
+    /// 序列化格式的符号、标题与键名单点——跨层共享的字面量归合约层定义（I6）。
+    /// 格式规范（符号体系 / 层级 / 保留字符 / 值面）→ design-persist.md。
+    /// </summary>
+    public static class Format_Keys
+    {
+        /// <summary>
+        /// 标题标识符——行首为该字符即标题行，整行是一个 Key。
+        /// </summary>
+        public const char Title_Mark = '#';
+
+        /// <summary>
+        /// KV 边界——首个该字符切分键与值。
+        /// </summary>
+        public const char Key_Value_Separator = ':';
+
+        /// <summary>
+        /// 多值分隔——一个字段承载多值时的分隔符。
+        /// </summary>
+        public const char Value_Separator = '|';
+
+        /// <summary>
+        /// 行尾。
+        /// </summary>
+        public const char Line_End = '\n';
+
+        /// <summary>
+        /// 版本头标题名。
+        /// </summary>
+        public const string Version_Head = "Keel";
+
+        /// <summary>
+        /// 版本头键：协议版本（Tree 版本的主次两段）。
+        /// </summary>
+        public const string Protocol_Key = "Protocol";
+
+        /// <summary>
+        /// 版本头键：载体种类。
+        /// </summary>
+        public const string Kind_Key = "Kind";
+
+        /// <summary>
+        /// 载体种类：内核参数快照。
+        /// </summary>
+        public const string Kind_Core_Info = "Core_Info";
+
+        /// <summary>
+        /// 载体种类：数据区台账。
+        /// </summary>
+        public const string Kind_Space_Info = "Space_Info";
+
+        /// <summary>
+        /// 载体种类：画面帧。
+        /// </summary>
+        public const string Kind_Frame_View = "Frame_View";
+
+        /// <summary>
+        /// 载体种类：数据区整区包。
+        /// </summary>
+        public const string Kind_Data_Pack = "Data_Pack";
+
+        /// <summary>
+        /// 载体种类：内核探针账本。
+        /// </summary>
+        public const string Kind_Probe_Log = "Probe_Log";
+
+        /// <summary>
+        /// 标题名：内核参数段。
+        /// </summary>
+        public const string Title_Core = "Core";
+
+        /// <summary>
+        /// 标题名：int 数据段。
+        /// </summary>
+        public const string Title_Space_Int = "Int";
+
+        /// <summary>
+        /// 标题名：long 数据段。
+        /// </summary>
+        public const string Title_Space_Long = "Long";
+
+        /// <summary>
+        /// 标题名：bool 数据段。
+        /// </summary>
+        public const string Title_Space_Bool = "Bool";
+
+        /// <summary>
+        /// 标题名：string 数据段。
+        /// </summary>
+        public const string Title_Space_Str = "Str";
+
+        /// <summary>
+        /// 标题名：画面帧头段。
+        /// </summary>
+        public const string Title_Frame = "Frame";
+
+        /// <summary>
+        /// 标题名：整区包头部段。
+        /// </summary>
+        public const string Title_Pack = "Pack";
+
+        /// <summary>
+        /// 标题名：探针账本段。
+        /// </summary>
+        public const string Title_Probe = "Probe";
+
+        /// <summary>
+        /// 键名：帧号（画面帧头段与探针条目头）。
+        /// </summary>
+        public const string Frame_Index_Key = "Frame_Index";
+
+        /// <summary>
+        /// 键名：注册块总数（整区包头部）。
+        /// </summary>
+        public const string Block_Count_Key = "Block_Count";
+
+        /// <summary>
+        /// 键名：账本条目数（探针账本段）。
+        /// </summary>
+        public const string Entry_Count_Key = "Entry_Count";
+        /// <summary>
+        /// 载体种类：日志文件。
+        /// </summary>
+        public const string Kind_Log = "Log";
+        /// <summary>
+        /// 载体种类：观测通道应答。
+        /// </summary>
+        public const string Kind_Response = "Response";
+        /// <summary>
+        /// 载体种类：观测实例卡。
+        /// </summary>
+        public const string Kind_Obs_Card = "Obs_Card";
+        /// <summary>
+        /// 载体种类：console 配置。
+        /// </summary>
+        public const string Kind_Console_Config = "Console_Config";
+        /// <summary>
+        /// 标题名：日志条目段。
+        /// </summary>
+        public const string Title_Log = "Log";
+        /// <summary>
+        /// 标题名：应答载荷段。
+        /// </summary>
+        public const string Title_Payload = "Payload";
+        /// <summary>
+        /// 标题名：请求段。
+        /// </summary>
+        public const string Title_Request = "Request";
+        /// <summary>
+        /// 标题名：实例卡段。
+        /// </summary>
+        public const string Title_Card = "Card";
+        /// <summary>
+        /// 标题名：console 配置段。
+        /// </summary>
+        public const string Title_Config = "Config";
+        /// <summary>
+        /// 标题名：会话结束段——应答块结束哨兵。
+        /// </summary>
+        public const string Title_End = "End";
+        /// <summary>
+        /// 键名：请求命令。
+        /// </summary>
+        public const string Command_Key = "Command";
+        /// <summary>
+        /// 键名：说明文本（规范不许可注释，说明一律写成 KV）。
+        /// </summary>
+        public const string Note_Key = "Note";
+        /// <summary>
+        /// 键名：进程 ID。
+        /// </summary>
+        public const string Pid_Key = "Pid";
+        /// <summary>
+        /// 键名：进程名。
+        /// </summary>
+        public const string Process_Name_Key = "Process_Name";
+        /// <summary>
+        /// 键名：进程内实例登记时刻（Unix 毫秒）。
+        /// </summary>
+        public const string Start_Time_Ms_Key = "Start_Time_Ms";
+        /// <summary>
+        /// 键名：通道地址（命名管道名）。
+        /// </summary>
+        public const string Pipe_Name_Key = "Pipe_Name";
+        /// <summary>
+        /// 键名：最近心跳时刻（Unix 毫秒）。
+        /// </summary>
+        public const string Heartbeat_Ms_Key = "Heartbeat_Ms";
+        /// <summary>
+        /// 标题名：结果段（应答 / 操作的成败回执）。
+        /// </summary>
+        public const string Title_Result = "Result";
+        /// <summary>
+        /// 键名：回执状态。
+        /// </summary>
+        public const string Status_Key = "Status";
+        /// <summary>
+        /// 键名：细节说明。
+        /// </summary>
+        public const string Detail_Key = "Detail";
+        /// <summary>
+        /// 标题名：观测状态段。
+        /// </summary>
+        public const string Title_Status = "Status";
+        /// <summary>
+        /// 键名：观测接入开关。
+        /// </summary>
+        public const string Enabled_Key = "Enabled";
+        /// <summary>
+        /// 键名：详细模式开关。
+        /// </summary>
+        public const string Debug_Key = "Debug";
+        /// <summary>
+        /// 键名：观测耗时（毫秒）。
+        /// </summary>
+        public const string Cost_Ms_Key = "Cost_Ms";
+    }
+}

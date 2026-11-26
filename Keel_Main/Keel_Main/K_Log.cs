@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -28,10 +29,7 @@ namespace Keel_Main
         /// </summary>
         private const int Flush_Interval_Ms_Value = 1000;
 
-        /// <summary>
-        /// 无新增日志时的拉取应答。
-        /// </summary>
-        private const string No_New_Marker_Value = "NO_NEW";
+
 
         /// <summary>
         /// 全量日志文件名。
@@ -97,6 +95,18 @@ namespace Keel_Main
         /// 落盘失败累计次数——失败时不静默，在下次成功落盘时随日志一并写出。
         /// </summary>
         private int _failed_append_count;
+        /// <summary>
+        /// 内容被保留字符替换的累计个数——汇总出声后归零。
+        /// </summary>
+        private int _sanitized_count;
+        /// <summary>
+        /// 全量日志文件是否已写过版本头。
+        /// </summary>
+        private bool _logs_head_written;
+        /// <summary>
+        /// 错误速查文件是否已写过版本头。
+        /// </summary>
+        private bool _err_head_written;
 
         /// <summary>
         /// 落盘定时器。
@@ -122,6 +132,9 @@ namespace Keel_Main
             _drain_cursor = 0;
             _pull_cursor = 0;
             _failed_append_count = 0;
+            _sanitized_count = 0;
+            _logs_head_written = false;
+            _err_head_written = false;
             _timer = null;
             _disposed = false;
             if (enabled == true)
@@ -197,7 +210,7 @@ namespace Keel_Main
         public void Log_Write(int level, string from, string context)
         {
             string level_text = Resolve_Level_Text(level);
-            string time_text = DateTime.Now.ToString("HH:mm:ss.fff");
+            string time_text = DateTime.Now.ToString("HH_mm_ss.fff");
             Log_Entry entry = new Log_Entry(time_text, level_text, from, context);
             lock (_lock)
             {
@@ -210,17 +223,19 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 拉取增量日志——自拉取游标起最多 <see cref="Pull_Max_Count_Value"/> 条；无新增返回固定串。
+        /// 拉取增量日志——自拉取游标起最多 <see cref="Pull_Max_Count_Value"/> 条。
         /// </summary>
-        /// <returns>增量行文本（一行一条，含行尾换行）；无新增返回 NO_NEW。</returns>
-        internal string Pull_Logs()
+        /// <param name="count">本次拉取条数；无新增为 0。</param>
+        /// <returns>条目行文本（一行一条，含行尾换行）；无新增为空串。</returns>
+        internal string Pull_Logs(out int count)
         {
             lock (_lock)
             {
                 int available = _queue.Count - _pull_cursor;
                 if (available <= 0)
                 {
-                    return No_New_Marker_Value;
+                    count = 0;
+                    return string.Empty;
                 }
                 int take = available;
                 if (take > Pull_Max_Count_Value)
@@ -231,10 +246,12 @@ namespace Keel_Main
                 for (int i = 0; i < take; i = i + 1)
                 {
                     Log_Entry entry = _queue[_pull_cursor + i];
-                    builder.Append(entry.To_Line());
-                    builder.Append("\n");
+                    string line = entry.To_Entry_Line(_pull_cursor + i + 1, out _);
+                    builder.Append(line);
+                    builder.Append(Format_Keys.Line_End);
                 }
                 _pull_cursor = _pull_cursor + take;
+                count = take;
                 return builder.ToString();
             }
         }
@@ -291,25 +308,21 @@ namespace Keel_Main
                 }
                 StringBuilder logs = new StringBuilder();
                 StringBuilder errs = new StringBuilder();
-                if (_failed_append_count > 0)
-                {
-                    logs.Append("[");
-                    logs.Append(Level_Text_Warn);
-                    logs.Append("][");
-                    logs.Append(DateTime.Now.ToString("HH:mm:ss.fff"));
-                    logs.Append("][K_Log]:落盘失败 ");
-                    logs.Append(_failed_append_count.ToString());
-                    logs.Append(" 次（磁盘或权限问题）\n");
-                }
                 for (int i = start; i < _queue.Count; i = i + 1)
                 {
                     Log_Entry entry = _queue[i];
-                    logs.Append(entry.To_Line());
-                    logs.Append("\n");
+                    int sanitized;
+                    string line = entry.To_Entry_Line(i + 1, out sanitized);
+                    if (sanitized > 0)
+                    {
+                        _sanitized_count = _sanitized_count + sanitized;
+                    }
+                    logs.Append(line);
+                    logs.Append(Format_Keys.Line_End);
                     if (string.Equals(entry.Level_Text, Level_Text_Err, StringComparison.Ordinal) == true)
                     {
-                        errs.Append(entry.To_Line());
-                        errs.Append("\n");
+                        errs.Append(line);
+                        errs.Append(Format_Keys.Line_End);
                     }
                 }
                 logs_text = logs.ToString();
@@ -321,7 +334,16 @@ namespace Keel_Main
                 if (ok == true)
                 {
                     _drain_cursor = _queue.Count;
+                    if (_failed_append_count > 0 || _sanitized_count > 0)
+                    {
+                        // 汇总文案自带全角分隔符——若用半角竖线，本条自身会产生替换计数、下批再报，形成自激
+                        string notice = "落盘异常汇总 ｜ 失败=" + _failed_append_count.ToString(CultureInfo.InvariantCulture)
+                            + " ｜ 保留字符替换=" + _sanitized_count.ToString(CultureInfo.InvariantCulture);
+                        Log_Entry notice_entry = new Log_Entry(DateTime.Now.ToString("HH_mm_ss.fff"), Level_Text_Warn, "K_Log", notice);
+                        _queue.Add(notice_entry);
+                    }
                     _failed_append_count = 0;
+                    _sanitized_count = 0;
                 }
                 else
                 {
@@ -343,10 +365,20 @@ namespace Keel_Main
             {
                 if (logs_text.Length > 0)
                 {
+                    if (_logs_head_written == false)
+                    {
+                        _file_io.Append_Text(Log_File_Path, Build_File_Head());
+                        _logs_head_written = true;
+                    }
                     _file_io.Append_Text(Log_File_Path, logs_text);
                 }
                 if (err_text.Length > 0)
                 {
+                    if (_err_head_written == false)
+                    {
+                        _file_io.Append_Text(Err_File_Path, Build_File_Head());
+                        _err_head_written = true;
+                    }
                     _file_io.Append_Text(Err_File_Path, err_text);
                 }
                 return true;
@@ -355,6 +387,17 @@ namespace Keel_Main
             {
                 return false;
             }
+        }
+        /// <summary>
+        /// 组装日志文件的版本头——版本头 + 日志标题行（条目行随其后追加）。
+        /// </summary>
+        /// <returns>头部文本（含行尾）。</returns>
+        private static string Build_File_Head()
+        {
+            StringBuilder builder = new StringBuilder();
+            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Log);
+            K_Text.Append_Title(builder, Format_Keys.Title_Log, string.Empty);
+            return builder.ToString();
         }
 
         /// <summary>
@@ -434,7 +477,7 @@ namespace Keel_Main
             }
             catch (Exception ex)
             {
-                Log_Write(Log_Levels.Log_Level_Err, "K_Log", "日志目录清理失败 | " + ex.Message);
+                Log_Write(Log_Levels.Log_Level_Err, "K_Log", "日志目录清理失败 ｜ " + ex.Message);
             }
         }
 

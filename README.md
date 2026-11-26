@@ -19,7 +19,7 @@
 ```
 Keel_Tree/        内核契约（接口 / 契约数据 / 枚举）——零实现、零第三方依赖
 Keel_Main/        内核实现 + Keel_Main.Tests
-Keel_Console/     独立观测工具（目录占位，工程待建——命名闸门前置）
+Keel_Console/     独立观测工具（WinForms GUI + CLI；纯消费者，零 Keel 工程引用）
 Keel_Host_Godot/  测试宿主（Godot 工程；全仓唯一引 GodotSharp 者）
 docs/             装配配置登记表（成员 / 指令号 / 数据块）
 tools/            仓库脚本（keel-bench 吞吐基准）

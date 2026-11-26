@@ -18,7 +18,7 @@ namespace Keel_Console.Tests
         [Fact]
         public void Card_Parse_Should_Read_Fields()
         {
-            string text = "Pid：1234\nProcess_Name：demo\nStart_Time_Ms：100\nPipe_Name：keel_obs_1234_1\nHeartbeat_Ms：200\n";
+            string text = "#Keel\nProtocol:0.10\nKind:Obs_Card\n#Card\nPid:1234\nProcess_Name:demo\nStart_Time_Ms:100\nPipe_Name:keel_obs_1234_1\nHeartbeat_Ms:200\n";
             KC_Instance_Card? card = KC_Instance_Card.Parse(text);
             Assert.NotNull(card);
             Assert.Equal(1234, card!.Pid);
@@ -34,7 +34,7 @@ namespace Keel_Console.Tests
         [Fact]
         public void Card_Parse_Without_Pid_Should_Return_Null()
         {
-            KC_Instance_Card? card = KC_Instance_Card.Parse("Process_Name：demo\n");
+            KC_Instance_Card? card = KC_Instance_Card.Parse("Process_Name:demo\n");
             Assert.Null(card);
         }
 
@@ -49,8 +49,8 @@ namespace Keel_Console.Tests
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             string live_path = Path.Combine(discovery.Dir, "999001_1.card");
             string dead_path = Path.Combine(discovery.Dir, "999002_1.card");
-            File.WriteAllText(live_path, "Pid：999001\nPipe_Name：keel_obs_999001_1\nHeartbeat_Ms：" + now.ToString() + "\n");
-            File.WriteAllText(dead_path, "Pid：999002\nPipe_Name：keel_obs_999002_1\nHeartbeat_Ms：1\n");
+            File.WriteAllText(live_path, "#Keel\nProtocol:0.10\nKind:Obs_Card\n#Card\nPid:999001\nPipe_Name:keel_obs_999001_1\nHeartbeat_Ms:" + now.ToString() + "\n");
+            File.WriteAllText(dead_path, "#Keel\nProtocol:0.10\nKind:Obs_Card\n#Card\nPid:999002\nPipe_Name:keel_obs_999002_1\nHeartbeat_Ms:1\n");
             try
             {
                 List<KC_Instance_Card> cards = discovery.Scan();

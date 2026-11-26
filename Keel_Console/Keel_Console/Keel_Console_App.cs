@@ -74,7 +74,7 @@ namespace Keel_Console
             {
                 KC_Instance_Card card = cards[i];
                 Console.WriteLine("Pid=" + card.Pid.ToString(CultureInfo.InvariantCulture)
-                    + " | " + card.Process_Name + " | " + card.Pipe_Name);
+                    + " ｜ " + card.Process_Name + " ｜ " + card.Pipe_Name);
             }
             if (cards.Count == 0)
             {

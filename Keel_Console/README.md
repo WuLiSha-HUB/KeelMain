@@ -16,7 +16,7 @@ Keel 自身的观测面：不引 Godot，与 Godot 测试宿主并列，是「Ke
 | 观测目录 | `<用户数据目录>/KeelGames/keel_obs/`（实例卡所在） |
 | 观测通道 | 命名管道 `keel_obs_<pid>_<序号>`（协议 → `design-observation.md` §七） |
 
-## 功能（2026-11-24）
+## 功能（K12 初版 2026-11-24 · K14 观测台重排 2026-11-25 · 序列化格式解析同步 2026-11-26）
 
 | 面 | 内容 |
 |:--|:--|
@@ -25,5 +25,7 @@ Keel 自身的观测面：不引 Godot，与 Godot 测试宿主并列，是「Ke
 | 显示 | `KC_Main_Window` 左实例列表 / 右详情（Core）+ 日志；1 s 定时刷新 |
 | 控制 | 工具栏「刷新 / 开 debug / 关 debug」 |
 | CLI | `list`（列活实例）· `info <pid>`（拉内核参数快照）· `log <pid>`（拉日志缓冲） |
+| 格式解析 | `KC_Text`——console 侧自持的标题 / KV / 保留字符表（不引 Keel 工程，按先例复述；格式 → `design-persist.md`） |
+| 内容渲染 | `KC_Text_Render`——规范串转人类友好文本（版本头折叠为元信息行 · 标题转段落头 · KV 转全角冒号 · 日志条目拆为「[级别] 时间 来源：内容」并对齐来源列） |
 
 测试：`Keel_Console.Tests`（xunit.v3，4 用例——卡解析 / 缺 Pid / 扫描判活 / 通道客户端假服务端）。

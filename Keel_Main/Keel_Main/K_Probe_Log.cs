@@ -102,7 +102,7 @@ namespace Keel_Main
             {
                 if (_pending_kinds.Count >= Max_Request_Per_Frame)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Probe_Log", "单帧探针请求超限，本条被丢弃 | frame=" + span.Frame_Index.ToString() + " | kind=" + kind.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Probe_Log", "单帧探针请求超限，本条被丢弃 ｜ frame=" + span.Frame_Index.ToString() + " ｜ kind=" + kind.ToString());
                     return;
                 }
                 _pending_kinds.Add(kind);
@@ -150,10 +150,9 @@ namespace Keel_Main
             lock (_lock)
             {
                 StringBuilder builder = new StringBuilder();
-                builder.Append("————Probe——————\n");
-                builder.Append("Entry_Count：");
-                builder.Append(_entries.Count.ToString());
-                builder.Append("\n");
+                K_Text.Append_Version_Head(builder, Format_Keys.Kind_Probe_Log);
+                K_Text.Append_Title(builder, Format_Keys.Title_Probe, string.Empty);
+                K_Text.Append_Value(builder, Format_Keys.Entry_Count_Key, _entries.Count.ToString());
                 for (int i = 0; i < _entries.Count; i = i + 1)
                 {
                     builder.Append(_entries[i]);
@@ -186,26 +185,26 @@ namespace Keel_Main
         {
             if (kind == Probe_Ids.Probe_Command_Core_Info)
             {
-                return Build_Head(label, "Core_Info", frame_index) + _core.Get_Core_Info();
+                return Build_Head(label, Format_Keys.Kind_Core_Info, frame_index) + Demote_Titles(_core.Get_Core_Info());
             }
             if (kind == Probe_Ids.Probe_Command_Space_Info)
             {
-                return Build_Head(label, "Space_Info", frame_index) + _core.Data.Get_Space_Info();
+                return Build_Head(label, Format_Keys.Kind_Space_Info, frame_index) + Demote_Titles(_core.Data.Get_Space_Info());
             }
             if (kind == Probe_Ids.Probe_Command_Frame_View)
             {
-                return Build_Head(label, "Frame_View", frame_index) + _core.Get_Frame_View();
+                return Build_Head(label, Format_Keys.Kind_Frame_View, frame_index) + Demote_Titles(_core.Get_Frame_View());
             }
             if (kind == Probe_Ids.Probe_Command_Dump_All)
             {
                 StringBuilder builder = new StringBuilder();
                 builder.Append(Build_Head(label, "Dump_All", frame_index));
-                builder.Append(_core.Get_Core_Info());
-                builder.Append(_core.Data.Get_Space_Info());
-                builder.Append(_core.Get_Frame_View());
+                builder.Append(Demote_Titles(_core.Get_Core_Info()));
+                builder.Append(Demote_Titles(_core.Data.Get_Space_Info()));
+                builder.Append(Demote_Titles(_core.Get_Frame_View()));
                 return builder.ToString();
             }
-            _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Probe_Log", "未知探针种类 | frame=" + frame_index.ToString() + " | kind=" + kind.ToString());
+            _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Probe_Log", "未知探针种类 ｜ frame=" + frame_index.ToString() + " ｜ kind=" + kind.ToString());
             return string.Empty;
         }
 
@@ -218,7 +217,40 @@ namespace Keel_Main
         /// <returns>条目头。</returns>
         private static string Build_Head(int label, string kind_name, int frame_index)
         {
-            return "————Probe——————\n#" + label.ToString() + "：" + kind_name + " · frame=" + frame_index.ToString() + "\n";
+            StringBuilder builder = new StringBuilder();
+            K_Text.Append_Title(builder, "Entry", string.Empty);
+            K_Text.Append_Value(builder, "Label", label.ToString());
+            K_Text.Append_Value(builder, "Kind_Name", kind_name);
+            K_Text.Append_Value(builder, Format_Keys.Frame_Index_Key, frame_index.ToString());
+            return builder.ToString();
+        }
+        /// <summary>
+        /// 把一段序列化文本的标题降一级——用于嵌入探针条目的内层串，避免与外层标题同级。
+        /// </summary>
+        /// <param name="text">原文本。</param>
+        /// <returns>标题前多一个标题标识的文本。</returns>
+        private static string Demote_Titles(string text)
+        {
+            if (text == null || text.Length == 0)
+            {
+                return string.Empty;
+            }
+            StringBuilder builder = new StringBuilder();
+            string[] lines = text.Split(Format_Keys.Line_End);
+            for (int i = 0; i < lines.Length; i = i + 1)
+            {
+                string line = lines[i];
+                if (line.Length > 0 && line[0] == Format_Keys.Title_Mark)
+                {
+                    builder.Append(Format_Keys.Title_Mark);
+                }
+                builder.Append(line);
+                if (i < lines.Length - 1)
+                {
+                    builder.Append(Format_Keys.Line_End);
+                }
+            }
+            return builder.ToString();
         }
     }
 }

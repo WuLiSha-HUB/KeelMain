@@ -21,7 +21,7 @@ namespace Keel_Bench
         /// </summary>
         public static void Main()
         {
-            Console.WriteLine("[bench] core=" + Environment.ProcessorCount.ToString() + " logical cpu | runtime=" + Environment.Version.ToString());
+            Console.WriteLine("[bench] core=" + Environment.ProcessorCount.ToString() + " logical cpu ｜ runtime=" + Environment.Version.ToString());
             Measure("empty", Empty_Assemble, Empty_Rows);
             Measure("one_cats", One_Cats_Assemble, Empty_Rows);
             Measure("four_kinds", Four_Kinds_Assemble, Empty_Rows);
@@ -90,9 +90,9 @@ namespace Keel_Bench
                     double ms = watch.Elapsed.TotalMilliseconds;
                     double fps = Frame_Count / (ms / 1000.0);
                     Console.WriteLine("[bench] " + name
-                        + " | frames=" + Frame_Count.ToString()
-                        + " | ms=" + ms.ToString("F1")
-                        + " | fps=" + fps.ToString("F0"));
+                        + " ｜ frames=" + Frame_Count.ToString()
+                        + " ｜ ms=" + ms.ToString("F1")
+                        + " ｜ fps=" + fps.ToString("F0"));
                 }
             }
         }
@@ -117,9 +117,9 @@ namespace Keel_Bench
             {
                 Frame_Row row = new Frame_Row();
                 row.Slot_Count = 3;
-                row.Slot_0 = Build_Slot(1, 2, 1, 7);
-                row.Slot_1 = Build_Slot(2, 2, 2, 8);
-                row.Slot_2 = Build_Slot(3, 2, 1, 9);
+                row.Slots[0] = Build_Slot(0, 2, 1, 7);
+                row.Slots[1] = Build_Slot(1, 2, 2, 8);
+                row.Slots[2] = Build_Slot(2, 2, 1, 9);
                 rows[i] = row;
             }
             return rows;
@@ -136,9 +136,9 @@ namespace Keel_Bench
             {
                 Frame_Row row = new Frame_Row();
                 row.Slot_Count = 3;
-                row.Slot_0 = Build_Slot(1, 2, 1, 7);
-                row.Slot_1 = Build_Slot(2, 2, 2, 8);
-                row.Slot_2 = Build_Probe_Slot(Probe_Ids.Probe_Command_Core_Info);
+                row.Slots[0] = Build_Slot(0, 2, 1, 7);
+                row.Slots[1] = Build_Slot(1, 2, 2, 8);
+                row.Slots[2] = Build_Probe_Slot(Probe_Ids.Probe_Command_Core_Info);
                 rows[i] = row;
             }
             return rows;

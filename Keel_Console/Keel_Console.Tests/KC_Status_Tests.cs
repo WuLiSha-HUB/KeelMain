@@ -15,13 +15,13 @@ namespace Keel_Console.Tests
         public void Try_Get_Debug_Should_Parse_Three_States()
         {
             bool value;
-            Assert.True(KC_Channel_Client.Try_Get_Debug("Enabled：True\nDebug：True\nCost_Ms：0\n", out value));
+            Assert.True(KC_Channel_Client.Try_Get_Debug("#Keel\nProtocol:0.10\nKind:Response\n#Status\nEnabled:true\nDebug:true\nCost_Ms:0\n", out value));
             Assert.True(value);
 
-            Assert.True(KC_Channel_Client.Try_Get_Debug("Debug：False\n", out value));
+            Assert.True(KC_Channel_Client.Try_Get_Debug("#Status\nDebug:false\n", out value));
             Assert.False(value);
 
-            Assert.False(KC_Channel_Client.Try_Get_Debug("Enabled：True\nCost_Ms：0\n", out value));
+            Assert.False(KC_Channel_Client.Try_Get_Debug("#Status\nEnabled:true\nCost_Ms:0\n", out value));
         }
     }
 }

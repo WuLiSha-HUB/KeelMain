@@ -6,7 +6,7 @@ using Xunit;
 namespace Keel_Main.Tests
 {
     /// <summary>
-    /// K5 冒烟——画面帧聚合：固定顺序、互斥期间段落不消失、单单元异常不中断聚合。
+    /// K5 冒烟——画面帧聚合:固定顺序、互斥期间段落不消失、单单元异常不中断聚合。
     /// </summary>
     public class K5_Smoke_Tests
     {
@@ -59,7 +59,7 @@ namespace Keel_Main.Tests
             /// <returns>信息。</returns>
             public string Get_Unit_Info()
             {
-                return "————" + _name + "——————\nTicks：" + _ticks.ToString() + "\n";
+                return "#" + _name + "\nTicks:" + _ticks.ToString() + "\n";
             }
 
             /// <summary>
@@ -68,7 +68,7 @@ namespace Keel_Main.Tests
             /// <returns>View 串。</returns>
             public string Get_View()
             {
-                return "————" + _name + "——————\nTicks：" + _ticks.ToString() + "\n";
+                return "#" + _name + "\nTicks:" + _ticks.ToString() + "\n";
             }
         }
 
@@ -121,7 +121,7 @@ namespace Keel_Main.Tests
             /// <returns>信息。</returns>
             public string Get_Unit_Info()
             {
-                return "————" + _name + "——————\nTicks：" + _ticks.ToString() + "\n";
+                return "#" + _name + "\nTicks:" + _ticks.ToString() + "\n";
             }
 
             /// <summary>
@@ -130,7 +130,7 @@ namespace Keel_Main.Tests
             /// <returns>View 串。</returns>
             public string Get_View()
             {
-                return "————" + _name + "——————\nTicks：" + _ticks.ToString() + "\n";
+                return "#" + _name + "\nTicks:" + _ticks.ToString() + "\n";
             }
         }
 
@@ -183,7 +183,7 @@ namespace Keel_Main.Tests
             /// <returns>信息。</returns>
             public string Get_Unit_Info()
             {
-                return "————" + _name + "——————\nTicks：" + _ticks.ToString() + "\n";
+                return "#" + _name + "\nTicks:" + _ticks.ToString() + "\n";
             }
 
             /// <summary>
@@ -192,7 +192,7 @@ namespace Keel_Main.Tests
             /// <returns>View 串。</returns>
             public string Get_View()
             {
-                return "————" + _name + "——————\nTicks：" + _ticks.ToString() + "\n";
+                return "#" + _name + "\nTicks:" + _ticks.ToString() + "\n";
             }
         }
 
@@ -226,7 +226,7 @@ namespace Keel_Main.Tests
             /// <returns>信息。</returns>
             public string Get_Unit_Info()
             {
-                return "————state_bad——————\n";
+                return "#state_bad\n";
             }
 
             /// <summary>
@@ -240,7 +240,7 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 画面帧按固定顺序拼接：Frame 头 → state → modal → cats。
+        /// 画面帧按固定顺序拼接:Frame 头 → state → modal → cats。
         /// </summary>
         [Fact]
         public void Frame_View_Should_Order_Sections()
@@ -259,15 +259,15 @@ namespace Keel_Main.Tests
             Assert.True(Wait_For_Drain(core, 3000));
 
             string view = core.Get_Frame_View();
-            int frame_head = view.IndexOf("————Frame——————", System.StringComparison.Ordinal);
-            int state_at = view.IndexOf("————state_main——————", System.StringComparison.Ordinal);
-            int modal_at = view.IndexOf("————modal_help——————", System.StringComparison.Ordinal);
-            int cats_at = view.IndexOf("————cats_counter——————", System.StringComparison.Ordinal);
+            int frame_head = view.IndexOf("#Frame", System.StringComparison.Ordinal);
+            int state_at = view.IndexOf("#state_main", System.StringComparison.Ordinal);
+            int modal_at = view.IndexOf("#modal_help", System.StringComparison.Ordinal);
+            int cats_at = view.IndexOf("#cats_counter", System.StringComparison.Ordinal);
             Assert.True(frame_head >= 0);
             Assert.True(frame_head < state_at);
             Assert.True(state_at < modal_at);
             Assert.True(modal_at < cats_at);
-            Assert.Contains("Frame_Index：1", view);
+            Assert.Contains("Frame_Index:1", view);
             core.Dispose();
         }
 
@@ -292,10 +292,10 @@ namespace Keel_Main.Tests
 
             string view = core.Get_Frame_View();
             // state 被 modal 压住——段落存在但 Tick 计数为 0
-            Assert.Contains("————state_main——————\nTicks：0", view);
+            Assert.Contains("#state_main\nTicks:0", view);
             // modal 与 cats 都在推进
-            Assert.Contains("————modal_help——————\nTicks：3", view);
-            Assert.Contains("————cats_counter——————\nTicks：3", view);
+            Assert.Contains("#modal_help\nTicks:3", view);
+            Assert.Contains("#cats_counter\nTicks:3", view);
             core.Dispose();
         }
 
@@ -317,8 +317,8 @@ namespace Keel_Main.Tests
             Assert.True(Wait_For_Drain(core, 3000));
 
             string view = core.Get_Frame_View();
-            Assert.Contains("————Frame——————", view);
-            Assert.Contains("————cats_counter——————", view);
+            Assert.Contains("#Frame", view);
+            Assert.Contains("#cats_counter", view);
             Assert.DoesNotContain("state_bad", view);
             Assert.Equal(Core_State.Running, core.Core_State);
             core.Dispose();

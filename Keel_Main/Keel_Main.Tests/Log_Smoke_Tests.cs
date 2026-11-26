@@ -26,10 +26,12 @@ namespace Keel_Main.Tests
             Assert.Equal(2, log.Queue_Length);
             Assert.Equal(0, log.Pull_Cursor);
 
-            string pulled = log.Pull_Logs();
-            Assert.Contains("[INFO][", pulled);
-            Assert.Contains("[WARN][", pulled);
-            Assert.Contains("][M]:a", pulled);
+            int count;
+            string pulled = log.Pull_Logs(out count);
+            Assert.Equal(2, count);
+            Assert.Contains(":INFO|", pulled);
+            Assert.Contains(":WARN|", pulled);
+            Assert.Contains("|M|a", pulled);
             Assert.Equal(2, log.Pull_Cursor);
 
             log.Dispose();
@@ -44,8 +46,10 @@ namespace Keel_Main.Tests
             File_IO_Fake io = new File_IO_Fake();
             K_Log log = new K_Log(io, true);
             log.Log_Write(99, "M", "x");
-            string pulled = log.Pull_Logs();
-            Assert.Contains("[INFO][", pulled);
+            int count;
+            string pulled = log.Pull_Logs(out count);
+            Assert.Equal(1, count);
+            Assert.Contains(":INFO|", pulled);
             log.Dispose();
         }
 
@@ -57,10 +61,15 @@ namespace Keel_Main.Tests
         {
             File_IO_Fake io = new File_IO_Fake();
             K_Log log = new K_Log(io, true);
-            Assert.Equal("NO_NEW", log.Pull_Logs());
+            int count;
+            string none = log.Pull_Logs(out count);
+            Assert.Equal(0, count);
+            Assert.Equal(string.Empty, none);
             log.Log_Write(Log_Levels.Log_Level_Info, "M", "a");
-            log.Pull_Logs();
-            Assert.Equal("NO_NEW", log.Pull_Logs());
+            log.Pull_Logs(out count);
+            none = log.Pull_Logs(out count);
+            Assert.Equal(0, count);
+            Assert.Equal(string.Empty, none);
             log.Dispose();
         }
 
@@ -76,15 +85,19 @@ namespace Keel_Main.Tests
             {
                 log.Log_Write(Log_Levels.Log_Level_Info, "M", "#" + i.ToString());
             }
-            string first = log.Pull_Logs();
+            int count;
+            string first = log.Pull_Logs(out count);
+            Assert.Equal(100, count);
             Assert.Equal(100, Count_Lines(first));
             Assert.Equal(100, log.Pull_Cursor);
 
-            string second = log.Pull_Logs();
+            string second = log.Pull_Logs(out count);
+            Assert.Equal(50, count);
             Assert.Equal(50, Count_Lines(second));
             Assert.Equal(150, log.Pull_Cursor);
 
-            Assert.Equal("NO_NEW", log.Pull_Logs());
+            log.Pull_Logs(out count);
+            Assert.Equal(0, count);
             log.Dispose();
         }
 
@@ -106,11 +119,11 @@ namespace Keel_Main.Tests
             Assert.True(io.Exists(err_path));
 
             string all = io.Read_Text(log_path);
-            Assert.Contains("][M]:hello", all);
-            Assert.Contains("[ERR][", all);
+            Assert.Contains("|M|hello", all);
+            Assert.Contains(":ERR|", all);
 
             string errs = io.Read_Text(err_path);
-            Assert.Contains("][M]:boom", errs);
+            Assert.Contains("|M|boom", errs);
             Assert.DoesNotContain("hello", errs);
         }
 

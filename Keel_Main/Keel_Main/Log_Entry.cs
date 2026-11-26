@@ -1,4 +1,7 @@
-﻿namespace Keel_Main
+﻿using System.Globalization;
+using Keel_Tree;
+
+namespace Keel_Main
 {
     /// <summary>
     /// 最小日志单元——内核日志队列的元素，四字段全为文本，纯值语义。
@@ -7,7 +10,7 @@
     internal readonly struct Log_Entry
     {
         /// <summary>
-        /// 时间戳文本（HH:mm:ss.fff）。
+        /// 时间戳文本（HH_mm_ss.fff）。
         /// </summary>
         private readonly string _time_text;
 
@@ -86,12 +89,31 @@
         }
 
         /// <summary>
-        /// 拼成落盘与拉取共用的行文本——[级别][时间][来源]:内容。
+        /// 拼成规范条目行——序号:级别|时间|来源|内容（value 内三级解析）。
+        /// 各段经保留字符替换（有损）；替换个数经 <paramref name="sanitized_count"/> 回报。
         /// </summary>
-        /// <returns>行文本（不含换行）。</returns>
-        public string To_Line()
+        /// <param name="index">条目序号（1 起，全局单调）。</param>
+        /// <param name="sanitized_count">被替换的字符数合计。</param>
+        /// <returns>条目行文本（不含换行）。</returns>
+        public string To_Entry_Line(int index, out int sanitized_count)
         {
-            return "[" + _level_text + "][" + _time_text + "][" + _from + "]:" + _context;
+            int count = 0;
+            int part = 0;
+            string safe_level = Format_Chars.Sanitize(_level_text, out part);
+            count = count + part;
+            string safe_time = Format_Chars.Sanitize(_time_text, out part);
+            count = count + part;
+            string safe_from = Format_Chars.Sanitize(_from, out part);
+            count = count + part;
+            string safe_context = Format_Chars.Sanitize(_context, out part);
+            count = count + part;
+            sanitized_count = count;
+            return index.ToString(CultureInfo.InvariantCulture)
+                + Format_Keys.Key_Value_Separator
+                + safe_level + Format_Keys.Value_Separator
+                + safe_time + Format_Keys.Value_Separator
+                + safe_from + Format_Keys.Value_Separator
+                + safe_context;
         }
     }
 }

@@ -44,60 +44,7 @@ namespace Keel_Main
         /// </summary>
         private readonly Func<bool> _pack_gate;
 
-        /// <summary>
-        /// 打包协议串——取 Tree 程序集版本的主次两段（如 0.3）。
-        /// </summary>
-        private readonly string _protocol;
 
-        /// <summary>
-        /// 段头前缀（四个破折号）。
-        /// </summary>
-        private const string Section_Head_Prefix = "————";
-
-        /// <summary>
-        /// 段头后缀（六个破折号）。
-        /// </summary>
-        private const string Section_Head_Suffix = "——————";
-
-        /// <summary>
-        /// 打包头段名。
-        /// </summary>
-        private const string Pack_Section_Name = "Pack";
-
-        /// <summary>
-        /// int 数据段名。
-        /// </summary>
-        private const string Int_Section_Name = "Int";
-
-        /// <summary>
-        /// long 数据段名。
-        /// </summary>
-        private const string Long_Section_Name = "Long";
-
-        /// <summary>
-        /// bool 数据段名。
-        /// </summary>
-        private const string Bool_Section_Name = "Bool";
-
-        /// <summary>
-        /// string 数据段名。
-        /// </summary>
-        private const string Str_Section_Name = "Str";
-
-        /// <summary>
-        /// 打包头键名：协议。
-        /// </summary>
-        private const string Protocol_Key = "Protocol";
-
-        /// <summary>
-        /// 打包头键名：块数。
-        /// </summary>
-        private const string Block_Count_Key = "Block_Count";
-
-        /// <summary>
-        /// 打包 JSON 选项——中文不转义，保持可读。
-        /// </summary>
-        private static readonly JsonSerializerOptions Pack_Json_Options = Build_Pack_Json_Options();
         /// <summary>
         /// 统一出声出口——内核注入。
         /// </summary>
@@ -117,7 +64,6 @@ namespace Keel_Main
             _notes = new Dictionary<int, string>();
             _pack_gate = pack_gate;
             _log = log;
-            _protocol = Build_Protocol();
         }
 
         /// <summary>
@@ -267,10 +213,11 @@ namespace Keel_Main
         public string Get_Space_Info()
         {
             StringBuilder builder = new StringBuilder();
-            Append_Section<int>(builder, "Int", _int_blocks);
-            Append_Section<long>(builder, "Long", _long_blocks);
-            Append_Section<bool>(builder, "Bool", _bool_blocks);
-            Append_Section<string>(builder, "Str", _str_blocks);
+            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Space_Info);
+            Append_Section<int>(builder, Format_Keys.Title_Space_Int, _int_blocks);
+            Append_Section<long>(builder, Format_Keys.Title_Space_Long, _long_blocks);
+            Append_Section<bool>(builder, Format_Keys.Title_Space_Bool, _bool_blocks);
+            Append_Section<string>(builder, Format_Keys.Title_Space_Str, _str_blocks);
             return builder.ToString();
         }
 
@@ -285,22 +232,13 @@ namespace Keel_Main
                 throw new InvalidOperationException("整区打包只在 Core_State = Stopped 时允许");
             }
             StringBuilder builder = new StringBuilder();
-            builder.Append(Section_Head_Prefix);
-            builder.Append(Pack_Section_Name);
-            builder.Append(Section_Head_Suffix);
-            builder.Append("\n");
-            builder.Append(Protocol_Key);
-            builder.Append("：");
-            builder.Append(_protocol);
-            builder.Append("\n");
-            builder.Append(Block_Count_Key);
-            builder.Append("：");
-            builder.Append(_notes.Count.ToString());
-            builder.Append("\n");
-            Append_Pack_Section<int>(builder, Int_Section_Name, _int_blocks);
-            Append_Pack_Section<long>(builder, Long_Section_Name, _long_blocks);
-            Append_Pack_Section<bool>(builder, Bool_Section_Name, _bool_blocks);
-            Append_Pack_Section<string>(builder, Str_Section_Name, _str_blocks);
+            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Data_Pack);
+            K_Text.Append_Title(builder, Format_Keys.Title_Pack, string.Empty);
+            K_Text.Append_Value(builder, Format_Keys.Block_Count_Key, _notes.Count.ToString());
+            Append_Pack_Section<int>(builder, Format_Keys.Title_Space_Int, _int_blocks);
+            Append_Pack_Section<long>(builder, Format_Keys.Title_Space_Long, _long_blocks);
+            Append_Pack_Section<bool>(builder, Format_Keys.Title_Space_Bool, _bool_blocks);
+            Append_Pack_Section<string>(builder, Format_Keys.Title_Space_Str, _str_blocks);
             return builder.ToString();
         }
 
@@ -313,7 +251,7 @@ namespace Keel_Main
         {
             if (pack == null)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 打包串为 null");
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 打包串为 null");
                 return Unpack_Result.Unpack_Fail_Format;
             }
             if (_pack_gate() == false)
@@ -331,33 +269,33 @@ namespace Keel_Main
             {
                 return parse_result;
             }
-            if (string.Equals(Get_Major(protocol), Get_Major(_protocol), StringComparison.Ordinal) == false)
+            if (string.Equals(K_Text.Get_Major(protocol), K_Text.Get_Major(K_Text.Protocol_Text), StringComparison.Ordinal) == false)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 协议不兼容 | pack=" + protocol + " | current=" + _protocol);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 协议不兼容 ｜ pack=" + protocol + " ｜ current=" + K_Text.Protocol_Text);
                 return Unpack_Result.Unpack_Fail_Protocol;
             }
             if (declared_count != _notes.Count)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 块数不符 | declared=" + declared_count.ToString() + " | current=" + _notes.Count.ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块数不符 ｜ declared=" + declared_count.ToString() + " ｜ current=" + _notes.Count.ToString());
                 return Unpack_Result.Unpack_Fail_Block;
             }
             Dictionary<int, int[]> int_decoded;
             Dictionary<int, long[]> long_decoded;
             Dictionary<int, bool[]> bool_decoded;
             Dictionary<int, string[]> str_decoded;
-            if (Try_Decode_Block<int>(int_raw, _int_blocks, Int_Section_Name, out int_decoded) == false)
+            if (Try_Decode_Block<int>(int_raw, _int_blocks, Format_Keys.Title_Space_Int, out int_decoded) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            if (Try_Decode_Block<long>(long_raw, _long_blocks, Long_Section_Name, out long_decoded) == false)
+            if (Try_Decode_Block<long>(long_raw, _long_blocks, Format_Keys.Title_Space_Long, out long_decoded) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            if (Try_Decode_Block<bool>(bool_raw, _bool_blocks, Bool_Section_Name, out bool_decoded) == false)
+            if (Try_Decode_Block<bool>(bool_raw, _bool_blocks, Format_Keys.Title_Space_Bool, out bool_decoded) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            if (Try_Decode_Block<string>(str_raw, _str_blocks, Str_Section_Name, out str_decoded) == false)
+            if (Try_Decode_Block<string>(str_raw, _str_blocks, Format_Keys.Title_Space_Str, out str_decoded) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
@@ -377,19 +315,106 @@ namespace Keel_Main
         /// <param name="blocks">目标类型块表。</param>
         private void Append_Pack_Section<T>(StringBuilder builder, string section_name, Dictionary<int, T[]> blocks)
         {
-            builder.Append(Section_Head_Prefix);
-            builder.Append(section_name);
-            builder.Append(Section_Head_Suffix);
-            builder.Append("\n");
+            K_Text.Append_Title(builder, section_name, string.Empty);
             List<int> keys = new List<int>(blocks.Keys);
             keys.Sort();
             for (int i = 0; i < keys.Count; i = i + 1)
             {
-                builder.Append(keys[i].ToString());
-                builder.Append("：");
-                builder.Append(JsonSerializer.Serialize<T[]>(blocks[keys[i]], Pack_Json_Options));
-                builder.Append("\n");
+                T[] values = blocks[keys[i]];
+                int count = values.Length;
+                string[] texts = new string[count];
+                for (int j = 0; j < count; j = j + 1)
+                {
+                    texts[j] = Value_To_Text<T>(values[j]);
+                }
+                K_Text.Append_Safe_Values(builder, keys[i].ToString(), texts, _log, "Data_Space");
             }
+        }
+        /// <summary>
+        /// 把一个块元素转成序列化文本——bool 取 true/false，int / long 走不变文化，string 原样。
+        /// </summary>
+        /// <typeparam name="T">块元素类型。</typeparam>
+        /// <param name="value">元素值。</param>
+        /// <returns>文本形态。</returns>
+        private static string Value_To_Text<T>(T value)
+        {
+            if (value == null)
+            {
+                return string.Empty;
+            }
+            if (typeof(T) == typeof(bool))
+            {
+                bool flag = (bool)(object)value;
+                if (flag == true)
+                {
+                    return "true";
+                }
+                return "false";
+            }
+            if (typeof(T) == typeof(int))
+            {
+                return ((int)(object)value).ToString(CultureInfo.InvariantCulture);
+            }
+            if (typeof(T) == typeof(long))
+            {
+                return ((long)(object)value).ToString(CultureInfo.InvariantCulture);
+            }
+            if (typeof(T) == typeof(string))
+            {
+                return (string)(object)value;
+            }
+            return string.Empty;
+        }
+        /// <summary>
+        /// 把一段序列化文本还原成块元素——类型不符或格式非法即失败。
+        /// </summary>
+        /// <typeparam name="T">块元素类型。</typeparam>
+        /// <param name="text">文本形态。</param>
+        /// <param name="value">还原结果。</param>
+        /// <returns>还原成功返回 true。</returns>
+        private static bool Try_Parse_Value<T>(string text, out T value)
+        {
+            value = default(T)!;
+            if (typeof(T) == typeof(string))
+            {
+                value = (T)(object)text;
+                return true;
+            }
+            if (typeof(T) == typeof(bool))
+            {
+                if (string.Equals(text, "true", StringComparison.Ordinal) == true)
+                {
+                    value = (T)(object)true;
+                    return true;
+                }
+                if (string.Equals(text, "false", StringComparison.Ordinal) == true)
+                {
+                    value = (T)(object)false;
+                    return true;
+                }
+                return false;
+            }
+            if (typeof(T) == typeof(int))
+            {
+                int parsed_int;
+                if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed_int) == false)
+                {
+                    return false;
+                }
+                value = (T)(object)parsed_int;
+                return true;
+            }
+            if (typeof(T) == typeof(long))
+            {
+                long parsed_long;
+                if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed_long) == false)
+                {
+                    return false;
+                }
+                value = (T)(object)parsed_long;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -413,7 +438,7 @@ namespace Keel_Main
             long_raw = new Dictionary<int, string>();
             bool_raw = new Dictionary<int, string>();
             str_raw = new Dictionary<int, string>();
-            string[] lines = pack.Split('\n');
+            string[] lines = pack.Split(Format_Keys.Line_End);
             string section = "";
             for (int i = 0; i < lines.Length; i = i + 1)
             {
@@ -422,68 +447,76 @@ namespace Keel_Main
                 {
                     continue;
                 }
-                string head_name;
-                if (Try_Parse_Section_Head(line, out head_name) == true)
+                string title;
+                if (K_Text.Try_Parse_Title(line, out title) == true)
                 {
-                    section = head_name;
+                    section = title;
                     continue;
                 }
-                int separator = line.IndexOf('：');
-                if (separator <= 0)
+                string key;
+                string value;
+                if (K_Text.Try_Split_Key_Value(line, out key, out value) == false)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 行无键值分隔 | line=" + (i + 1).ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 行无键值分隔 ｜ line=" + (i + 1).ToString());
                     return Unpack_Result.Unpack_Fail_Format;
                 }
-                string key = line.Substring(0, separator);
-                string value = line.Substring(separator + 1);
-                if (string.Equals(section, Pack_Section_Name, StringComparison.Ordinal) == true)
+                if (string.Equals(section, Format_Keys.Version_Head, StringComparison.Ordinal) == true)
                 {
-                    if (string.Equals(key, Protocol_Key, StringComparison.Ordinal) == true)
+                    if (string.Equals(key, Format_Keys.Protocol_Key, StringComparison.Ordinal) == true)
                     {
                         protocol = value;
                         continue;
                     }
-                    if (string.Equals(key, Block_Count_Key, StringComparison.Ordinal) == true)
+                    if (string.Equals(key, Format_Keys.Kind_Key, StringComparison.Ordinal) == true)
+                    {
+                        continue;
+                    }
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 版本头未知键 ｜ key=" + key);
+                    return Unpack_Result.Unpack_Fail_Format;
+                }
+                if (string.Equals(section, Format_Keys.Title_Pack, StringComparison.Ordinal) == true)
+                {
+                    if (string.Equals(key, Format_Keys.Block_Count_Key, StringComparison.Ordinal) == true)
                     {
                         int count;
                         if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out count) == false)
                         {
-                            _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 块数不可解析 | value=" + value);
+                            _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块数不可解析 ｜ value=" + value);
                             return Unpack_Result.Unpack_Fail_Format;
                         }
                         declared_count = count;
                         continue;
                     }
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 打包头未知键 | key=" + key);
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 打包头未知键 ｜ key=" + key);
                     return Unpack_Result.Unpack_Fail_Format;
                 }
                 Dictionary<int, string>? target = Pick_Raw_Section(section, int_raw, long_raw, bool_raw, str_raw);
                 if (target == null)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 未知段落 | section=" + section);
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 未知段落 ｜ section=" + section);
                     return Unpack_Result.Unpack_Fail_Format;
                 }
                 int block_id;
                 if (int.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out block_id) == false)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 块 ID 不可解析 | key=" + key);
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块 ID 不可解析 ｜ key=" + key);
                     return Unpack_Result.Unpack_Fail_Format;
                 }
                 if (target.ContainsKey(block_id) == true)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 块 ID 重复 | id=" + block_id.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块 ID 重复 ｜ id=" + block_id.ToString());
                     return Unpack_Result.Unpack_Fail_Format;
                 }
                 target.Add(block_id, value);
             }
             if (declared_count < 0)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 缺少块数声明");
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 缺少块数声明");
                 return Unpack_Result.Unpack_Fail_Format;
             }
             if (protocol.Length == 0)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 缺少协议声明");
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 缺少协议声明");
                 return Unpack_Result.Unpack_Fail_Format;
             }
             return Unpack_Result.Unpack_OK;
@@ -502,19 +535,19 @@ namespace Keel_Main
             Dictionary<int, string> int_raw, Dictionary<int, string> long_raw,
             Dictionary<int, string> bool_raw, Dictionary<int, string> str_raw)
         {
-            if (string.Equals(section, Int_Section_Name, StringComparison.Ordinal) == true)
+            if (string.Equals(section, Format_Keys.Title_Space_Int, StringComparison.Ordinal) == true)
             {
                 return int_raw;
             }
-            if (string.Equals(section, Long_Section_Name, StringComparison.Ordinal) == true)
+            if (string.Equals(section, Format_Keys.Title_Space_Long, StringComparison.Ordinal) == true)
             {
                 return long_raw;
             }
-            if (string.Equals(section, Bool_Section_Name, StringComparison.Ordinal) == true)
+            if (string.Equals(section, Format_Keys.Title_Space_Bool, StringComparison.Ordinal) == true)
             {
                 return bool_raw;
             }
-            if (string.Equals(section, Str_Section_Name, StringComparison.Ordinal) == true)
+            if (string.Equals(section, Format_Keys.Title_Space_Str, StringComparison.Ordinal) == true)
             {
                 return str_raw;
             }
@@ -538,7 +571,7 @@ namespace Keel_Main
             {
                 if (blocks.ContainsKey(block_id) == false)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 块未注册 | section=" + section_name + " | id=" + block_id.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块未注册 ｜ section=" + section_name + " ｜ id=" + block_id.ToString());
                     return false;
                 }
             }
@@ -546,31 +579,28 @@ namespace Keel_Main
             {
                 if (raw.ContainsKey(block_id) == false)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 打包缺少块 | section=" + section_name + " | id=" + block_id.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 打包缺少块 ｜ section=" + section_name + " ｜ id=" + block_id.ToString());
                     return false;
                 }
             }
             foreach (int block_id in blocks.Keys)
             {
-                T[]? values;
-                try
+                string[] parts = K_Text.Split_Values(raw[block_id]);
+                if (parts.Length != blocks[block_id].Length)
                 {
-                    values = JsonSerializer.Deserialize<T[]>(raw[block_id], Pack_Json_Options);
-                }
-                catch (JsonException ex)
-                {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 数据不可解析 | section=" + section_name + " | id=" + block_id.ToString() + " | " + ex.Message);
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 长度不符 ｜ section=" + section_name + " ｜ id=" + block_id.ToString() + " ｜ expected=" + blocks[block_id].Length.ToString() + " ｜ actual=" + parts.Length.ToString());
                     return false;
                 }
-                if (values == null)
+                T[] values = new T[parts.Length];
+                for (int i = 0; i < parts.Length; i = i + 1)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 数据为空 | section=" + section_name + " | id=" + block_id.ToString());
-                    return false;
-                }
-                if (values.Length != blocks[block_id].Length)
-                {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 | 长度不符 | section=" + section_name + " | id=" + block_id.ToString() + " | expected=" + blocks[block_id].Length.ToString() + " | actual=" + values.Length.ToString());
-                    return false;
+                    T parsed;
+                    if (Try_Parse_Value<T>(parts[i], out parsed) == false)
+                    {
+                        _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 数据不可解析 ｜ section=" + section_name + " ｜ id=" + block_id.ToString() + " ｜ value=" + parts[i]);
+                        return false;
+                    }
+                    values[i] = parsed;
                 }
                 decoded.Add(block_id, values);
             }
@@ -589,76 +619,6 @@ namespace Keel_Main
             {
                 Array.Copy(decoded[block_id], blocks[block_id], decoded[block_id].Length);
             }
-        }
-
-        /// <summary>
-        /// 识别段头行——形如「————段落名——————」。
-        /// </summary>
-        /// <param name="line">待判定行。</param>
-        /// <param name="section_name">解析出的段落名。</param>
-        /// <returns>是段头返回 true。</returns>
-        private static bool Try_Parse_Section_Head(string line, out string section_name)
-        {
-            section_name = "";
-            if (line.StartsWith(Section_Head_Prefix, StringComparison.Ordinal) == false)
-            {
-                return false;
-            }
-            if (line.EndsWith(Section_Head_Suffix, StringComparison.Ordinal) == false)
-            {
-                return false;
-            }
-            int name_length = line.Length - Section_Head_Prefix.Length - Section_Head_Suffix.Length;
-            if (name_length <= 0)
-            {
-                return false;
-            }
-            section_name = line.Substring(Section_Head_Prefix.Length, name_length);
-            return true;
-        }
-
-        /// <summary>
-        /// 取协议串的主版本段——用于 MAJOR 一致性校验。
-        /// </summary>
-        /// <param name="protocol">协议串（形如 0.3）。</param>
-        /// <returns>主版本段。</returns>
-        private static string Get_Major(string protocol)
-        {
-            if (protocol == null)
-            {
-                return "";
-            }
-            int dot = protocol.IndexOf('.');
-            if (dot <= 0)
-            {
-                return protocol;
-            }
-            return protocol.Substring(0, dot);
-        }
-
-        /// <summary>
-        /// 生成打包协议串——取 Tree 程序集版本的主次两段。
-        /// </summary>
-        /// <returns>协议串（形如 0.3）。</returns>
-        private static string Build_Protocol()
-        {
-            Version? version = typeof(I_Data_Space).Assembly.GetName().Version;
-            if (version == null)
-            {
-                return "0";
-            }
-            return version.Major.ToString() + "." + version.Minor.ToString();
-        }
-
-        /// <summary>
-        /// 生成打包 JSON 选项——中文不转义，保持可读。
-        /// </summary>
-        /// <returns>选项实例。</returns>
-        private static JsonSerializerOptions Build_Pack_Json_Options()
-        {
-            JsonSerializerOptions options = new JsonSerializerOptions();
-            options.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping;
-            return options;
         }
 
         /// <summary>
@@ -713,17 +673,12 @@ namespace Keel_Main
         /// <param name="blocks">目标类型块表。</param>
         private void Append_Section<T>(StringBuilder builder, string section_name, Dictionary<int, T[]> blocks)
         {
-            builder.Append("————");
-            builder.Append(section_name);
-            builder.Append("——————\n");
+            K_Text.Append_Title(builder, section_name, string.Empty);
             List<int> keys = new List<int>(blocks.Keys);
             keys.Sort();
             for (int i = 0; i < keys.Count; i = i + 1)
             {
-                builder.Append(keys[i].ToString());
-                builder.Append("：");
-                builder.Append(_notes[keys[i]]);
-                builder.Append("\n");
+                K_Text.Append_Safe_Value(builder, keys[i].ToString(), _notes[keys[i]], _log, "Data_Space");
             }
         }
     }

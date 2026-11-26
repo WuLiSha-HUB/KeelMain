@@ -69,7 +69,7 @@ namespace Keel_Main.Tests
             /// <returns>一句话说明。</returns>
             public string Get_Unit_Info()
             {
-                return "————Fake_State——————\nName：" + Unit_Name + "\n";
+                return "#Fake_State\nName:" + Unit_Name + "\n";
             }
 
             /// <summary>
@@ -78,7 +78,7 @@ namespace Keel_Main.Tests
             /// <returns>快照。</returns>
             public string Get_View()
             {
-                return "————Fake_State——————\nCount：" + Get_Frames().Count.ToString() + "\n";
+                return "#Fake_State\nCount:" + Get_Frames().Count.ToString() + "\n";
             }
         }
 
@@ -140,7 +140,7 @@ namespace Keel_Main.Tests
             /// <returns>一句话说明。</returns>
             public string Get_Unit_Info()
             {
-                return "————Fake_Modal——————\nName：" + Unit_Name + "\n";
+                return "#Fake_Modal\nName:" + Unit_Name + "\n";
             }
 
             /// <summary>
@@ -149,7 +149,7 @@ namespace Keel_Main.Tests
             /// <returns>快照。</returns>
             public string Get_View()
             {
-                return "————Fake_Modal——————\nCount：" + Get_Frames().Count.ToString() + "\n";
+                return "#Fake_Modal\nCount:" + Get_Frames().Count.ToString() + "\n";
             }
         }
 
@@ -212,7 +212,7 @@ namespace Keel_Main.Tests
             /// <returns>一句话说明。</returns>
             public string Get_Unit_Info()
             {
-                return "————Fake_Dogs——————\nTotal：帧号记录器\n";
+                return "#Fake_Dogs\nTotal:帧号记录器\n";
             }
 
             /// <summary>
@@ -221,7 +221,7 @@ namespace Keel_Main.Tests
             /// <returns>快照。</returns>
             public string Get_View()
             {
-                return "————Fake_Dogs——————\nCount：" + Get_Frames().Count.ToString() + "\n";
+                return "#Fake_Dogs\nCount:" + Get_Frames().Count.ToString() + "\n";
             }
         }
 
@@ -284,7 +284,7 @@ namespace Keel_Main.Tests
             /// <returns>一句话说明。</returns>
             public string Get_Unit_Info()
             {
-                return "————Fake_Cats——————\nTotal：帧号记录器\n";
+                return "#Fake_Cats\nTotal:帧号记录器\n";
             }
 
             /// <summary>
@@ -293,7 +293,7 @@ namespace Keel_Main.Tests
             /// <returns>快照。</returns>
             public string Get_View()
             {
-                return "————Fake_Cats——————\nCount：" + Get_Frames().Count.ToString() + "\n";
+                return "#Fake_Cats\nCount:" + Get_Frames().Count.ToString() + "\n";
             }
         }
 
@@ -316,14 +316,14 @@ namespace Keel_Main.Tests
             source.Data.Get_Str(4000)[1] = "速度";
 
             string pack = source.Data.Get_Pack();
-            Assert.Contains("————Pack——————", pack);
-            Assert.Contains("Protocol：", pack);
-            Assert.Contains("Block_Count：4", pack);
-            Assert.Contains("————Int——————", pack);
-            Assert.Contains("1000：[7,0,9]", pack);
-            Assert.Contains("2000：[0,12345]", pack);
-            Assert.Contains("3000：[true,false]", pack);
-            Assert.Contains("4000：[\"位置\",\"速度\"]", pack);
+            Assert.Contains("#Pack", pack);
+            Assert.Contains("Protocol:", pack);
+            Assert.Contains("Block_Count:4", pack);
+            Assert.Contains("#Int", pack);
+            Assert.Contains("1000:7|0|9", pack);
+            Assert.Contains("2000:0|12345", pack);
+            Assert.Contains("3000:true|false", pack);
+            Assert.Contains("4000:位置|速度", pack);
             source.Dispose();
 
             K_Core target = new K_Core(false);
@@ -343,7 +343,7 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 打包门禁：协议主版本不符 / 块数不符 / 长度不符 / 格式非法，各自返回对应码且不写入。
+        /// 打包门禁:协议主版本不符 / 块数不符 / 长度不符 / 格式非法，各自返回对应码且不写入。
         /// </summary>
         [Fact]
         public void Set_Unpack_Should_Reject_Bad_Payloads()
@@ -358,10 +358,10 @@ namespace Keel_Main.Tests
             target.Data.Add_Block_Int(1000, 2, "单位序号");
 
             Assert.Equal(Unpack_Result.Unpack_Fail_Format, target.Data.Set_Unpack(""));
-            Assert.Equal(Unpack_Result.Unpack_Fail_Protocol, target.Data.Set_Unpack(Replace_Once(pack, Get_Protocol_Line(pack), "Protocol：9.3")));
-            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "Block_Count：1", "Block_Count：2")));
-            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000：[5,0]", "1000：[5]")));
-            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000：[5,0]", "1001：[5,0]")));
+            Assert.Equal(Unpack_Result.Unpack_Fail_Protocol, target.Data.Set_Unpack(Replace_Once(pack, Get_Protocol_Line(pack), "Protocol:9.3")));
+            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "Block_Count:1", "Block_Count:2")));
+            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000:5|0", "1000:5")));
+            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000:5|0", "1001:5|0")));
 
             // 全部失败路径都不得部分写入
             Assert.Equal(0, target.Data.Get_Int_Read(1000)[0]);
@@ -405,7 +405,7 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// modal 栈顶独占：state 与 dogs 被挡住、cats 继续；弹栈后恢复。
+        /// modal 栈顶独占:state 与 dogs 被挡住、cats 继续；弹栈后恢复。
         /// </summary>
         [Fact]
         public void Modal_Should_Block_State_And_Dogs()
@@ -449,7 +449,7 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 控制面返回码：null 与被拒路径。
+        /// 控制面返回码:null 与被拒路径。
         /// </summary>
         [Fact]
         public void Control_Result_Should_Report_Invalid_And_Empty()
@@ -462,7 +462,7 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 打包门禁：内核运行中禁止整区打包 / 恢复。
+        /// 打包门禁:内核运行中禁止整区打包 / 恢复。
         /// </summary>
         [Fact]
         public void Pack_Should_Be_Rejected_While_Running()
@@ -483,7 +483,7 @@ namespace Keel_Main.Tests
             bool unpack_rejected = false;
             try
             {
-                core.Data.Set_Unpack("————Pack——————\\n");
+                core.Data.Set_Unpack("#Pack\\n");
             }
             catch (System.InvalidOperationException)
             {
@@ -504,7 +504,7 @@ namespace Keel_Main.Tests
             for (int i = 0; i < lines.Length; i = i + 1)
             {
                 string line = lines[i].TrimEnd('\r');
-                if (line.StartsWith("Protocol：", System.StringComparison.Ordinal) == true)
+                if (line.StartsWith("Protocol:", System.StringComparison.Ordinal) == true)
                 {
                     return line;
                 }

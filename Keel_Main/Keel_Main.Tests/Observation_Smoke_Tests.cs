@@ -6,8 +6,8 @@ using Xunit;
 namespace Keel_Main.Tests
 {
     /// <summary>
-    /// 观测面冒烟——观测模块：接入开关、静默 10 帧采集、debug 每帧采集、耗时独立。
-    /// 全程零墙钟：推完帧池直接 Dispose 排空，不 sleep 不轮询。
+    /// 观测面冒烟——观测模块:接入开关、静默 10 帧采集、debug 每帧采集、耗时独立。
+    /// 全程零墙钟:推完帧池直接 Dispose 排空，不 sleep 不轮询。
     /// </summary>
     public class Observation_Smoke_Tests
     {
@@ -38,7 +38,7 @@ namespace Keel_Main.Tests
             core.Dispose();
 
             Assert.True(core.Observation.Enabled);
-            Assert.Contains("————Core——————", core.Observation.Get_Latest());
+            Assert.Contains("#Core", core.Observation.Get_Latest());
         }
 
         /// <summary>
@@ -68,8 +68,8 @@ namespace Keel_Main.Tests
             core.Dispose();
 
             string latest = core.Observation.Get_Latest();
-            Assert.Contains("————Core——————", latest);
-            Assert.Contains("————Int——————", latest);
+            Assert.Contains("#Core", latest);
+            Assert.Contains("#Int", latest);
         }
 
         /// <summary>

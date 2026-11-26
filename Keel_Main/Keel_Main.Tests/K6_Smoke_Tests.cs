@@ -6,9 +6,9 @@ using Xunit;
 namespace Keel_Main.Tests
 {
     /// <summary>
-    /// K6 冒烟——内核探针：帧末取值、三种单拉与 Dump_All、环形保最后 512 条、
+    /// K6 冒烟——内核探针:帧末取值、三种单拉与 Dump_All、环形保最后 512 条、
     /// 开探针不影响世界状态（整区打包逐字节相同）、系统段 -1 保留。
-    /// 全程零墙钟：推完帧池直接 Dispose 排空，不 sleep 不轮询。
+    /// 全程零墙钟:推完帧池直接 Dispose 排空，不 sleep 不轮询。
     /// </summary>
     public class K6_Smoke_Tests
     {
@@ -58,7 +58,7 @@ namespace Keel_Main.Tests
             /// <returns>信息。</returns>
             public string Get_Unit_Info()
             {
-                return "————cats.counter——————\nRole：帧计数器\n";
+                return "#cats.counter\nRole:帧计数器\n";
             }
 
             /// <summary>
@@ -67,7 +67,7 @@ namespace Keel_Main.Tests
             /// <returns>View 串。</returns>
             public string Get_View()
             {
-                return "————cats.counter——————\nTick_Count：1\n";
+                return "#cats.counter\nTick_Count:1\n";
             }
         }
 
@@ -98,7 +98,7 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 单帧探针：账本按帧号记录，标签与种类齐全。
+        /// 单帧探针:账本按帧号记录，标签与种类齐全。
         /// </summary>
         [Fact]
         public void Probe_Should_Record_At_Frame_End()
@@ -115,12 +115,14 @@ namespace Keel_Main.Tests
             core.Dispose();
 
             string log = core.Get_Probe_Log();
-            Assert.Contains("Entry_Count：2", log);
-            Assert.Contains("#0：Core_Info · frame=0", log);
-            Assert.Contains("Frame_Index：0", log);
-            Assert.Contains("#2：Frame_View · frame=2", log);
+            Assert.Contains("Entry_Count:2", log);
+            Assert.Contains("Label:0", log);
+            Assert.Contains("Kind_Name:Core_Info", log);
+            Assert.Contains("Frame_Index:0", log);
+            Assert.Contains("Label:2", log);
+            Assert.Contains("Kind_Name:Frame_View", log);
             // 帧末取值——帧 2 的画面帧里计数应为 3（帧 0/1/2 各加一次）
-            Assert.Contains("————Frame——————\nFrame_Index：2", log);
+            Assert.Contains("#Frame\nFrame_Index:2", log);
         }
 
         /// <summary>
@@ -139,11 +141,12 @@ namespace Keel_Main.Tests
             core.Dispose();
 
             string log = core.Get_Probe_Log();
-            Assert.Contains("#7：Dump_All · frame=0", log);
-            Assert.Contains("————Core——————", log);
-            Assert.Contains("————Long——————", log);
-            Assert.Contains("2000：单位坐标", log);
-            Assert.Contains("————Frame——————", log);
+            Assert.Contains("Label:7", log);
+            Assert.Contains("Kind_Name:Dump_All", log);
+            Assert.Contains("#Core", log);
+            Assert.Contains("#Long", log);
+            Assert.Contains("2000:单位坐标", log);
+            Assert.Contains("#Frame", log);
         }
 
         /// <summary>
@@ -176,10 +179,10 @@ namespace Keel_Main.Tests
             core.Dispose();
 
             string log = core.Get_Probe_Log();
-            Assert.Contains("Entry_Count：512", log);
-            Assert.DoesNotContain("#87：", log);
-            Assert.Contains("#88：", log);
-            Assert.Contains("#599：", log);
+            Assert.Contains("Entry_Count:512", log);
+            Assert.DoesNotContain("Label:87\n", log);
+            Assert.Contains("Label:88\n", log);
+            Assert.Contains("Label:599\n", log);
         }
 
         /// <summary>
@@ -235,7 +238,7 @@ namespace Keel_Main.Tests
             slot.Op = (Probe_Ids.Probe_System_Id << 16) | kind;
             slot.Arg_1 = label;
             slot.Arg_2 = 0;
-            row.Slot_0 = slot;
+            row.Slots[0] = slot;
             return row;
         }
     }

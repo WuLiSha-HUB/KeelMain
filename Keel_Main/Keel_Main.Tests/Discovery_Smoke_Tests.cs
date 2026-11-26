@@ -24,9 +24,10 @@ namespace Keel_Main.Tests
             registry.Start();
             Assert.True(File.Exists(path));
             string text = File.ReadAllText(path);
-            Assert.Contains("Pid：", text);
-            Assert.Contains("Pipe_Name：keel_obs_", text);
-            Assert.Contains("Heartbeat_Ms：", text);
+            Assert.Contains("Kind:Obs_Card", text);
+            Assert.Contains("Pid:", text);
+            Assert.Contains("Pipe_Name:keel_obs_", text);
+            Assert.Contains("Heartbeat_Ms:", text);
 
             registry.Dispose();
             Assert.False(File.Exists(path));

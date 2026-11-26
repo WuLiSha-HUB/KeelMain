@@ -199,11 +199,11 @@ namespace Keel_Console
             }
             catch (IOException ex)
             {
-                System.Diagnostics.Trace.TraceWarning("Keel_Console | 状态查询失败 | " + session.Pipe_Name + " | " + ex.Message);
+                System.Diagnostics.Trace.TraceWarning("Keel_Console ｜ 状态查询失败 ｜ " + session.Pipe_Name + " ｜ " + ex.Message);
             }
             catch (TimeoutException ex)
             {
-                System.Diagnostics.Trace.TraceWarning("Keel_Console | 状态查询超时 | " + session.Pipe_Name + " | " + ex.Message);
+                System.Diagnostics.Trace.TraceWarning("Keel_Console ｜ 状态查询超时 ｜ " + session.Pipe_Name + " ｜ " + ex.Message);
             }
         }
 
@@ -218,11 +218,11 @@ namespace Keel_Console
             }
             catch (IOException ex)
             {
-                System.Diagnostics.Trace.TraceWarning("Keel_Console | 自动开 debug 失败 | " + pipe_name + " | " + ex.Message);
+                System.Diagnostics.Trace.TraceWarning("Keel_Console ｜ 自动开 debug 失败 ｜ " + pipe_name + " ｜ " + ex.Message);
             }
             catch (TimeoutException ex)
             {
-                System.Diagnostics.Trace.TraceWarning("Keel_Console | 自动开 debug 超时 | " + pipe_name + " | " + ex.Message);
+                System.Diagnostics.Trace.TraceWarning("Keel_Console ｜ 自动开 debug 超时 ｜ " + pipe_name + " ｜ " + ex.Message);
             }
         }
     }

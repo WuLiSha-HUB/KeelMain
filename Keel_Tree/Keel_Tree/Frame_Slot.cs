@@ -6,7 +6,7 @@
     public struct Frame_Slot
     {
         /// <summary>
-        /// 指令发出方：-1 = 系统 · 0 = 保留（扩展位）· 1..N = 玩家序号。
+        /// 指令发出方：-1 = 内核 · 0 / 1 / 2 = 1 / 2 / 3 号玩家（上限见 Frame_Row.Player_Max）。
         /// </summary>
         public int Owner;
 

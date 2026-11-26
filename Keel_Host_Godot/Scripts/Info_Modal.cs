@@ -98,7 +98,7 @@ namespace Keel_Host_Godot
         /// <returns>信息。</returns>
         public string Get_Unit_Info()
         {
-            return "————modal.info——————\nRole：开发人员信息\n";
+            return "#modal.info\nRole:开发人员信息\n";
         }
 
         /// <summary>
@@ -108,9 +108,9 @@ namespace Keel_Host_Godot
         public string Get_View()
         {
             int position = _core.Data.Get_Int_Read(Data_Ids.Block_Scroll_Pos)[0];
-            return "————modal.info——————\n滚动位置：" + position.ToString()
-                + "\n可见行数：" + _visible_lines.ToString()
-                + "\n总行数：" + _total_lines.ToString() + "\n";
+            return "#modal.info\n滚动位置:" + position.ToString()
+                + "\n可见行数:" + _visible_lines.ToString()
+                + "\n总行数:" + _total_lines.ToString() + "\n";
         }
     }
 }
