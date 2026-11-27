@@ -13,6 +13,8 @@
 | **离散可组装** | 内核一份 + 一组可选装的通用系统，被多个游戏项目按需组合 |
 | **硬确定性** | 同输入 + 同帧序 = 同结果；内核运行数据只用 `bool` / `int` / `long` / `string`，浮点以 `long` 定点替代（缩放 1000、舍入截断） |
 | **交付形态** | 编译为 dll 组落 `public/<批次>/`，消费项目以路径直引——目录带版本、文件名不带版本 |
+| **唯一序列化格式** | 全体系一种格式——`#` 标题行 + `Key:Value`（半角冒号）+ `\|` 多值 + `#Keel` 版本头；内核只做规范输出，解析归 `Keel_Console` |
+| **观测面** | 内核输出三类规范串（Core Info / Space Info / 画面帧）与探针账本；console 扫观测目录发现实例、经命名管道拉取——内核不引任何呈现逻辑 |
 
 ## 仓库结构
 
@@ -23,19 +25,30 @@ Keel_Console/     独立观测工具（WinForms GUI + CLI；纯消费者，零 K
 TG_Game/          TestGame 逻辑层（纯 C#；游戏本体 + 宿主基础 + 门面协议，引 Keel_Tree / Keel_Main）
 TG_View/          TestGame 外观层（Godot 工程；全仓唯一引 GodotSharp 者，对 Keel 零依赖）
 docs/             装配配置登记表（成员 / 指令号 / 数据块）
-tools/            仓库脚本（keel-bench 吞吐基准）
+tools/            仓库脚本（keel-bench 吞吐基准 · console 发布脚本）
+public/           产物区（按批次分目录 · 不入库；`Keel_Console` 发布产物在 `public/console/`）
 ```
 
-依赖方向：`Keel_Tree` 是全部工程的唯一上游；`Keel_<系统>/` 成员与 `Keel_Main` 平级，只引 Tree、零互相引用。
+依赖方向：`Keel_Tree` 是全部工程的唯一上游；`Keel_<系统>/` 成员与 `Keel_Main` 平级，只引 Tree、零互相引用。`Keel_Console` **零 Keel 工程引用**（纯消费者）；`TG_Game` 引 Tree + Main，`TG_View` 只引 `TG_Game`（对 Keel 零依赖）。
+
+## 环境要求
+
+| 项 | 版本 |
+|:--|:--|
+| .NET SDK | **10.0**（全工程目标框架 `net10.0`） |
+| Godot（仅 `TG_View`） | **4.7-stable .NET** 版——工程用 `Godot.NET.Sdk/4.7.0`，构建时经 NuGet 还原 |
+| 操作系统（开发/验收） | Windows x64 主；macOS 验收；SteamOS / Linux 走 Proton |
 
 ## 构建与验证
 
 ```powershell
 dotnet build Keel_Tree/Keel_Tree.sln -c Release
 dotnet build Keel_Main/Keel_Main.sln -c Release
+dotnet build Keel_Console/Keel_Console.sln -c Release
 dotnet build TG_Game/TG_Game.sln -c Release
 dotnet build TG_View/TG_View.sln -c Release
 dotnet test  Keel_Main/Keel_Main.Tests/Keel_Main.Tests.csproj
+dotnet test  Keel_Console/Keel_Console.Tests/Keel_Console.Tests.csproj
 ```
 
 改契约必带实现与宿主一起编译（跨项目签名变更只在完整编译触发）。宿主端到端：
@@ -49,6 +62,12 @@ dotnet test  Keel_Main/Keel_Main.Tests/Keel_Main.Tests.csproj
 
 ```powershell
 dotnet run -c Release --project tools/keel-bench
+```
+
+`Keel_Console` 发布到产物区（Release，每次清空重发）：
+
+```powershell
+powershell tools/publish-console.ps1
 ```
 
 ## 开发流程（Tree 先行）
