@@ -216,5 +216,69 @@
         /// 键名：观测耗时（毫秒）。
         /// </summary>
         public const string Cost_Ms_Key = "Cost_Ms";
+        /// <summary>
+        /// 载体种类：帧数据文件。
+        /// </summary>
+        public const string Kind_Frame_Log = "Frame_Log";
+        /// <summary>
+        /// 载体种类：录像头文件。
+        /// </summary>
+        public const string Kind_Frame_Head = "Frame_Head";
+        /// <summary>
+        /// 标题名：录像头段。
+        /// </summary>
+        public const string Title_Head = "Head";
+        /// <summary>
+        /// 键名：帧槽（帧落盘行——下标|Owner|Op|Arg_1|Arg_2）。
+        /// </summary>
+        public const string Slot_Key = "Slot";
+        /// <summary>
+        /// 键名：轴槽（帧落盘行——下标|值）。
+        /// </summary>
+        public const string Axis_Key = "Axis";
+        /// <summary>
+        /// 键名：随机数种子（录像头）。
+        /// </summary>
+        public const string Seed_Key = "Seed";
+        /// <summary>
+        /// 键名：逻辑步长（录像头 · 毫秒）。
+        /// </summary>
+        public const string Step_Ms_Key = "Step_Ms";
+        /// <summary>
+        /// 键名：事件槽上限（录像头）。
+        /// </summary>
+        public const string Slot_Max_Key = "Slot_Max";
+        /// <summary>
+        /// 键名：轴槽数（录像头）。
+        /// </summary>
+        public const string Axis_Slot_Count_Key = "Axis_Slot_Count";
+        /// <summary>
+        /// 键名：玩家上限（录像头）。
+        /// </summary>
+        public const string Player_Max_Key = "Player_Max";
+        /// <summary>
+        /// 键名：内存保留上限帧数（录像头）。
+        /// </summary>
+        public const string Pool_Watermark_Key = "Pool_Watermark";
+        /// <summary>
+        /// 键名：单次回收帧数（录像头）。
+        /// </summary>
+        public const string Pool_Reclaim_Count_Key = "Pool_Reclaim_Count";
+        /// <summary>
+        /// 载体种类：运行目录索引文件。
+        /// </summary>
+        public const string Kind_Run_Index = "Run_Index";
+        /// <summary>
+        /// 标题名：运行目录索引段。
+        /// </summary>
+        public const string Title_Index = "Index";
+        /// <summary>
+        /// 键名：下一个可用运行目录 ID（索引文件）。
+        /// </summary>
+        public const string Next_Id_Key = "Next_Id";
+        /// <summary>
+        /// 键名：运行目录条目（索引文件——ID|文件夹名）。
+        /// </summary>
+        public const string Dir_Key = "Dir";
     }
 }

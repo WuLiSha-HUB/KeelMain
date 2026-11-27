@@ -19,9 +19,15 @@ namespace Keel_Main
         private const int Step_Ms_Value = 16;
 
         /// <summary>
-        /// 内存水位报警阈值（帧数）——5000 万帧 ≈ 2.8 GB。
+        /// 内存保留上限（帧数）——已执行帧数超上限即回收最旧的一批。
+        /// 上限 1000 帧 ≈ 156 KB（实测 156 B/帧）；回收后内存长度在 600–1000 之间浮动。
         /// </summary>
-        private const int Pool_Watermark_Value = 50000000;
+        private const int Pool_Watermark_Value = 1000;
+
+        /// <summary>
+        /// 单次回收帧数——触发回收时一次移出内存并交落盘的帧数。
+        /// </summary>
+        private const int Pool_Reclaim_Count_Value = 400;
 
         /// <summary>
         /// 空种子映射值——内核不自造随机、不读时钟。
@@ -38,7 +44,8 @@ namespace Keel_Main
         private readonly object _pool_lock;
 
         /// <summary>
-        /// 帧池——由外围系统追加，已写入条目不可改、已执行帧不回收。
+        /// 帧池——由外围系统追加；已写入条目不可改，已执行帧超上限即回收（帧号与容器下标脱钩）。
+        /// 池内帧号区间 = [_pool_first, _pool_first + Count - 1]。
         /// </summary>
         private readonly List<Frame_Row> _frame_pool;
 
@@ -113,9 +120,9 @@ namespace Keel_Main
         private Thread? _core_thread;
 
         /// <summary>
-        /// 水位报警是否已出声——超限只报一次（上升沿），回落后复位。
+        /// 池首帧号——池内第 0 个元素的事实帧号；回收后随之推进。
         /// </summary>
-        private bool _watermark_reported;
+        private int _pool_first;
 
         /// <summary>
         /// 池内游标——已执行到的帧号，起点 -1。
@@ -123,7 +130,7 @@ namespace Keel_Main
         private int _cursor;
 
         /// <summary>
-        /// 内存水位阈值。
+        /// 内存保留上限（帧数）——已执行帧数超过它即触发回收。
         /// </summary>
         private int _pool_watermark;
 
@@ -169,6 +176,15 @@ namespace Keel_Main
         /// 观测模块——挂在内核上的附属模块，帧末运行、对内核只读。
         /// </summary>
         private K_Observation _observation;
+        /// <summary>
+        /// 帧落盘模块——滚动窗口回收帧的稀疏落盘；接入关时不落盘、不写文件。
+        /// </summary>
+        private K_Frame_Log _frame_log;
+
+        /// <summary>
+        /// 运行目录管理——本次运行的产物根与索引；接入关时不出目录。
+        /// </summary>
+        private readonly K_Run_Dir _run_dir;
 
         /// <summary>
         /// 构造内核实例——宿主只做三件事：new 内核、给起点、推帧读 View。
@@ -176,7 +192,17 @@ namespace Keel_Main
         /// </summary>
         /// <param name="observation">是否接入观测网络——每个 new 点显式声明（接入关 = 零观测开销）。</param>
         /// <param name="boot">启动 state——内核的起点；null 即抛异常。</param>
-        public K_Core(bool observation, I_State_Unit boot)
+        public K_Core(bool observation, I_State_Unit boot) : this(observation, boot, new File_IO())
+        {
+        }
+
+        /// <summary>
+        /// 构造内核实例（IO 注入版）——测试用：注入内存替身后不写真实用户目录。
+        /// </summary>
+        /// <param name="observation">是否接入观测网络——每个 new 点显式声明（接入关 = 零观测开销）。</param>
+        /// <param name="boot">启动 state——内核的起点；null 即抛异常。</param>
+        /// <param name="file_io">文件 IO——生产走真实实现，测试走内存替身。</param>
+        internal K_Core(bool observation, I_State_Unit boot, I_File_IO file_io)
         {
             if (boot == null)
             {
@@ -185,9 +211,11 @@ namespace Keel_Main
             _pool_lock = new object();
             _frame_pool = new List<Frame_Row>();
             _wake = new AutoResetEvent(false);
-            File_IO file_io = new File_IO();
-            _log = new K_Log(file_io, observation);
+            _run_dir = new K_Run_Dir(file_io, observation);
+            _log = new K_Log(file_io, observation, _run_dir.Run_Dir_Path);
             file_io.Set_Log(_log);
+            _frame_log = new K_Frame_Log(file_io, _log, observation, _run_dir.Run_Dir_Path);
+            Report_Run_Dir();
             _data = new Data_Space(Is_Stopped, _log);
             _cats = new K_Tick_Cats();
             _dogs = new K_Tick_Dogs();
@@ -201,6 +229,7 @@ namespace Keel_Main
             _type_counts = new Dictionary<Type, int>();
             _created = new HashSet<I_Tick_Unit>();
             _cursor = -1;
+            _pool_first = 0;
             _pool_watermark = Pool_Watermark_Value;
             _frame_cost_ms = 0;
             _frame_view = string.Empty;
@@ -208,9 +237,8 @@ namespace Keel_Main
             _random_seed = Unset_Seed;
             _no_accept = false;
             _disposed = false;
-            _watermark_reported = false;
             _state = Keel_Tree.Core_State.Stopped;
-            _observation = new K_Observation(this, _log, observation);
+            _observation = new K_Observation(this, _log, file_io, observation);
             _observation.Start();
             // [启动阶段] 内核服务单元与启动 state 自建——内核行为不依赖外部
             Create(_core_service);
@@ -254,6 +282,7 @@ namespace Keel_Main
                 thread.Start();
                 _state = Keel_Tree.Core_State.Running;
                 _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "内核启动 ｜ seed=" + _random_seed + " ｜ step_ms=" + Step_Ms_Value.ToString() + " ｜ watermark=" + _pool_watermark.ToString() + " ｜ observation=" + _observation.Enabled.ToString());
+                _frame_log.Write_Head_Once(_random_seed, Step_Ms_Value, _pool_watermark, Pool_Reclaim_Count_Value);
                 return Core_Start_Result.Start_OK;
             }
         }
@@ -326,13 +355,13 @@ namespace Keel_Main
             {
                 lock (_pool_lock)
                 {
-                    return _frame_pool.Count - _cursor - 1;
+                    return _frame_pool.Count - (_cursor - _pool_first + 1);
                 }
             }
         }
 
         /// <summary>
-        /// 内存水位报警阈值。
+        /// 内存保留上限（帧数）——已执行帧数超过它即触发回收。
         /// </summary>
         public int Pool_Watermark
         {
@@ -341,6 +370,20 @@ namespace Keel_Main
                 lock (_pool_lock)
                 {
                     return _pool_watermark;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 池内帧数——诊断与测试用（帧号与容器下标脱钩）。
+        /// </summary>
+        internal int Pool_Count
+        {
+            get
+            {
+                lock (_pool_lock)
+                {
+                    return _frame_pool.Count;
                 }
             }
         }
@@ -359,7 +402,6 @@ namespace Keel_Main
                     return Push_Result.Push_Rejected_Stopped;
                 }
                 _frame_pool.Add(row);
-                Check_Watermark();
                 _wake.Set();
                 return Push_Result.Push_Accepted;
             }
@@ -387,7 +429,6 @@ namespace Keel_Main
                 {
                     _frame_pool.Add(rows[i]);
                 }
-                Check_Watermark();
                 _wake.Set();
                 return Push_Result.Push_Accepted;
             }
@@ -672,6 +713,26 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 出声运行目录的索引与清理结果——清理是常态机制，只报一次汇总。
+        /// </summary>
+        private void Report_Run_Dir()
+        {
+            if (_run_dir.Error.Length > 0)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "运行目录 ｜ " + _run_dir.Error);
+            }
+            if (_run_dir.Clean_Deleted_Count > 0 || _run_dir.Clean_Skipped_Count > 0)
+            {
+                int level = Log_Levels.Log_Level_Info;
+                if (_run_dir.Clean_Skipped_Count > 0)
+                {
+                    level = Log_Levels.Log_Level_Warn;
+                }
+                _log.Log_Write(level, "Keel_Core", "清理运行目录 ｜ 删除=" + _run_dir.Clean_Deleted_Count.ToString() + " ｜ 跳过=" + _run_dir.Clean_Skipped_Count.ToString());
+            }
+        }
+
+        /// <summary>
         /// 重要参数快照——单段 Core，七字段固定顺序。
         /// </summary>
         /// <returns>规范化串。</returns>
@@ -734,7 +795,7 @@ namespace Keel_Main
             _probe.Clear();
         }
 
-        /// <summary>优雅关闭：封闭帧入口 → 唤醒 → 排空队列（逐帧执行完）→ 退出内核线程 → 退场宽限期（接入开时保留通道与实例卡 2000 ms，给 console 一个拉取窗口）→ 停观察面与日志。宽限期为固定时长，其余环节不设超时——某帧卡死属业务缺陷，由日志暴露。</summary>
+        /// <summary>优雅关闭：封闭帧入口 → 唤醒 → 排空队列（逐帧执行完）→ 退出内核线程 → 退场宽限期（接入开时保留通道与实例卡 2000 ms，给 console 一个拉取窗口）→ 池内剩余帧交落盘 → 停观察面、帧落盘与日志。宽限期为固定时长，其余环节不设超时——某帧卡死属业务缺陷，由日志暴露。</summary>
         public void Dispose()
         {
             Thread? thread;
@@ -765,8 +826,18 @@ namespace Keel_Main
             {
                 Thread.Sleep(Shutdown_Grace_Ms);
             }
-            // [段4] 停观察面与日志——日志在此做最后一次全量落盘
+            // [段4] 池内剩余帧全部交落盘——内存随实例销毁，落盘是唯一留存
+            lock (_pool_lock)
+            {
+                int count = _frame_pool.Count;
+                for (int i = 0; i < count; i = i + 1)
+                {
+                    _frame_log.Append(_pool_first + i, _frame_pool[i]);
+                }
+            }
+            // [段5] 停观察面、帧落盘与日志——日志在此做最后一次全量落盘
             _observation.Dispose();
+            _frame_log.Dispose();
             _log.Dispose();
             _wake.Dispose();
         }
@@ -784,10 +855,11 @@ namespace Keel_Main
                 lock (_pool_lock)
                 {
                     int next = _cursor + 1;
-                    if (next < _frame_pool.Count)
+                    int offset = next - _pool_first;
+                    if (offset < _frame_pool.Count)
                     {
                         _cursor = next;
-                        row = _frame_pool[next];
+                        row = _frame_pool[offset];
                         frame_index = next;
                         has_frame = true;
                     }
@@ -802,12 +874,53 @@ namespace Keel_Main
                 if (has_frame == true)
                 {
                     Execute_Frame(frame_index, row);
+                    Reclaim_Frames();
                     continue;
                 }
                 // 池已吃空——一轮调度结束，发布画面帧后阻塞等待
                 Publish_Frame_View(_cursor);
                 _wake.WaitOne();
             }
+        }
+        /// <summary>
+        /// 回收内存帧——已执行帧数超上限时，最旧的一批帧移出内存并交落盘。
+        /// 回收是常态机制、不是异常：每次回收出声一次（含帧区间与剩余帧数）。
+        /// </summary>
+        private void Reclaim_Frames()
+        {
+            int first = 0;
+            int count = 0;
+            int remain = 0;
+            lock (_pool_lock)
+            {
+                int executed = _cursor - _pool_first + 1;
+                if (executed <= _pool_watermark)
+                {
+                    return;
+                }
+                count = Pool_Reclaim_Count_Value;
+                if (count > executed)
+                {
+                    count = executed;
+                }
+                if (count > _frame_pool.Count)
+                {
+                    count = _frame_pool.Count;
+                }
+                if (count <= 0)
+                {
+                    return;
+                }
+                first = _pool_first;
+                for (int i = 0; i < count; i = i + 1)
+                {
+                    _frame_log.Append(_pool_first + i, _frame_pool[i]);
+                }
+                _frame_pool.RemoveRange(0, count);
+                _pool_first = _pool_first + count;
+                remain = _frame_pool.Count;
+            }
+            _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "帧池回收 ｜ frames=" + first.ToString() + ".." + (first + count - 1).ToString() + " ｜ count=" + count.ToString() + " ｜ remain=" + remain.ToString());
         }
 
         /// <summary>
@@ -976,26 +1089,6 @@ namespace Keel_Main
             lock (_pool_lock)
             {
                 return _disposed;
-            }
-        }
-
-        /// <summary>
-        /// 水位检查——超限时出声一次（上升沿报警），回落后复位。
-        /// 调用方须持有 _pool_lock；出声通道在日志端口定案前暂用 Trace（诊断监听器可见）。
-        /// </summary>
-        private void Check_Watermark()
-        {
-            if (_frame_pool.Count > _pool_watermark)
-            {
-                if (_watermark_reported == false)
-                {
-                    _watermark_reported = true;
-                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "帧池超内存水位 ｜ count=" + _frame_pool.Count.ToString() + " ｜ watermark=" + _pool_watermark.ToString());
-                }
-            }
-            else
-            {
-                _watermark_reported = false;
             }
         }
     }

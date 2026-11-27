@@ -17,34 +17,38 @@ namespace Keel_Main.Tests
         public void Registry_Should_Publish_Then_Remove_Card()
         {
             Keel_Tree.I_Log log = new Log_Fake();
-            Observation_Registry registry = new Observation_Registry(log);
+            File_IO_Fake io = new File_IO_Fake();
+            Observation_Registry registry = new Observation_Registry(log, io);
             string path = registry.Card_Path;
-            Assert.False(File.Exists(path));
+            Assert.False(io.Exists(path));
 
             registry.Start();
-            Assert.True(File.Exists(path));
-            string text = File.ReadAllText(path);
+            Assert.True(io.Exists(path));
+            string text = io.Read_Text(path);
             Assert.Contains("Kind:Obs_Card", text);
             Assert.Contains("Pid:", text);
             Assert.Contains("Pipe_Name:keel_obs_", text);
             Assert.Contains("Heartbeat_Ms:", text);
 
             registry.Dispose();
-            Assert.False(File.Exists(path));
+            Assert.False(io.Exists(path));
         }
 
         /// <summary>
-        /// 接入开——内核构造即发布卡，Dispose 后删除。
+        /// 接入开——内核构造即发布卡，Dispose 后删除（卡经 I_File_IO 落盘，替身可验）。
         /// </summary>
         [Fact]
         public void Core_With_Observation_Should_Publish_Card()
         {
-            K_Core core = new K_Core(true, new Test_Boot_State());
-            string path = core.Observation.Registry!.Card_Path;
-            Assert.True(File.Exists(path));
+            File_IO_Fake io = new File_IO_Fake();
+            K_Core core = new K_Core(true, new Test_Boot_State(), io);
+            Observation_Registry? registry = core.Observation.Registry;
+            Assert.NotNull(registry);
+            Assert.Contains("keel_obs", registry!.Card_Path);
+            Assert.True(io.Exists(registry.Card_Path));
 
             core.Dispose();
-            Assert.False(File.Exists(path));
+            Assert.False(io.Exists(registry.Card_Path));
         }
 
         /// <summary>

@@ -4,8 +4,8 @@ using Xunit;
 namespace Keel_Main.Tests
 {
     /// <summary>
-    /// 日志模块冒烟——队列与三游标、增量拉取、落盘格式与错误速查、目录保留。
-    /// 全程用内存 IO 替身，不碰真实磁盘。
+    /// 日志模块冒烟——队列与三游标、增量拉取、落盘格式与错误速查。
+    /// 全程用内存 IO 替身，不碰真实磁盘；目录由运行目录管理分配，本类用例直接指定路径。
     /// </summary>
     public class Log_Smoke_Tests
     {
@@ -16,7 +16,7 @@ namespace Keel_Main.Tests
         public void Queue_Should_Grow_And_Cursors_Advance_Independently()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true);
+            K_Log log = new K_Log(io, true, Make_Dir(io));
             Assert.Equal(0, log.Queue_Length);
             Assert.Equal(0, log.Drain_Cursor);
             Assert.Equal(0, log.Pull_Cursor);
@@ -44,7 +44,7 @@ namespace Keel_Main.Tests
         public void Unknown_Level_Should_Fall_Back_To_Info()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true);
+            K_Log log = new K_Log(io, true, Make_Dir(io));
             log.Log_Write(99, "M", "x");
             int count;
             string pulled = log.Pull_Logs(out count);
@@ -54,13 +54,13 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 无新增时拉取返回固定串。
+        /// 无新增时拉取返回空串。
         /// </summary>
         [Fact]
         public void Pull_Should_Report_No_New_When_Nothing_Added()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true);
+            K_Log log = new K_Log(io, true, Make_Dir(io));
             int count;
             string none = log.Pull_Logs(out count);
             Assert.Equal(0, count);
@@ -80,7 +80,7 @@ namespace Keel_Main.Tests
         public void Pull_Should_Cap_At_One_Hundred_Per_Call()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true);
+            K_Log log = new K_Log(io, true, Make_Dir(io));
             for (int i = 0; i < 150; i = i + 1)
             {
                 log.Log_Write(Log_Levels.Log_Level_Info, "M", "#" + i.ToString());
@@ -108,13 +108,14 @@ namespace Keel_Main.Tests
         public void Flush_Should_Write_All_Logs_And_Errors_Only()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true);
+            string dir = Make_Dir(io);
+            K_Log log = new K_Log(io, true, dir);
             log.Log_Write(Log_Levels.Log_Level_Info, "M", "hello");
             log.Log_Write(Log_Levels.Log_Level_Err, "M", "boom");
             log.Dispose();
 
-            string log_path = System.IO.Path.Combine(log.Log_Dir_Path, "logs.txt");
-            string err_path = System.IO.Path.Combine(log.Log_Dir_Path, "err.txt");
+            string log_path = System.IO.Path.Combine(dir, "logs.txt");
+            string err_path = System.IO.Path.Combine(dir, "err.txt");
             Assert.True(io.Exists(log_path));
             Assert.True(io.Exists(err_path));
 
@@ -128,20 +129,13 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 目录保留——预置 20 个旧目录，构造后磁盘上只留 10 个。
+        /// 构造用例目录——替身内存路径，形态与运行目录一致。
         /// </summary>
-        [Fact]
-        public void Cleanup_Should_Keep_At_Most_Ten_Directories()
+        /// <param name="io">文件 IO 替身。</param>
+        /// <returns>目录路径。</returns>
+        private static string Make_Dir(File_IO_Fake io)
         {
-            File_IO_Fake io = new File_IO_Fake();
-            string root = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, Keel_Dirs.Runtime_Log_Dir);
-            for (int i = 1; i <= 20; i = i + 1)
-            {
-                io.Create_Directory(System.IO.Path.Combine(root, "20260101_0000" + i.ToString()));
-            }
-            K_Log log = new K_Log(io, true);
-            Assert.Equal(10, io.List_Directories(root).Length);
-            log.Dispose();
+            return System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, Keel_Dirs.Runtime_Log_Dir, "0001_test");
         }
 
         /// <summary>

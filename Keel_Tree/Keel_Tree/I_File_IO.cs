@@ -25,6 +25,13 @@ namespace Keel_Tree
         }
 
         /// <summary>
+        /// 绑定日志出口——IO 实现报告失败（耐久写 / 恢复降级）经它出声。
+        /// 构造顺序上日志模块依赖本 IO，故出口后绑定；未绑定时实现静默降级。
+        /// </summary>
+        /// <param name="log">日志出口。</param>
+        void Set_Log(I_Log log);
+
+        /// <summary>
         /// 建立目录——已存在即无操作。
         /// </summary>
         /// <param name="path">目录路径。</param>

@@ -190,7 +190,7 @@ namespace Keel_Main.Tests
             Assert.Equal(16, unit.Last_Step_Ms);
             Assert.Equal(9, core.Frame_Index);
             Assert.Equal(0, core.Pending_Count);
-            Assert.Equal(50000000, core.Pool_Watermark);
+            Assert.Equal(1000, core.Pool_Watermark);
 
             core.Dispose();
             Assert.Equal(Core_State.Stopped, core.Core_State);

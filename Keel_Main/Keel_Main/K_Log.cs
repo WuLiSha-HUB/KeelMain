@@ -15,11 +15,6 @@ namespace Keel_Main
     internal sealed class K_Log : I_Log, IDisposable
     {
         /// <summary>
-        /// 日志目录保留个数——启动时清理，超出者全部删除。
-        /// </summary>
-        private const int Max_Log_Dir_Count_Value = 10;
-
-        /// <summary>
         /// 单次拉取上限（条）。
         /// </summary>
         private const int Pull_Max_Count_Value = 100;
@@ -119,11 +114,12 @@ namespace Keel_Main
         private bool _disposed;
 
         /// <summary>
-        /// 构造日志模块——接入开时准备目录并启动帧外落盘定时器。
+        /// 构造日志模块——目录由运行目录管理分配，接入开时启动帧外落盘定时器。
         /// </summary>
         /// <param name="file_io">文件 IO。</param>
-        /// <param name="enabled">是否启用落盘与目录。</param>
-        public K_Log(I_File_IO file_io, bool enabled)
+        /// <param name="enabled">是否启用落盘。</param>
+        /// <param name="dir_path">本次运行的目录——接入关时为空串。</param>
+        public K_Log(I_File_IO file_io, bool enabled, string dir_path)
         {
             _lock = new object();
             _queue = new List<Log_Entry>();
@@ -139,23 +135,12 @@ namespace Keel_Main
             _disposed = false;
             if (enabled == true)
             {
-                _log_dir_path = Prepare_Dir();
+                _log_dir_path = dir_path;
                 _timer = new Timer(On_Flush_Tick, null, Flush_Interval_Ms_Value, Flush_Interval_Ms_Value);
             }
             else
             {
                 _log_dir_path = string.Empty;
-            }
-        }
-
-        /// <summary>
-        /// 本实例的日志目录绝对路径——接入关时为空串。
-        /// </summary>
-        public string Log_Dir_Path
-        {
-            get
-            {
-                return _log_dir_path;
             }
         }
 
@@ -440,63 +425,5 @@ namespace Keel_Main
             return Level_Text_Info;
         }
 
-        /// <summary>
-        /// 准备本次运行的日志目录——先清旧目录，再建唯一时间戳目录。
-        /// </summary>
-        /// <returns>目录绝对路径。</returns>
-        private string Prepare_Dir()
-        {
-            string root = Path.Combine(_file_io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, Keel_Dirs.Runtime_Log_Dir);
-            Clean_Old_Dirs(root);
-            string dir = Resolve_New_Dir(root);
-            _file_io.Create_Directory(dir);
-            return dir;
-        }
-
-        /// <summary>
-        /// 清理旧日志目录——为本次运行腾位，删到只剩 N-1 个（含本次新建的正好 N 个）。
-        /// </summary>
-        /// <param name="root">日志根目录。</param>
-        private void Clean_Old_Dirs(string root)
-        {
-            try
-            {
-                string[] names = _file_io.List_Directories(root);
-                int keep = Max_Log_Dir_Count_Value - 1;
-                if (names.Length <= keep)
-                {
-                    return;
-                }
-                List<string> sorted = new List<string>(names);
-                sorted.Sort(StringComparer.Ordinal);
-                int extra = sorted.Count - keep;
-                for (int i = 0; i < extra; i = i + 1)
-                {
-                    _file_io.Delete_Directory(Path.Combine(root, sorted[i]));
-                }
-            }
-            catch (Exception ex)
-            {
-                Log_Write(Log_Levels.Log_Level_Err, "K_Log", "日志目录清理失败 ｜ " + ex.Message);
-            }
-        }
-
-        /// <summary>
-        /// 解析本次运行的日志目录名——时间戳目录已存在时追加递增序号。
-        /// </summary>
-        /// <param name="root">日志根目录。</param>
-        /// <returns>目录绝对路径。</returns>
-        private string Resolve_New_Dir(string root)
-        {
-            string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-            string candidate = Path.Combine(root, stamp);
-            int suffix = 1;
-            while (_file_io.Directory_Exists(candidate) == true)
-            {
-                suffix = suffix + 1;
-                candidate = Path.Combine(root, stamp + "_" + suffix.ToString());
-            }
-            return candidate;
-        }
     }
 }

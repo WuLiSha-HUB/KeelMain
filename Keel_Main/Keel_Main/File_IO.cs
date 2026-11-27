@@ -73,6 +73,17 @@ namespace Keel_Main
         {
             _log = log;
         }
+        /// <summary>
+        /// 出声一次警告——未注入出口时静默回落（仅存在于装配窗口内）。
+        /// </summary>
+        /// <param name="context">告警内容。</param>
+        private void Log_Warn(string context)
+        {
+            if (_log != null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "File_IO", context);
+            }
+        }
 
         /// <summary>
         /// 建立目录——已存在即无操作。
@@ -246,9 +257,9 @@ namespace Keel_Main
             {
                 File.Copy(full_path, full_path + ".broken-" + stamp, false);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // 隔离是尽力动作，失败不阻断读取降级
+                Log_Warn("坏档隔离失败 ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
             string backup_path = full_path + Last_Suffix_Value;
             if (File.Exists(backup_path) == false)
@@ -295,9 +306,9 @@ namespace Keel_Main
                     {
                         File.Delete(recovery_path);
                     }
-                    catch (Exception)
+                    catch (Exception ex)
                     {
-                        // 临时文件清理失败不影响结果
+                        Log_Warn("临时文件清理失败 ｜ " + ex.GetType().Name + ": " + ex.Message);
                     }
                 }
             }

@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Threading;
 using Keel_Tree;
 
@@ -54,6 +55,11 @@ namespace Keel_Main
         private readonly I_Log _log;
 
         /// <summary>
+        /// 文件 IO——建目录 / 写卡 / 删卡一律经它（IO 单点）。
+        /// </summary>
+        private readonly I_File_IO _file_io;
+
+        /// <summary>
         /// 心跳定时器。
         /// </summary>
         private Timer? _heartbeat;
@@ -72,15 +78,17 @@ namespace Keel_Main
         /// 构造发现登记——生成实例标识（通道名与卡路径），尚未落盘。
         /// </summary>
         /// <param name="log">统一出声出口。</param>
-        public Observation_Registry(I_Log log)
+        /// <param name="file_io">文件 IO——文件访问一律经它（IO 单点）。</param>
+        public Observation_Registry(I_Log log, I_File_IO file_io)
         {
             _log = log;
+            _file_io = file_io;
             _start_time_ms = Now_Ms();
             int sequence = Interlocked.Increment(ref _sequence);
             string pid_text = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
             string sequence_text = sequence.ToString(CultureInfo.InvariantCulture);
             _pipe_name = "keel_obs_" + pid_text + "_" + sequence_text;
-            string dir = Resolve_Dir();
+            string dir = Resolve_Dir(_file_io);
             _card_path = Path.Combine(dir, pid_text + "_" + sequence_text + ".card");
         }
 
@@ -117,7 +125,7 @@ namespace Keel_Main
             string? dir = Path.GetDirectoryName(_card_path);
             if (string.IsNullOrEmpty(dir) == false)
             {
-                Directory.CreateDirectory(dir);
+                _file_io.Create_Directory(dir);
             }
             Write_Card();
             _heartbeat = new Timer(On_Heartbeat, null, Heartbeat_Interval_Ms, Heartbeat_Interval_Ms);
@@ -177,7 +185,7 @@ namespace Keel_Main
             card.Start_Time_Ms = _start_time_ms;
             card.Pipe_Name = _pipe_name;
             card.Heartbeat_Ms = Now_Ms();
-            File.WriteAllText(_card_path, card.To_Text());
+            _file_io.Write_Durable(_card_path, new UTF8Encoding(false).GetBytes(card.To_Text()));
         }
 
         /// <summary>
@@ -187,10 +195,7 @@ namespace Keel_Main
         {
             try
             {
-                if (File.Exists(_card_path) == true)
-                {
-                    File.Delete(_card_path);
-                }
+                _file_io.Delete(_card_path);
             }
             catch (IOException ex)
             {
@@ -202,10 +207,9 @@ namespace Keel_Main
         /// 解析观测目录——&lt;用户数据目录&gt;/KeelGames/keel_obs。
         /// </summary>
         /// <returns>目录绝对路径。</returns>
-        private static string Resolve_Dir()
+        private static string Resolve_Dir(I_File_IO file_io)
         {
-            string base_dir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(base_dir, Root_Name, Obs_Dir_Name);
+            return Path.Combine(file_io.User_Data_Dir, Root_Name, Obs_Dir_Name);
         }
 
         /// <summary>

@@ -52,6 +52,14 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
+        /// 绑定日志出口——替身不触磁盘，无需出声，故空实现。
+        /// </summary>
+        /// <param name="log">日志出口。</param>
+        public void Set_Log(I_Log log)
+        {
+        }
+
+        /// <summary>
         /// 建立目录——内存登记。
         /// </summary>
         /// <param name="path">目录路径。</param>

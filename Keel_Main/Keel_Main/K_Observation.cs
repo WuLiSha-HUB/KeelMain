@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using Keel_Tree;
 
 namespace Keel_Main
 {
@@ -42,6 +43,11 @@ namespace Keel_Main
         private readonly K_Log _log;
 
         /// <summary>
+        /// 文件 IO——发现层建目录 / 写卡 / 删卡经它（IO 单点）。
+        /// </summary>
+        private readonly I_File_IO _file_io;
+
+        /// <summary>
         /// debug 深度——关（默认）时静默采集，开时每帧采集。
         /// </summary>
         private bool _debug_mode;
@@ -70,11 +76,14 @@ namespace Keel_Main
         /// 构造观测模块——只做字段初始化，副作用留给 <see cref="Start"/>。
         /// </summary>
         /// <param name="core">所属内核（只读来源）。</param>
+        /// <param name="log">日志模块。</param>
+        /// <param name="file_io">文件 IO——发现层文件访问经它（IO 单点）。</param>
         /// <param name="enabled">是否接入观测网络。</param>
-        public K_Observation(K_Core core, K_Log log, bool enabled)
+        public K_Observation(K_Core core, K_Log log, I_File_IO file_io, bool enabled)
         {
             _core = core;
             _log = log;
+            _file_io = file_io;
             _enabled = enabled;
             _debug_mode = false;
             _frame_count = 0;
@@ -83,7 +92,7 @@ namespace Keel_Main
             _disposed = false;
             if (enabled == true)
             {
-                _registry = new Observation_Registry(core.Log);
+                _registry = new Observation_Registry(core.Log, file_io);
                 _server = new Observation_Server(this, core.Log, _registry.Pipe_Name);
             }
         }
