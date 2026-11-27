@@ -196,6 +196,76 @@ namespace Keel_Main.Tests
             Assert.Equal(Core_State.Stopped, core.Core_State);
             Assert.Equal(Push_Result.Push_Rejected_Stopped, core.Push_Frame(default(Frame_Row)));
         }
+        /// <summary>
+        /// 帧耗时窗口——推 10 帧后快照含单帧 / 平均 / 峰值三字段，且峰值不小于平均。
+        /// </summary>
+        [Fact]
+        public void Core_Info_Should_Expose_Frame_Cost_Window()
+        {
+            K_Core core = new K_Core(false, new Test_Boot_State());
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+
+            Frame_Row[] rows = new Frame_Row[10];
+            Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(rows));
+            Assert.True(Wait_For_Drain(core, 3000));
+
+            string info = core.Get_Core_Info();
+            Assert.Contains("Frame_Cost_Ns:", info);
+            Assert.Contains("Frame_Cost_Avg_Ns:", info);
+            Assert.Contains("Frame_Cost_Max_Ns:", info);
+
+            long average = Parse_Info_Value(info, "Frame_Cost_Avg_Ns");
+            long peak = Parse_Info_Value(info, "Frame_Cost_Max_Ns");
+            Assert.True(average >= 0);
+            Assert.True(peak >= average);
+
+            core.Dispose();
+        }
+        /// <summary>
+        /// Unit 段——快照含当前态 / modal 层数与栈顶 / cats 与 dogs 清单。
+        /// </summary>
+        [Fact]
+        public void Core_Info_Should_Expose_Units_Section()
+        {
+            K_Core core = new K_Core(false, new Test_Boot_State());
+            Fake_Cats_Unit cats = new Fake_Cats_Unit();
+            Assert.NotNull(core.Create(cats));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+
+            Frame_Row[] rows = new Frame_Row[3];
+            Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(rows));
+            Assert.True(Wait_For_Drain(core, 3000));
+
+            string info = core.Get_Core_Info();
+            Assert.Contains("#Units", info);
+            Assert.Contains("State:Boot", info);
+            Assert.Contains("Modal_Count:0", info);
+            Assert.Contains("Modal_Top:", info);
+            Assert.Contains("Cats_Count:2", info);
+            Assert.Contains("Cats:Fake_Cats|3|1", info);
+            Assert.Contains("Dogs_Count:0", info);
+            core.Dispose();
+        }
+        /// <summary>
+        /// 从 Core Info 串取某键的值——按行匹配「Key:值」。
+        /// </summary>
+        /// <param name="info">Core Info 串。</param>
+        /// <param name="key">键名。</param>
+        /// <returns>解析出的数值；未命中返回 -1。</returns>
+        private static long Parse_Info_Value(string info, string key)
+        {
+            string prefix = key + ":";
+            string[] lines = info.Split('\n');
+            for (int i = 0; i < lines.Length; i = i + 1)
+            {
+                string line = lines[i].Trim();
+                if (line.StartsWith(prefix) == true)
+                {
+                    return long.Parse(line.Substring(prefix.Length));
+                }
+            }
+            return -1;
+        }
 
         /// <summary>
         /// 未启动的内核拒收帧。

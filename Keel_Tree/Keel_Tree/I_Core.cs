@@ -125,7 +125,7 @@ namespace Keel_Tree
         I_Tick_Unit? Get_Unit_By_Id(int unit_id);
 
         /// <summary>
-        /// 重要参数快照——单段 Core，七字段固定顺序。
+        /// 重要参数快照——单段 Core，九字段固定顺序。
         /// </summary>
         /// <returns>规范化串（段落头 + 全角冒号条目）。</returns>
         string Get_Core_Info();

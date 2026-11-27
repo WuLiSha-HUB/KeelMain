@@ -7,8 +7,8 @@ using System.Windows.Forms;
 namespace Keel_Console
 {
     /// <summary>
-    /// 详情页——选定一个内核实例后展示其 Core 参数与日志。
-    /// 切换只重渲染缓存；选中态一经确定不随刷新改变。
+    /// 详情页——选定一个内核实例后展示三段：Core 参数键值行、Unit 列表表格、Log 表格。
+    /// 三段各按内容增量更新（不整块重建）；切换实例只重渲染缓存。
     /// </summary>
     internal sealed class KC_Detail_Page : UserControl
     {
@@ -28,19 +28,39 @@ namespace Keel_Console
         private readonly Button _debug_off_button;
 
         /// <summary>
-        /// Core 参数文本框。
+        /// Core 参数键值面板。
         /// </summary>
-        private readonly TextBox _core_box;
+        private readonly KC_Core_Panel _core_panel;
 
         /// <summary>
-        /// 日志文本框。
+        /// Unit 列表表格。
         /// </summary>
-        private readonly TextBox _log_box;
+        private readonly KC_Unit_List_View _unit_view;
 
         /// <summary>
-        /// 上下分隔容器（Core 上 / 日志下）。
+        /// Log 表格。
         /// </summary>
-        private readonly SplitContainer _split;
+        private readonly KC_Log_List_View _log_view;
+
+        /// <summary>
+        /// 上下分隔容器（Core + Unit 上 / Log 下）。
+        /// </summary>
+        private readonly SplitContainer _split_main;
+
+        /// <summary>
+        /// 上段分隔容器（Core 上 / Unit 下）。
+        /// </summary>
+        private readonly SplitContainer _split_top;
+
+        /// <summary>
+        /// Core 块初始高度（像素）——详情页上两块固定高度，余量归 Log。
+        /// </summary>
+        private const int Core_Height = 300;
+
+        /// <summary>
+        /// Unit 块初始高度（像素）。
+        /// </summary>
+        private const int Unit_Height = 300;
 
         /// <summary>
         /// 程序性重建期间抑制选中事件外抛。
@@ -53,24 +73,12 @@ namespace Keel_Console
         private string _last_picker_key;
 
         /// <summary>
-        /// 上次写入 Core 框的文本——未变化即跳过重设。
-        /// </summary>
-        private string _last_core_text;
-
-        /// <summary>
-        /// 上次写入日志框的文本引用——未变化即跳过重设。
-        /// </summary>
-        private string _last_log_text;
-
-        /// <summary>
-        /// 构造详情页——顶栏选择与开关，主体上下两段。
+        /// 构造详情页——顶栏选择与开关，主体上下三段。
         /// </summary>
         public KC_Detail_Page()
         {
             _suppress_change = false;
             _last_picker_key = string.Empty;
-            _last_core_text = string.Empty;
-            _last_log_text = string.Empty;
 
             _picker = new ComboBox();
             _picker.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -99,40 +107,45 @@ namespace Keel_Console
             toolbar.Controls.Add(_debug_on_button);
             toolbar.Controls.Add(_debug_off_button);
 
-            _core_box = new TextBox();
-            _core_box.Dock = DockStyle.Fill;
-            _core_box.Multiline = true;
-            _core_box.ReadOnly = true;
-            _core_box.ScrollBars = ScrollBars.Vertical;
-            _core_box.WordWrap = false;
-            _core_box.Font = new Font("Consolas", 9F);
-
+            _core_panel = new KC_Core_Panel();
+            _core_panel.Dock = DockStyle.Fill;
             GroupBox core_group = new GroupBox();
             core_group.Text = "Core 参数";
             core_group.Dock = DockStyle.Fill;
-            core_group.Controls.Add(_core_box);
+            core_group.Controls.Add(_core_panel);
 
-            _log_box = new TextBox();
-            _log_box.Dock = DockStyle.Fill;
-            _log_box.Multiline = true;
-            _log_box.ReadOnly = true;
-            _log_box.ScrollBars = ScrollBars.Both;
-            _log_box.WordWrap = false;
-            _log_box.Font = new Font("Consolas", 9F);
+            _unit_view = new KC_Unit_List_View();
+            _unit_view.Dock = DockStyle.Fill;
+            GroupBox unit_group = new GroupBox();
+            unit_group.Text = "Unit 列表";
+            unit_group.Dock = DockStyle.Fill;
+            unit_group.Controls.Add(_unit_view);
 
+            _log_view = new KC_Log_List_View();
+            _log_view.Dock = DockStyle.Fill;
             GroupBox log_group = new GroupBox();
-            log_group.Text = "Log 流";
+            log_group.Text = "Log";
             log_group.Dock = DockStyle.Fill;
-            log_group.Controls.Add(_log_box);
+            log_group.Controls.Add(_log_view);
 
-            _split = new SplitContainer();
-            _split.Dock = DockStyle.Fill;
-            _split.Orientation = Orientation.Horizontal;
-            _split.Panel1.Controls.Add(core_group);
-            _split.Panel2.Controls.Add(log_group);
+            _split_top = new SplitContainer();
+            _split_top.Dock = DockStyle.Fill;
+            _split_top.Orientation = Orientation.Horizontal;
+            _split_top.Panel1.Controls.Add(core_group);
+            _split_top.Panel2.Controls.Add(unit_group);
 
-            Controls.Add(_split);
+            _split_main = new SplitContainer();
+            _split_main.Dock = DockStyle.Fill;
+            _split_main.Orientation = Orientation.Horizontal;
+            _split_main.Panel1.Controls.Add(_split_top);
+            _split_main.Panel2.Controls.Add(log_group);
+
+            _split_top.FixedPanel = FixedPanel.Panel1;
+            _split_main.FixedPanel = FixedPanel.Panel1;
+
+            Controls.Add(_split_main);
             Controls.Add(toolbar);
+            Load += On_Page_Loaded;
         }
 
         /// <summary>
@@ -223,6 +236,18 @@ namespace Keel_Console
                 Render(null);
             }
         }
+
+        /// <summary>
+        /// 页面载入——按固定像素高设定上两块；此后分割条可手拖，缩放时上两块保持像素高。
+        /// </summary>
+        /// <param name="sender">事件源。</param>
+        /// <param name="e">事件参数。</param>
+        private void On_Page_Loaded(object? sender, EventArgs e)
+        {
+            _split_main.SplitterDistance = Core_Height + _split_top.SplitterWidth + Unit_Height;
+            _split_top.SplitterDistance = Core_Height;
+        }
+
         /// <summary>
         /// 按实例当前状态启用 / 禁用 debug 开关——离线两钮皆禁，状态未知两钮皆开，已知则禁掉不适用那个。
         /// </summary>
@@ -246,7 +271,7 @@ namespace Keel_Console
         }
 
         /// <summary>
-        /// 渲染一个会话——null 表示无选中；内容未变的部分不动控件。
+        /// 渲染一个会话——null 表示无选中；三段各按内容增量更新。
         /// </summary>
         /// <param name="session">会话；无选中为 null。</param>
         public void Render(KC_Instance_Session? session)
@@ -254,40 +279,15 @@ namespace Keel_Console
             Apply_Debug_Buttons(session);
             if (session == null)
             {
-                Set_Core_Text(string.Empty);
-                Set_Log_Text(string.Empty);
+                _core_panel.Fill(null);
+                _unit_view.Fill(-1, null);
+                _log_view.Fill(-1, string.Empty);
                 return;
             }
-            Set_Core_Text(To_Windows_Newlines(KC_Text_Render.Render_Info(session.Core_Text)));
-            Set_Log_Text(To_Windows_Newlines(KC_Text_Render.Render_Log(session.Log_Text)));
-        }
-
-        /// <summary>
-        /// 设 Core 框文本——未变化即跳过。
-        /// </summary>
-        /// <param name="text">文本。</param>
-        private void Set_Core_Text(string text)
-        {
-            if (string.Equals(_last_core_text, text, StringComparison.Ordinal) == true)
-            {
-                return;
-            }
-            _last_core_text = text;
-            _core_box.Text = text;
-        }
-
-        /// <summary>
-        /// 设日志框文本——未变化即跳过。
-        /// </summary>
-        /// <param name="text">文本。</param>
-        private void Set_Log_Text(string text)
-        {
-            if (string.Equals(_last_log_text, text, StringComparison.Ordinal) == true)
-            {
-                return;
-            }
-            _last_log_text = text;
-            _log_box.Text = text;
+            KC_Core_Snapshot? snapshot = KC_Core_Snapshot.Parse(session.Core_Text);
+            _core_panel.Fill(snapshot);
+            _unit_view.Fill(session.Instance_Id, snapshot);
+            _log_view.Fill(session.Instance_Id, session.Log_Text);
         }
 
         /// <summary>
@@ -318,16 +318,6 @@ namespace Keel_Console
                 builder.Append('\n');
             }
             return builder.ToString();
-        }
-
-        /// <summary>
-        /// 把换行统一为 Windows 形式——多行 TextBox 只认 CRLF。
-        /// </summary>
-        /// <param name="text">原文。</param>
-        /// <returns>统一换行后的文本。</returns>
-        private static string To_Windows_Newlines(string text)
-        {
-            return text.Replace("\r\n", "\n").Replace("\n", "\r\n");
         }
 
         /// <summary>

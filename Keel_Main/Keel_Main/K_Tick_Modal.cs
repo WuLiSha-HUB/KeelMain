@@ -44,6 +44,19 @@ namespace Keel_Main
         {
             return _stack.Count == 0;
         }
+        /// <summary>
+        /// 当前生效栈的层数。
+        /// </summary>
+        public int Count
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _stack.Count;
+                }
+            }
+        }
 
         /// <summary>
         /// 当前生效栈顶——无栈返回 null；指令注册表同步与画面帧聚合用。

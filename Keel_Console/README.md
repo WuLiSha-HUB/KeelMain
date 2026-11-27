@@ -16,16 +16,21 @@ Keel 自身的观测面：不引 Godot，与 Godot 测试宿主并列，是「Ke
 | 观测目录 | `<用户数据目录>/KeelGames/keel_obs/`（实例卡所在） |
 | 观测通道 | 命名管道 `keel_obs_<pid>_<序号>`（协议 → `design-observation.md` §七） |
 
-## 功能（K12 初版 2026-11-24 · K14 观测台重排 2026-11-25 · 序列化格式解析同步 2026-11-26）
+## 功能（K12 初版 2026-11-24 · K14 观测台重排 2026-11-25 · K26/K27 详情页三段 2026-11-27）
 
 | 面 | 内容 |
 |:--|:--|
-| 发现 | `KC_Discovery` 扫观测目录 + 心跳判活（阈值 3 s） |
-| 连接 | `KC_Channel_Client` 命名管道短连接 + 响应块读取（哨兵 `__END__`） |
-| 显示 | `KC_Main_Window` 左实例列表 / 右详情（Core）+ 日志；1 s 定时刷新 |
+| 发现 | `KC_Discovery` 扫观测目录 + 按本机进程表判活（Pid + 启动时刻，容差 2 s） |
+| 连接 | `KC_Channel_Client` 命名管道短连接 + 响应块读取（哨兵 `#End`） |
+| 概览页 | `KC_Home_Page` 上实例列表 / 下 console 自信息；1 s 定时刷新 |
+| 详情页 | `KC_Detail_Page` 三段——Core 参数键值行 / Unit 表格 / Log 表格，各按内容增量更新 |
+| Core 解析 | `KC_Core_Snapshot`——Core Info 规范串分三段落解析（版本头 / Core / Units） |
+| Core 渲染 | `KC_Core_Panel`——键值行（版本头 + Core 各项 + Units 独立行），行只建一次、值变才改 |
+| Unit 表格 | `KC_Unit_List_View`——四列 Type / UnitID / Name / TypeID；行级 diff（缺则建 / 多则删 / 错位重插） |
+| Log 表格 | `KC_Log_List_View`——五列 Type / Frame / Time / From / Context；追加式（截头或切实例才重建） |
+| Log 解析 | `KC_Log_Entry`——日志条目五段解析 |
 | 控制 | 工具栏「刷新 / 开 debug / 关 debug」 |
 | CLI | `list`（列活实例）· `info <pid>`（拉内核参数快照）· `log <pid>`（拉日志缓冲） |
-| 格式解析 | `KC_Text`——console 侧自持的标题 / KV / 保留字符表（不引 Keel 工程，按先例复述；格式 → `design-persist.md`） |
-| 内容渲染 | `KC_Text_Render`——规范串转人类友好文本（版本头折叠为元信息行 · 标题转段落头 · KV 转全角冒号 · 日志条目拆为「[级别] 时间 来源：内容」并对齐来源列） |
+| 格式常量 | `KC_Text`——console 侧自持的标题 / KV / 保留字符表（不引 Keel 工程，按先例复述；格式 → `design-persist.md`） |
 
-测试：`Keel_Console.Tests`（xunit.v3，4 用例——卡解析 / 缺 Pid / 扫描判活 / 通道客户端假服务端）。
+测试：`Keel_Console.Tests`（xunit.v3，25 用例——卡解析 / 发现层 / 通道客户端 / Core 快照 / Log 条目等）。

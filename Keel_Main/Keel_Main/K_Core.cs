@@ -135,9 +135,39 @@ namespace Keel_Main
         private int _pool_watermark;
 
         /// <summary>
-        /// 上一轮调度耗时（毫秒）——诊断元数据，不进逻辑、不进快照。
+        /// 上一帧执行耗时（纳秒）——诊断元数据，不进逻辑、不进快照。
         /// </summary>
-        private long _frame_cost_ms;
+        private long _frame_cost_ns;
+
+        /// <summary>
+        /// 帧耗时窗口长度（帧数）——平均与峰值的统计窗口。
+        /// </summary>
+        private const int Cost_Window_Size = 60;
+
+        /// <summary>
+        /// 最近窗口内每帧耗时的环形缓冲（纳秒）。
+        /// </summary>
+        private readonly long[] _cost_ring = new long[Cost_Window_Size];
+
+        /// <summary>
+        /// 环形缓冲下一个写入下标。
+        /// </summary>
+        private int _cost_write;
+
+        /// <summary>
+        /// 环形缓冲已写入帧数（达到窗口长度后恒为窗口值）。
+        /// </summary>
+        private int _cost_count;
+
+        /// <summary>
+        /// 窗口内耗时之和（纳秒）——增量维护，供平均值。
+        /// </summary>
+        private long _cost_sum;
+
+        /// <summary>
+        /// 窗口内平均帧耗时（纳秒）——诊断元数据，不进逻辑、不进快照。
+        /// </summary>
+        private long _frame_cost_avg_ns;
 
         /// <summary>
         /// 最近一次调度结束聚合出的画面帧——宿主唯一的渲染输入。
@@ -237,7 +267,7 @@ namespace Keel_Main
             _cursor = -1;
             _pool_first = 0;
             _pool_watermark = Pool_Watermark_Value;
-            _frame_cost_ms = 0;
+            _frame_cost_ns = 0;
             _frame_view = string.Empty;
             _view_dirty = false;
             _random_seed = Unset_Seed;
@@ -369,9 +399,58 @@ namespace Keel_Main
             {
                 lock (_pool_lock)
                 {
-                    return _frame_pool.Count - (_cursor - _pool_first + 1);
+                    return Compute_Pending_Count();
                 }
             }
+        }
+        /// <summary>
+        /// 计算待执行帧数——池内帧数减已执行帧数（帧号与容器下标脱钩，须减池首帧号）；调用方须持池锁。
+        /// </summary>
+        /// <returns>待执行帧数。</returns>
+        private int Compute_Pending_Count()
+        {
+            return _frame_pool.Count - (_cursor - _pool_first + 1);
+        }
+        /// <summary>
+        /// 记录一帧耗时——写环形缓冲并增量维护窗口和与平均；调用方须持池锁。
+        /// </summary>
+        /// <param name="cost_ns">本帧执行耗时（纳秒）。</param>
+        private void Record_Cost(long cost_ns)
+        {
+            _frame_cost_ns = cost_ns;
+            long evicted = _cost_ring[_cost_write];
+            _cost_ring[_cost_write] = cost_ns;
+            _cost_write = _cost_write + 1;
+            if (_cost_write >= Cost_Window_Size)
+            {
+                _cost_write = 0;
+            }
+            if (_cost_count < Cost_Window_Size)
+            {
+                _cost_count = _cost_count + 1;
+            }
+            else
+            {
+                _cost_sum = _cost_sum - evicted;
+            }
+            _cost_sum = _cost_sum + cost_ns;
+            _frame_cost_avg_ns = _cost_sum / _cost_count;
+        }
+        /// <summary>
+        /// 取窗口内峰值帧耗时——每次快照时从缓冲扫出，不做逐帧排序；调用方须持池锁。
+        /// </summary>
+        /// <returns>窗口内最大耗时（纳秒）；窗口为空返回 0。</returns>
+        private long Compute_Cost_Max()
+        {
+            long max = 0;
+            for (int i = 0; i < _cost_count; i = i + 1)
+            {
+                if (_cost_ring[i] > max)
+                {
+                    max = _cost_ring[i];
+                }
+            }
+            return max;
         }
 
         /// <summary>
@@ -746,9 +825,7 @@ namespace Keel_Main
             }
         }
 
-        /// <summary>
-        /// 重要参数快照——单段 Core，七字段固定顺序。
-        /// </summary>
+        /// <summary>重要参数快照——单段 Core，九字段固定顺序。</summary>
         /// <returns>规范化串。</returns>
         public string Get_Core_Info()
         {
@@ -756,15 +833,19 @@ namespace Keel_Main
             int frame_index;
             int pending_count;
             int pool_watermark;
-            long frame_cost_ms;
+            long frame_cost_ns;
+            long frame_cost_avg_ns;
+            long frame_cost_max_ns;
             string random_seed;
             lock (_pool_lock)
             {
                 run_state = _state.ToString();
                 frame_index = _cursor;
-                pending_count = _frame_pool.Count - _cursor - 1;
+                pending_count = Compute_Pending_Count();
                 pool_watermark = _pool_watermark;
-                frame_cost_ms = _frame_cost_ms;
+                frame_cost_ns = _frame_cost_ns;
+                frame_cost_avg_ns = _frame_cost_avg_ns;
+                frame_cost_max_ns = Compute_Cost_Max();
                 random_seed = _random_seed;
             }
             StringBuilder builder = new StringBuilder();
@@ -775,9 +856,54 @@ namespace Keel_Main
             K_Text.Append_Safe_Value(builder, "Pending_Count", pending_count.ToString(), _log, "Keel_Core");
             K_Text.Append_Safe_Value(builder, "Pool_Watermark", pool_watermark.ToString(), _log, "Keel_Core");
             K_Text.Append_Safe_Value(builder, "Step_Ms", Step_Ms_Value.ToString(), _log, "Keel_Core");
-            K_Text.Append_Safe_Value(builder, "Frame_Cost_Ms", frame_cost_ms.ToString(), _log, "Keel_Core");
+            K_Text.Append_Safe_Value(builder, "Frame_Cost_Ns", frame_cost_ns.ToString(), _log, "Keel_Core");
+            K_Text.Append_Safe_Value(builder, "Frame_Cost_Avg_Ns", frame_cost_avg_ns.ToString(), _log, "Keel_Core");
+            K_Text.Append_Safe_Value(builder, "Frame_Cost_Max_Ns", frame_cost_max_ns.ToString(), _log, "Keel_Core");
             K_Text.Append_Safe_Value(builder, "Random_Seed", random_seed, _log, "Keel_Core");
+            Append_Units_Section(builder);
             return builder.ToString();
+        }
+        /// <summary>
+        /// 追加 Unit 段——当前态 / modal 栈层数与栈顶 / cats 与 dogs 清单。
+        /// </summary>
+        /// <param name="builder">目标缓冲。</param>
+        private void Append_Units_Section(StringBuilder builder)
+        {
+            K_Text.Append_Title(builder, "Units", string.Empty);
+            Append_Unit_Line(builder, "State", _state_table.Current);
+            K_Text.Append_Safe_Value(builder, "Modal_Count", _modal.Count.ToString(), _log, "Keel_Core");
+            Append_Unit_Line(builder, "Modal_Top", _modal.Top);
+            IReadOnlyList<I_Cats_Unit> cats = _cats.Units;
+            K_Text.Append_Safe_Value(builder, "Cats_Count", cats.Count.ToString(), _log, "Keel_Core");
+            for (int i = 0; i < cats.Count; i = i + 1)
+            {
+                Append_Unit_Line(builder, "Cats", cats[i]);
+            }
+            IReadOnlyList<I_Dogs_Unit> dogs = _dogs.Units;
+            K_Text.Append_Safe_Value(builder, "Dogs_Count", dogs.Count.ToString(), _log, "Keel_Core");
+            for (int i = 0; i < dogs.Count; i = i + 1)
+            {
+                Append_Unit_Line(builder, "Dogs", dogs[i]);
+            }
+        }
+        /// <summary>
+        /// 追加一条单元身份行——值形态「Unit_Name | Unit_ID | Type_ID」；无单元写空值。
+        /// </summary>
+        /// <param name="builder">目标缓冲。</param>
+        /// <param name="key">键名。</param>
+        /// <param name="unit">单元实例；null 写空值。</param>
+        private void Append_Unit_Line(StringBuilder builder, string key, I_Tick_Unit? unit)
+        {
+            if (unit == null)
+            {
+                K_Text.Append_Value(builder, key, string.Empty);
+                return;
+            }
+            string[] parts = new string[3];
+            parts[0] = unit.Unit_Name;
+            parts[1] = unit.Unit_ID.ToString();
+            parts[2] = unit.Type_ID.ToString();
+            K_Text.Append_Safe_Values(builder, key, parts, _log, "Keel_Core");
         }
 
         /// <summary>
@@ -987,10 +1113,10 @@ namespace Keel_Main
                 }
 
                 long end_ticks = Stopwatch.GetTimestamp();
-                long cost_ms = (end_ticks - start_ticks) * 1000 / Stopwatch.Frequency;
+                long cost_ns = (end_ticks - start_ticks) * 1000000000 / Stopwatch.Frequency;
                 lock (_pool_lock)
                 {
-                    _frame_cost_ms = cost_ms;
+                    Record_Cost(cost_ns);
                 }
                 _view_dirty = true;
                 if (_probe.Has_Pending() == true)

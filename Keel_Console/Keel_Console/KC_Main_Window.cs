@@ -89,8 +89,8 @@ namespace Keel_Console
         public KC_Main_Window()
         {
             Text = "Keel Console — 观测台";
-            Width = 1180;
-            Height = 760;
+            Width = 1200;
+            Height = 1200;
             StartPosition = FormStartPosition.CenterScreen;
 
             _config = new KC_Config();
