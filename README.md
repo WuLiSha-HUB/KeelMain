@@ -20,7 +20,8 @@
 Keel_Tree/        内核契约（接口 / 契约数据 / 枚举）——零实现、零第三方依赖
 Keel_Main/        内核实现 + Keel_Main.Tests
 Keel_Console/     独立观测工具（WinForms GUI + CLI；纯消费者，零 Keel 工程引用）
-Keel_Host_Godot/  测试宿主（Godot 工程；全仓唯一引 GodotSharp 者）
+TG_Game/          TestGame 逻辑层（纯 C#；游戏本体 + 宿主基础 + 门面协议，引 Keel_Tree / Keel_Main）
+TG_View/          TestGame 外观层（Godot 工程；全仓唯一引 GodotSharp 者，对 Keel 零依赖）
 docs/             装配配置登记表（成员 / 指令号 / 数据块）
 tools/            仓库脚本（keel-bench 吞吐基准）
 ```
@@ -32,7 +33,8 @@ tools/            仓库脚本（keel-bench 吞吐基准）
 ```powershell
 dotnet build Keel_Tree/Keel_Tree.sln -c Release
 dotnet build Keel_Main/Keel_Main.sln -c Release
-dotnet build Keel_Host_Godot/Keel_Host_Godot.sln -c Release
+dotnet build TG_Game/TG_Game.sln -c Release
+dotnet build TG_View/TG_View.sln -c Release
 dotnet test  Keel_Main/Keel_Main.Tests/Keel_Main.Tests.csproj
 ```
 
@@ -40,7 +42,7 @@ dotnet test  Keel_Main/Keel_Main.Tests/Keel_Main.Tests.csproj
 
 ```powershell
 # Godot 4.7-stable .NET 控制台可执行，仓库根执行
-<godot-console-exe> --headless --path Keel_Host_Godot --keel-smoke
+<godot-console-exe> --headless --path TG_View --tg-smoke
 ```
 
 吞吐基准（五档场景 · 20 万帧/档，读法见 `tools/README.md`）：
@@ -60,7 +62,7 @@ dotnet run -c Release --project tools/keel-bench
 | `Keel_Tree`（协议版本） | Tree 程序集常量 + 文档头——兼容新增 MINOR、破坏性变更 MAJOR |
 | `Keel_Main` | 项目 `Directory.Build.props` 的 `Version`——内部各模块同版本 |
 | 各通用系统成员 | 成员项目 `Version` + 其契约程序集版本——与 Tree 协议解耦 |
-| `Keel_Console` / `Keel_Host_Godot` | 各自 `Version`——独立演进 |
+| `Keel_Console` / `TG_Game` / `TG_View` | 各自 `Version`——独立演进 |
 
 运行期启动校验 Tree 协议 MAJOR 一致，不一致即拒；成员装配时校验自己声明的协议区间，由宿主统一出声。
 

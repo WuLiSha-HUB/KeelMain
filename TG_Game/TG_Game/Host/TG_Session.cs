@@ -1,0 +1,135 @@
+﻿using System;
+using Keel_Main;
+using Keel_Tree;
+
+namespace TG_Game
+{
+    /// <summary>
+    /// 宿主门面——逻辑层对外的唯一协议面（外观层只认本类）。
+    /// 持有内核与帧泵、输入暂存，但一律不外泄：外观层拿不到 I_Core，
+    /// 「平台层不得直接调用创建 / 销毁」由编译面保证。
+    /// 协议面只用 BCL 类型（string / bool / double）与 TG_Intent——外观层对 Keel 零依赖。
+    /// </summary>
+    public sealed class TG_Session : IDisposable
+    {
+        /// <summary>
+        /// 内核实例——private，绝不出类。
+        /// </summary>
+        private readonly I_Core _core;
+
+        /// <summary>
+        /// 帧泵。
+        /// </summary>
+        private readonly TG_Frame_Pump _pump;
+
+        /// <summary>
+        /// 输入暂存（AB 双缓冲）。
+        /// </summary>
+        private readonly TG_Input_Buffer _buffer;
+
+        /// <summary>
+        /// 是否已关闭——防重复关闭。
+        /// </summary>
+        private bool _disposed;
+
+        /// <summary>
+        /// 构造并装配——new 内核 → 给起点 → 启动。
+        /// 单元的创建与块的登记全部下沉在 boot state 的 Tick（启动阶段），此处只起壳。
+        /// </summary>
+        public TG_Session()
+        {
+            _buffer = new TG_Input_Buffer();
+            _pump = new TG_Frame_Pump();
+            TG_State_Boot boot = new TG_State_Boot();
+            _core = new K_Core(true, boot);
+            boot.Set_Core(_core);
+            _core.Start("tg_demo");
+        }
+
+        /// <summary>
+        /// 画面帧——内核输出的纯文本，外观层自行解析与渲染。
+        /// </summary>
+        public string View
+        {
+            get
+            {
+                return _core.Get_Frame_View();
+            }
+        }
+
+        /// <summary>
+        /// 推进宿主帧——消化真实帧时间、把本批逻辑帧推入帧池。
+        /// </summary>
+        /// <param name="delta_seconds">宿主帧间隔（秒）。</param>
+        /// <returns>本次推入的逻辑帧数。</returns>
+        public int Advance(double delta_seconds)
+        {
+            if (_disposed == true)
+            {
+                return 0;
+            }
+            int frames = _pump.Consume(delta_seconds);
+            for (int i = 0; i < frames; i = i + 1)
+            {
+                _buffer.Swap();
+                Frame_Row row = _buffer.Take();
+                _core.Push_Frame(row);
+            }
+            return frames;
+        }
+
+        /// <summary>
+        /// 暂存一条语义输入——外观层只给意图，帧槽与号段编码由本类翻译。
+        /// </summary>
+        /// <param name="intent">语义意图。</param>
+        /// <returns>已暂存返回 true；被丢弃返回 false。</returns>
+        public bool Stash_Intent(TG_Intent intent)
+        {
+            if (_disposed == true)
+            {
+                return false;
+            }
+            Frame_Slot slot = new Frame_Slot();
+            slot.Owner = 0;
+            slot.Op = (TG_Data_Ids.System_TG_Demo << 16) | Command_Of(intent);
+            slot.Arg_1 = 0;
+            slot.Arg_2 = 0;
+            return _buffer.Stash(slot);
+        }
+
+        /// <summary>
+        /// 关闭——先停泵、再关内核（排空 → 退场宽限期）。
+        /// </summary>
+        public void Dispose()
+        {
+            if (_disposed == true)
+            {
+                return;
+            }
+            _disposed = true;
+            _pump.Stop();
+            _core.Dispose();
+        }
+
+        /// <summary>
+        /// 意图 → 段内指令号——号段知识的唯一落点。
+        /// </summary>
+        /// <param name="intent">语义意图。</param>
+        /// <returns>段内指令号；未知意图返回 0。</returns>
+        private static int Command_Of(TG_Intent intent)
+        {
+            switch (intent)
+            {
+                case TG_Intent.Quit:
+                    return TG_Data_Ids.Cmd_Quit;
+                case TG_Intent.Open_List:
+                    return TG_Data_Ids.Cmd_Open_List;
+                case TG_Intent.Back_Main:
+                    return TG_Data_Ids.Cmd_Back_Main;
+                case TG_Intent.Open_Info:
+                    return TG_Data_Ids.Cmd_Open_Info;
+            }
+            return 0;
+        }
+    }
+}

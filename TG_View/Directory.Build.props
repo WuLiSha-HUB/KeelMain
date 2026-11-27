@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- TG_View 项目级构建属性：引入仓库根公共属性，自设版本。 -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- 独立版本线：引擎外观层 -->
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+</Project>

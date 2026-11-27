@@ -1,0 +1,59 @@
+﻿# TG_View — 引擎外观层（Godot 工程）
+
+TestGame 的引擎外观层：**只负责「看见」与「送到」**——把画面帧串渲染成界面，把玩家操作以 `TG_Intent` 交给逻辑层门面。
+
+**本层对 Keel 零依赖**（不引 `Keel_Tree` / `Keel_Main`），也**不做任何世界决策**：显隐由画面帧决定，世界变更一律发生在逻辑层的 Unit 里（平台层拿不到 `I_Core`，脏调用在编译期就不成立）。
+
+**状态：三段拆分落位（2026-11-27）——** 原 `Keel_Host_Godot` 单工程拆为 `TG_Game`（纯 C# 逻辑层：游戏本体 + 宿主基础 + 门面）+ `TG_View`（本工程：引擎外观层）。本工程只留入口脚本 + 帧解析 + 场景 + 主题。
+
+## 本层成员（两件）
+
+| 件 | 名字 | 说明 |
+|:--|:--|:--|
+| 入口脚本 | `TG_View_Main` | `_Ready` 开门面 → `_Process` 推进逻辑、刷新界面、判退出（退出请求由画面帧 `cats.cmd` 段派生） |
+| 帧解析 | `TG_View_Frame_Reader` | 画面帧串 → 段落 / 键值；只解析不编排 |
+
+| 资产 | 位置 |
+|:--|:--|
+| 场景 | `scenes/Main.tscn`（1920×1080 · 显式锚点 · 零 BoxContainer） |
+| 主题 | `Themes/TG_Theme.tres`（三态按钮 + 面板样式 + 字号色板） |
+
+**逻辑层（游戏本体 / 宿主基础 / 门面）在 `TG_Game/`** —— 换引擎只重写本工程，游戏逻辑一行不搬。
+
+## headless 冒烟
+
+**headless 冒烟：** `--headless --tg-smoke` · **窗口截图：** `--tg-smoke --tg-shot`
+
+```powershell
+# Godot 4.7-stable .NET 控制台可执行，仓库根执行
+<godot-console-exe> --headless --path TG_View --tg-smoke
+```
+
+冒烟链（2026-11-27 实测）：`main_menu` → `test_list` → `main_menu` → `modal.info scroll=0..7`（每 39 帧一档，全程 ≈5 s）→ 自毁 → `quit_by_view`（退出意图经画面帧回传），退出码 0。
+
+## 工程入口
+
+| 项 | 位置 |
+|:--|:--|
+| 引擎 | Godot 4.7-stable .NET（`mono_win64`）· 编辑器 `C:\Users\ASUS\Desktop\Work\Godot\Godot_v4.7-stable_mono_win64\`（验收走 `_console.exe`） |
+| 引擎工程 | `project.godot`（`config/features` = 4.7 / C# / Forward Plus · `assembly_name` = `TG_View`） |
+| 解决方案 | `TG_View.sln` |
+| 编译工程 | `TG_View.csproj`（`Godot.NET.Sdk/4.7.0`） |
+| 主场景 | `scenes/Main.tscn` |
+| 引用 | `TG_Game`（逻辑层门面）——**不引 Keel** |
+
+## TFM 实测结论
+
+| 链路 | 结论 |
+|:--|:--|
+| 编译 | `Godot.NET.Sdk/4.7.0` + `net10.0` → 0 错误 / 0 警告 |
+| 运行（headless） | 程序集装配成功，脚本内实测 `RuntimeInformation.FrameworkDescription` = `.NET 10.0.12` |
+| 运行（窗口 · Vulkan Forward+） | 同上，渲染初始化正常 |
+| 编辑器构建 | `-e --headless --build-solutions --quit` → `dotnet_build_project` DONE |
+| 引普通类库（2026-11-27） | Godot 工程引纯 C# `net10.0` 类库（`TG_Game`）→ 编译通过 + 运行期装配实锤（探针串实测输出） |
+
+## 推进约束
+
+1. **工程由编辑器认可，不靠手写妄想**——改 `.tscn` / `project.godot` 后仍须跑一次引擎确认。
+2. **`.godot/` 不入库**（仓库根 `.gitignore` 已忽略），`*.uid` / `*.import` 入库。
+3. 首次拉干净克隆须先跑一次 `-e --headless --build-solutions --quit`，否则 C# 脚本类注册缺失。

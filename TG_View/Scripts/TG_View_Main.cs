@@ -1,0 +1,442 @@
+﻿using Godot;
+using TG_Game;
+
+namespace TG_View
+{
+    /// <summary>
+    /// 引擎外观层入口——驱动逻辑门面、解析画面帧、渲染界面。
+    /// 本层对 Keel 零依赖：不持内核、不造帧槽、不做任何世界决策；
+    /// 输入一律以 TG_Intent 交给门面，显示一律由画面帧串派生。
+    /// </summary>
+    public partial class TG_View_Main : Control
+    {
+        /// <summary>
+        /// 逻辑门面——逻辑层唯一入口。
+        /// </summary>
+        private TG_Session _session = null!;
+
+        /// <summary>
+        /// 画面帧诊断显示（左下角小字）。
+        /// </summary>
+        private Label _frame_label = null!;
+
+        /// <summary>
+        /// 退出按钮（常驻右下）。
+        /// </summary>
+        private Button _quit_button = null!;
+
+        /// <summary>
+        /// 打开测试项目列表按钮。
+        /// </summary>
+        private Button _list_button = null!;
+
+        /// <summary>
+        /// 打开人员信息按钮。
+        /// </summary>
+        private Button _info_button = null!;
+
+        /// <summary>
+        /// 返回主菜单按钮。
+        /// </summary>
+        private Button _back_button = null!;
+
+        /// <summary>
+        /// 主菜单面板。
+        /// </summary>
+        private Control _main_menu_panel = null!;
+
+        /// <summary>
+        /// 测试项目列表面板。
+        /// </summary>
+        private Control _list_panel = null!;
+
+        /// <summary>
+        /// 列表空态提示。
+        /// </summary>
+        private Label _list_empty = null!;
+
+        /// <summary>
+        /// 人员信息层（含遮罩与窗口）。
+        /// </summary>
+        private Control _info_layer = null!;
+
+        /// <summary>
+        /// 人员信息窗口正文。
+        /// </summary>
+        private Label _info_label = null!;
+
+        /// <summary>
+        /// 测试项目条目槽位（固定 8 格）。
+        /// </summary>
+        private Label[] _item_labels = null!;
+
+        /// <summary>
+        /// 最近一次渲染的画面帧——只在变化时刷新控件。
+        /// </summary>
+        private string _last_view = string.Empty;
+
+        /// <summary>
+        /// 退出请求——由画面帧的 cats.cmd 段派生，外观层不读数据区。
+        /// </summary>
+        private bool _quit_requested;
+
+        /// <summary>
+        /// 是否已完成关闭——防重复关闭。
+        /// </summary>
+        private bool _shutdown_done;
+
+        /// <summary>
+        /// 是否已打印首帧画面帧——开发期一次性诊断，不影响渲染。
+        /// </summary>
+        private bool _initial_view_printed;
+
+        /// <summary>
+        /// 命令行带 --tg-auto-quit 时自动关门——供 headless 冒烟使用。
+        /// </summary>
+        private bool _auto_quit;
+
+        /// <summary>
+        /// 已推入的逻辑帧数——自动关门判据。
+        /// </summary>
+        private int _pushed_frame_count;
+
+        /// <summary>
+        /// headless 冒烟模式——按帧序自动投递命令，用于无人值守验证。
+        /// </summary>
+        private bool _smoke;
+
+        /// <summary>
+        /// 冒烟：打开列表是否已投递。
+        /// </summary>
+        private bool _smoke_list_sent;
+
+        /// <summary>
+        /// 冒烟：返回主菜单是否已投递。
+        /// </summary>
+        private bool _smoke_back_sent;
+
+        /// <summary>
+        /// 冒烟：打开人员信息是否已投递。
+        /// </summary>
+        private bool _smoke_info_sent;
+
+        /// <summary>
+        /// 冒烟：退出意图是否已投递。
+        /// </summary>
+        private bool _smoke_quit_sent;
+
+        /// <summary>
+        /// 最近一次冒烟打印的段落组合——只在组合变化时打印。
+        /// </summary>
+        private string _smoke_key = string.Empty;
+
+        /// <summary>
+        /// 截图模式——在关键帧把视口存成 PNG，供目视验收。
+        /// </summary>
+        private bool _shot_mode;
+
+        /// <summary>
+        /// 截图进度（0 未开始 / 1 主菜单已截 / 2 列表已截 / 3 全部完成）。
+        /// </summary>
+        private int _shot_step;
+
+        /// <summary>
+        /// 进入场景树：开门面 + 取节点接线。
+        /// </summary>
+        public override void _Ready()
+        {
+            _auto_quit = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-auto-quit") >= 0;
+            _smoke = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-smoke") >= 0;
+            _shot_mode = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-shot") >= 0;
+            if (_smoke == true)
+            {
+                _auto_quit = true;
+            }
+            _session = new TG_Session();
+            Resolve_Nodes();
+        }
+
+        /// <summary>
+        /// 每宿主帧：推进逻辑 → 读画面帧 → 判退出。
+        /// </summary>
+        /// <param name="delta">宿主帧间隔（秒）。</param>
+        public override void _Process(double delta)
+        {
+            if (_shutdown_done == true)
+            {
+                return;
+            }
+            _pushed_frame_count = _pushed_frame_count + _session.Advance(delta);
+            Refresh_Frame_View();
+            if (_shot_mode == true)
+            {
+                Take_Shots();
+            }
+            if (_quit_requested == true)
+            {
+                if (_smoke == true)
+                {
+                    GD.Print("[TG][smoke] frame=" + _pushed_frame_count.ToString() + " quit_by_view");
+                }
+                Shutdown();
+                return;
+            }
+            if (_smoke == true)
+            {
+                Smoke_Drive();
+                if (_pushed_frame_count >= 420)
+                {
+                    Shutdown();
+                    return;
+                }
+            }
+            if (_auto_quit == true && _smoke == false && _pushed_frame_count >= 60)
+            {
+                Shutdown();
+            }
+        }
+
+        /// <summary>
+        /// 冒烟驱动——按帧序自动投递命令，供 headless 无人值守验证。
+        /// </summary>
+        private void Smoke_Drive()
+        {
+            if (_pushed_frame_count >= 15 && _smoke_list_sent == false)
+            {
+                _smoke_list_sent = true;
+                _session.Stash_Intent(TG_Intent.Open_List);
+            }
+            if (_pushed_frame_count >= 30 && _smoke_back_sent == false)
+            {
+                _smoke_back_sent = true;
+                _session.Stash_Intent(TG_Intent.Back_Main);
+            }
+            if (_pushed_frame_count >= 45 && _smoke_info_sent == false)
+            {
+                _smoke_info_sent = true;
+                _session.Stash_Intent(TG_Intent.Open_Info);
+            }
+            if (_pushed_frame_count >= 400 && _smoke_quit_sent == false)
+            {
+                _smoke_quit_sent = true;
+                _session.Stash_Intent(TG_Intent.Quit);
+            }
+        }
+
+        /// <summary>
+        /// 按帧序截取关键画面——供目视验收用，仅在 --tg-shot 时启用。
+        /// </summary>
+        private void Take_Shots()
+        {
+            if (_shot_step == 0 && _pushed_frame_count >= 12)
+            {
+                _shot_step = 1;
+                Save_Shot("shot_main.png");
+                return;
+            }
+            if (_shot_step == 1 && _pushed_frame_count >= 24)
+            {
+                _shot_step = 2;
+                Save_Shot("shot_list.png");
+                return;
+            }
+            if (_shot_step == 2 && _pushed_frame_count >= 200)
+            {
+                _shot_step = 3;
+                Save_Shot("shot_info.png");
+            }
+        }
+
+        /// <summary>
+        /// 把当前视口存成 PNG。
+        /// </summary>
+        /// <param name="file_name">文件名（存到 user:// 根）。</param>
+        private void Save_Shot(string file_name)
+        {
+            Image image = GetViewport().GetTexture().GetImage();
+            string path = "user://" + file_name;
+            Error error = image.SavePng(path);
+            GD.Print("[TG][shot] " + file_name + " ｜ " + error.ToString() + " ｜ " + ProjectSettings.GlobalizePath(path));
+        }
+
+        /// <summary>
+        /// 离开场景树：确保逻辑门面被干净关闭。
+        /// </summary>
+        public override void _ExitTree()
+        {
+            Shutdown();
+        }
+
+        /// <summary>
+        /// 取场景节点并接好按钮事件——结构全在 Main.tscn，运行时零建树。
+        /// </summary>
+        private void Resolve_Nodes()
+        {
+            _main_menu_panel = GetNode<Control>("MainMenuPanel");
+            _list_panel = GetNode<Control>("ListPanel");
+            _info_layer = GetNode<Control>("InfoLayer");
+            _list_empty = GetNode<Label>("ListPanel/List_Empty");
+            _info_label = GetNode<Label>("InfoLayer/InfoPanel/Info_Text");
+            _frame_label = GetNode<Label>("FrameLabel");
+
+            _quit_button = GetNode<Button>("Btn_Quit");
+            _quit_button.Pressed += On_Quit_Pressed;
+            _list_button = GetNode<Button>("MainMenuPanel/Btn_List");
+            _list_button.Pressed += On_Open_List_Pressed;
+            _info_button = GetNode<Button>("MainMenuPanel/Btn_Info");
+            _info_button.Pressed += On_Open_Info_Pressed;
+            _back_button = GetNode<Button>("ListPanel/Btn_Back");
+            _back_button.Pressed += On_Back_Main_Pressed;
+
+            _item_labels = new Label[TG_Data_Ids.Item_Slot_Count];
+            for (int i = 0; i < _item_labels.Length; i = i + 1)
+            {
+                _item_labels[i] = GetNode<Label>("ListPanel/Item_" + i.ToString());
+            }
+
+            Refresh_Frame_View();
+        }
+
+        /// <summary>
+        /// 刷新画面帧显示——文本未变化即跳过。
+        /// </summary>
+        private void Refresh_Frame_View()
+        {
+            string view = _session.View;
+            if (string.Equals(view, _last_view, System.StringComparison.Ordinal) == true)
+            {
+                return;
+            }
+            _last_view = view;
+            _frame_label.Text = Truncate(view, 720);
+            TG_View_Frame_Reader reader = new TG_View_Frame_Reader(view);
+            _quit_requested = reader.Get_Int("cats.cmd", "退出请求") == 1;
+            if (_smoke == true)
+            {
+                string key = "main_menu=" + reader.Has_Section("state.main_menu").ToString()
+                    + " test_list=" + reader.Has_Section("state.test_list").ToString()
+                    + " info=" + reader.Has_Section("modal.info").ToString()
+                    + " scroll=" + reader.Get_Int("modal.info", "滚动位置").ToString();
+                if (string.Equals(key, _smoke_key, System.StringComparison.Ordinal) == false)
+                {
+                    _smoke_key = key;
+                    GD.Print("[TG][smoke] frame=" + _pushed_frame_count.ToString() + " " + key);
+                }
+            }
+            else if (_initial_view_printed == false && view.Length > 0)
+            {
+                _initial_view_printed = true;
+                GD.Print("[TG] 画面帧样例：\n" + view);
+            }
+            Refresh_Ui(reader);
+        }
+
+        /// <summary>
+        /// 按画面帧调整控件——显隐与内容全部由串决定，外观层只做解析与呈现。
+        /// </summary>
+        /// <param name="reader">画面帧解析器。</param>
+        private void Refresh_Ui(TG_View_Frame_Reader reader)
+        {
+            bool main_menu = reader.Has_Section("state.main_menu");
+            bool test_list = reader.Has_Section("state.test_list");
+            bool info = reader.Has_Section("modal.info");
+
+            _main_menu_panel.Visible = main_menu;
+            _list_panel.Visible = test_list;
+            _info_layer.Visible = info;
+
+            if (test_list == true)
+            {
+                Refresh_Items(reader.Get_Int("state.test_list", "条目数"));
+            }
+            if (info == false)
+            {
+                return;
+            }
+            // 正文由逻辑层裁好（多值以「|」连接），外观层只做分隔符还原
+            _info_label.Text = reader.Get_Value("modal.info", "正文").Replace('|', '\n');
+        }
+
+        /// <summary>
+        /// 按条目数切换固定槽位——超槽不扩树（当前上限即槽位数）。
+        /// </summary>
+        /// <param name="count">已填条目数。</param>
+        private void Refresh_Items(int count)
+        {
+            if (count < 0)
+            {
+                count = 0;
+            }
+            _list_empty.Visible = count == 0;
+            for (int i = 0; i < _item_labels.Length; i = i + 1)
+            {
+                _item_labels[i].Visible = i < count;
+            }
+        }
+
+        /// <summary>
+        /// 截断长文本——诊断区只显示前若干字符。
+        /// </summary>
+        /// <param name="text">原文。</param>
+        /// <param name="limit">最大字符数。</param>
+        /// <returns>截断后的文本。</returns>
+        private static string Truncate(string text, int limit)
+        {
+            if (string.IsNullOrEmpty(text) == true)
+            {
+                return string.Empty;
+            }
+            if (text.Length <= limit)
+            {
+                return text;
+            }
+            return text.Substring(0, limit) + "\n…";
+        }
+
+        /// <summary>
+        /// 退出按钮。
+        /// </summary>
+        private void On_Quit_Pressed()
+        {
+            _session.Stash_Intent(TG_Intent.Quit);
+        }
+
+        /// <summary>
+        /// 测试项目列表按钮。
+        /// </summary>
+        private void On_Open_List_Pressed()
+        {
+            _session.Stash_Intent(TG_Intent.Open_List);
+        }
+
+        /// <summary>
+        /// 开发人员信息按钮。
+        /// </summary>
+        private void On_Open_Info_Pressed()
+        {
+            _session.Stash_Intent(TG_Intent.Open_Info);
+        }
+
+        /// <summary>
+        /// 返回主菜单按钮。
+        /// </summary>
+        private void On_Back_Main_Pressed()
+        {
+            _session.Stash_Intent(TG_Intent.Back_Main);
+        }
+
+        /// <summary>
+        /// 关闭——门面停泵并关闭内核，随后退进程。
+        /// </summary>
+        private void Shutdown()
+        {
+            if (_shutdown_done == true)
+            {
+                return;
+            }
+            _shutdown_done = true;
+            _session.Dispose();
+            GetTree().Quit();
+        }
+    }
+}

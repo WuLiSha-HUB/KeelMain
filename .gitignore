@@ -1,7 +1,7 @@
 # Keel 产物区——由 SetUp 导出器生成，不入库
 /public/
 
-# Godot 引擎缓存与导入产物（Keel_Host_Godot）
+# Godot 引擎缓存与导入产物（TG_View）
 .godot/
 
 ## Ignore Visual Studio temporary files, build results, and

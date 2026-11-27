@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- TG 游戏逻辑层（纯 C# · 零引擎依赖）
+       构成：游戏本体（Game/）+ 宿主基础（Host/）+ 协议面（TG_Session / TG_Intent）。
+       引用面：Keel_Tree（编程面）+ Keel_Main（内核实现，装配用）。
+       引擎外观层 TG_View 只引本工程——外观层对 Keel 零依赖由此保证。 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>TG_Game</RootNamespace>
+    <AssemblyName>TG_Game</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Keel_Tree\Keel_Tree\Keel_Tree.csproj" />
+    <ProjectReference Include="..\..\Keel_Main\Keel_Main\Keel_Main.csproj" />
+  </ItemGroup>
+
+</Project>
