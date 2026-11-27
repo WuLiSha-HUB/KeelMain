@@ -86,5 +86,24 @@ namespace Keel_Main.Tests
             Assert.True(core.Pool_Count <= 1000);
             Assert.True(core.Pool_Count >= 600);
         }
+
+        /// <summary>
+        /// 帧池回收是常态机制——回收本身不出声，日志里不出现回收条目（失败才由帧落盘模块出声）。
+        /// </summary>
+        [Fact]
+        public void Reclaim_Should_Not_Emit_Log()
+        {
+            K_Core core = new K_Core(false, new Test_Boot_State());
+            core.Start("quiet");
+            Frame_Row[] rows = new Frame_Row[3000];
+            core.Push_Frames(rows);
+            core.Dispose();
+
+            K_Log log = (K_Log)core.Log;
+            int count;
+            string text = log.Pull_Logs(out count);
+            Assert.Contains("内核启动", text);
+            Assert.DoesNotContain("帧池回收", text);
+        }
     }
 }

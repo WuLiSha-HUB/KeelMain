@@ -172,6 +172,11 @@ namespace Keel_Main
         /// 内核日志模块——统一出声出口的实现，兼任日志队列、游标与落盘。
         /// </summary>
         private K_Log _log;
+
+        /// <summary>
+        /// 当前正在执行的帧号——帧内写日志时条目带它，帧外为 null。
+        /// </summary>
+        private int? _log_frame_index;
         /// <summary>
         /// 观测模块——挂在内核上的附属模块，帧末运行、对内核只读。
         /// </summary>
@@ -212,7 +217,8 @@ namespace Keel_Main
             _frame_pool = new List<Frame_Row>();
             _wake = new AutoResetEvent(false);
             _run_dir = new K_Run_Dir(file_io, observation);
-            _log = new K_Log(file_io, observation, _run_dir.Run_Dir_Path);
+            _log_frame_index = null;
+            _log = new K_Log(file_io, observation, _run_dir.Run_Dir_Path, Get_Log_Frame_Index);
             file_io.Set_Log(_log);
             _frame_log = new K_Frame_Log(file_io, _log, observation, _run_dir.Run_Dir_Path);
             Report_Run_Dir();
@@ -285,6 +291,14 @@ namespace Keel_Main
                 _frame_log.Write_Head_Once(_random_seed, Step_Ms_Value, _pool_watermark, Pool_Reclaim_Count_Value);
                 return Core_Start_Result.Start_OK;
             }
+        }
+        /// <summary>
+        /// 取当前正在执行的帧号——日志模块写条目时回调；帧外返回 null。
+        /// </summary>
+        /// <returns>帧号；帧外为 null。</returns>
+        private int? Get_Log_Frame_Index()
+        {
+            return _log_frame_index;
         }
         /// <summary>
         /// 内核日志出口——全部内核日志经此发出，是内核唯一的日志入口与出口。
@@ -884,13 +898,10 @@ namespace Keel_Main
         }
         /// <summary>
         /// 回收内存帧——已执行帧数超上限时，最旧的一批帧移出内存并交落盘。
-        /// 回收是常态机制、不是异常：每次回收出声一次（含帧区间与剩余帧数）。
+        /// 回收是常态机制、不是异常，故不出声（落盘失败由帧落盘模块自行出声）。
         /// </summary>
         private void Reclaim_Frames()
         {
-            int first = 0;
-            int count = 0;
-            int remain = 0;
             lock (_pool_lock)
             {
                 int executed = _cursor - _pool_first + 1;
@@ -898,7 +909,7 @@ namespace Keel_Main
                 {
                     return;
                 }
-                count = Pool_Reclaim_Count_Value;
+                int count = Pool_Reclaim_Count_Value;
                 if (count > executed)
                 {
                     count = executed;
@@ -911,16 +922,13 @@ namespace Keel_Main
                 {
                     return;
                 }
-                first = _pool_first;
                 for (int i = 0; i < count; i = i + 1)
                 {
                     _frame_log.Append(_pool_first + i, _frame_pool[i]);
                 }
                 _frame_pool.RemoveRange(0, count);
                 _pool_first = _pool_first + count;
-                remain = _frame_pool.Count;
             }
-            _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "帧池回收 ｜ frames=" + first.ToString() + ".." + (first + count - 1).ToString() + " ｜ count=" + count.ToString() + " ｜ remain=" + remain.ToString());
         }
 
         /// <summary>
@@ -931,66 +939,73 @@ namespace Keel_Main
         private void Execute_Frame(int frame_index, Frame_Row row)
         {
             long start_ticks = Stopwatch.GetTimestamp();
-
             Frame_Span span = new Frame_Span(frame_index, Step_Ms_Value, row, _data);
+            _log_frame_index = frame_index;
             try
             {
-                // [段0] Dispatch——按槽序派发本帧指令
-                _commands.Dispatch(span);
-                // [段1] Exclusive——modal 栈非空跑栈顶，否则跑当前态；二者互斥
-                bool modal_active = _modal.Is_Empty() == false;
-                if (modal_active == true)
+                try
                 {
-                    _modal.Tick(span);
+                    // [段0] Dispatch——按槽序派发本帧指令
+                    _commands.Dispatch(span);
+                    // [段1] Exclusive——modal 栈非空跑栈顶，否则跑当前态；二者互斥
+                    bool modal_active = _modal.Is_Empty() == false;
+                    if (modal_active == true)
+                    {
+                        _modal.Tick(span);
+                    }
+                    else
+                    {
+                        _state_table.Tick(span);
+                    }
+                    // [段2] Dogs——modal 栈非空整类跳过
+                    _dogs.Tick(span, modal_active);
+                    // [段3] Cats——不受暂停影响
+                    _cats.Tick(span);
+                    // [段4] End——创建 / 销毁 / 态与栈变更生效；指令注册表随生效集合同批重建
+                    bool changed = _state_table.Apply_Pending();
+                    if (_modal.Apply_Pending() == true)
+                    {
+                        changed = true;
+                    }
+                    if (_dogs.Apply_Pending() == true)
+                    {
+                        changed = true;
+                    }
+                    if (_cats.Apply_Pending() == true)
+                    {
+                        changed = true;
+                    }
+                    if (changed == true)
+                    {
+                        Sync_Commands();
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
-                    _state_table.Tick(span);
+                    // 功能隔离：单元异常不中断内核循环；异常必须出声
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "帧执行异常 ｜ frame=" + frame_index.ToString() + " ｜ " + ex.GetType().Name + ": " + ex.Message);
                 }
-                // [段2] Dogs——modal 栈非空整类跳过
-                _dogs.Tick(span, modal_active);
-                // [段3] Cats——不受暂停影响
-                _cats.Tick(span);
-                // [段4] End——创建 / 销毁 / 态与栈变更生效；指令注册表随生效集合同批重建
-                bool changed = _state_table.Apply_Pending();
-                if (_modal.Apply_Pending() == true)
-                {
-                    changed = true;
-                }
-                if (_dogs.Apply_Pending() == true)
-                {
-                    changed = true;
-                }
-                if (_cats.Apply_Pending() == true)
-                {
-                    changed = true;
-                }
-                if (changed == true)
-                {
-                    Sync_Commands();
-                }
-            }
-            catch (Exception ex)
-            {
-                // 功能隔离：单元异常不中断内核循环；异常必须出声（日志端口定案前暂用 Trace）
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "帧执行异常 ｜ frame=" + frame_index.ToString() + " ｜ " + ex.GetType().Name + ": " + ex.Message);
-            }
 
-            long end_ticks = Stopwatch.GetTimestamp();
-            long cost_ms = (end_ticks - start_ticks) * 1000 / Stopwatch.Frequency;
-            lock (_pool_lock)
-            {
-                _frame_cost_ms = cost_ms;
+                long end_ticks = Stopwatch.GetTimestamp();
+                long cost_ms = (end_ticks - start_ticks) * 1000 / Stopwatch.Frequency;
+                lock (_pool_lock)
+                {
+                    _frame_cost_ms = cost_ms;
+                }
+                _view_dirty = true;
+                if (_probe.Has_Pending() == true)
+                {
+                    // 探针语义：本帧全部阶段跑完后取值——先聚合本帧画面帧，再打点
+                    Publish_Frame_View(frame_index);
+                    _probe.Flush(frame_index);
+                }
+                // [观测帧] 内核逻辑已定，帧末推进观测——耗时分开计
+                _observation.On_Frame_End();
             }
-            _view_dirty = true;
-            if (_probe.Has_Pending() == true)
+            finally
             {
-                // 探针语义：本帧全部阶段跑完后取值——先聚合本帧画面帧，再打点
-                Publish_Frame_View(frame_index);
-                _probe.Flush(frame_index);
+                _log_frame_index = null;
             }
-            // [观测帧] 内核逻辑已定，帧末推进观测——耗时分开计
-            _observation.On_Frame_End();
         }
         /// <summary>
         /// 聚合画面帧——全体已注册单元的 View 按固定顺序拼接，中间不插额外分隔。

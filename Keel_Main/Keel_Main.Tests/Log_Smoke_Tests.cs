@@ -16,7 +16,7 @@ namespace Keel_Main.Tests
         public void Queue_Should_Grow_And_Cursors_Advance_Independently()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true, Make_Dir(io));
+            K_Log log = new K_Log(io, true, Make_Dir(io), null);
             Assert.Equal(0, log.Queue_Length);
             Assert.Equal(0, log.Drain_Cursor);
             Assert.Equal(0, log.Pull_Cursor);
@@ -44,7 +44,7 @@ namespace Keel_Main.Tests
         public void Unknown_Level_Should_Fall_Back_To_Info()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true, Make_Dir(io));
+            K_Log log = new K_Log(io, true, Make_Dir(io), null);
             log.Log_Write(99, "M", "x");
             int count;
             string pulled = log.Pull_Logs(out count);
@@ -60,7 +60,7 @@ namespace Keel_Main.Tests
         public void Pull_Should_Report_No_New_When_Nothing_Added()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true, Make_Dir(io));
+            K_Log log = new K_Log(io, true, Make_Dir(io), null);
             int count;
             string none = log.Pull_Logs(out count);
             Assert.Equal(0, count);
@@ -80,7 +80,7 @@ namespace Keel_Main.Tests
         public void Pull_Should_Cap_At_One_Hundred_Per_Call()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true, Make_Dir(io));
+            K_Log log = new K_Log(io, true, Make_Dir(io), null);
             for (int i = 0; i < 150; i = i + 1)
             {
                 log.Log_Write(Log_Levels.Log_Level_Info, "M", "#" + i.ToString());
@@ -109,7 +109,7 @@ namespace Keel_Main.Tests
         {
             File_IO_Fake io = new File_IO_Fake();
             string dir = Make_Dir(io);
-            K_Log log = new K_Log(io, true, dir);
+            K_Log log = new K_Log(io, true, dir, null);
             log.Log_Write(Log_Levels.Log_Level_Info, "M", "hello");
             log.Log_Write(Log_Levels.Log_Level_Err, "M", "boom");
             log.Dispose();
@@ -126,6 +126,126 @@ namespace Keel_Main.Tests
             string errs = io.Read_Text(err_path);
             Assert.Contains("|M|boom", errs);
             Assert.DoesNotContain("hello", errs);
+        }
+
+        /// <summary>
+        /// 替换计数汇总按上升沿出声——持续告警期间静默，复位后再次出现才重新出声。
+        /// </summary>
+        [Fact]
+        public void Flush_Should_Report_Replacement_On_Rising_Edge_Only()
+        {
+            File_IO_Fake io = new File_IO_Fake();
+            K_Log log = new K_Log(io, true, Make_Dir(io), null);
+
+            log.Log_Write(Log_Levels.Log_Level_Info, "M", "a|b");
+            log.Flush_Once();
+            log.Log_Write(Log_Levels.Log_Level_Info, "M", "c|d");
+            log.Flush_Once();
+            log.Log_Write(Log_Levels.Log_Level_Info, "M", "plain");
+            log.Flush_Once();
+            log.Log_Write(Log_Levels.Log_Level_Info, "M", "e|f");
+            log.Flush_Once();
+
+            Assert.Equal(2, Count_Occurrences(Pull_All(log), "落盘异常汇总"));
+            log.Dispose();
+        }
+
+        /// <summary>
+        /// 无替换、无失败时落盘全程不出汇总声——无新增即不出声。
+        /// </summary>
+        [Fact]
+        public void Flush_Should_Stay_Silent_When_Nothing_Replaced()
+        {
+            File_IO_Fake io = new File_IO_Fake();
+            K_Log log = new K_Log(io, true, Make_Dir(io), null);
+
+            log.Log_Write(Log_Levels.Log_Level_Info, "M", "a");
+            log.Flush_Once();
+            log.Log_Write(Log_Levels.Log_Level_Warn, "M", "b");
+            log.Flush_Once();
+
+            Assert.Equal(0, Count_Occurrences(Pull_All(log), "落盘异常汇总"));
+            log.Dispose();
+        }
+
+        /// <summary>
+        /// 帧号槽位——帧内写入带帧号，帧外写入该段留空。
+        /// </summary>
+        [Fact]
+        public void Entry_Line_Should_Carry_Frame_Index()
+        {
+            File_IO_Fake io = new File_IO_Fake();
+            Frame_Provider provider = new Frame_Provider();
+            K_Log log = new K_Log(io, true, Make_Dir(io), provider.Get);
+
+            provider.Value = 7;
+            log.Log_Write(Log_Levels.Log_Level_Info, "M", "in_frame");
+            provider.Value = null;
+            log.Log_Write(Log_Levels.Log_Level_Info, "M", "out_of_frame");
+
+            int count;
+            string text = log.Pull_Logs(out count);
+            Assert.Contains(":INFO|7|", text);
+            Assert.Contains(":INFO||", text);
+            log.Dispose();
+        }
+
+        /// <summary>
+        /// 帧号提供器替身——可变的当前帧号。
+        /// </summary>
+        private sealed class Frame_Provider
+        {
+            /// <summary>
+            /// 当前帧号；null 表示帧外。
+            /// </summary>
+            public int? Value;
+
+            /// <summary>
+            /// 取当前帧号。
+            /// </summary>
+            /// <returns>帧号；帧外为 null。</returns>
+            public int? Get()
+            {
+                return Value;
+            }
+        }
+
+        /// <summary>
+        /// 取全部条目行文本——循环拉取至无新增。
+        /// </summary>
+        /// <param name="log">日志模块。</param>
+        /// <returns>条目行文本。</returns>
+        private static string Pull_All(K_Log log)
+        {
+            System.Text.StringBuilder builder = new System.Text.StringBuilder();
+            int count;
+            string part = log.Pull_Logs(out count);
+            while (count > 0)
+            {
+                builder.Append(part);
+                part = log.Pull_Logs(out count);
+            }
+            return builder.ToString();
+        }
+
+        /// <summary>
+        /// 数一段文本里子串出现的次数。
+        /// </summary>
+        /// <param name="text">文本。</param>
+        /// <param name="needle">子串。</param>
+        /// <returns>出现次数。</returns>
+        private static int Count_Occurrences(string text, string needle)
+        {
+            int count = 0;
+            int start = 0;
+            int hit = text.IndexOf(needle, start, System.StringComparison.Ordinal);
+            while (hit >= 0)
+            {
+                count = count + 1;
+                start = hit + needle.Length;
+                hit = text.IndexOf(needle, start, System.StringComparison.Ordinal);
+            }
+            return count;
         }
 
         /// <summary>

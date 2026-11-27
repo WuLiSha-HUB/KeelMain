@@ -27,11 +27,33 @@ namespace Keel_Main.Tests
             string text = io.Read_Text(path);
             Assert.Contains("Kind:Obs_Card", text);
             Assert.Contains("Pid:", text);
+            Assert.Contains("Process_Name:", text);
+            Assert.Contains("Start_Time_Ms:", text);
             Assert.Contains("Pipe_Name:keel_obs_", text);
-            Assert.Contains("Heartbeat_Ms:", text);
+            Assert.DoesNotContain("Heartbeat_Ms:", text);
 
             registry.Dispose();
             Assert.False(io.Exists(path));
+        }
+
+        /// <summary>
+        /// 卡覆盖写——同名残留卡可被新实例覆盖（进程 ID 复用时不再写失败）。
+        /// </summary>
+        [Fact]
+        public void Registry_Should_Overwrite_Existing_Card()
+        {
+            Keel_Tree.I_Log log = new Log_Fake();
+            File_IO_Fake io = new File_IO_Fake();
+            Observation_Registry registry = new Observation_Registry(log, io);
+            string path = registry.Card_Path;
+            io.Write_Text(path, "#Keel\nProtocol:0.15\nKind:Obs_Card\n#Card\nPid:1\n");
+
+            registry.Start();
+            string text = io.Read_Text(path);
+            Assert.Contains("Process_Name:", text);
+            Assert.Contains("Pipe_Name:keel_obs_", text);
+
+            registry.Dispose();
         }
 
         /// <summary>

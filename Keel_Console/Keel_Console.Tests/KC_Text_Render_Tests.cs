@@ -23,15 +23,27 @@ namespace Keel_Console.Tests
         }
 
         /// <summary>
-        /// 日志条目行——拆为「[级别] 时间 来源：内容」，内容段的额外分隔符保留。
+        /// 日志条目行——拆为「[级别] 帧号 时间 来源：内容」，内容段的额外分隔符保留。
         /// </summary>
         [Fact]
         public void Render_Log_Line_Should_Split_Entry()
         {
-            string line = "1:INFO|16_53_37.571|Keel_Core|内核启动 ｜ seed=host_demo";
+            string line = "1:INFO|15|16_53_37.571|Keel_Core|内核启动 ｜ seed=host_demo";
             string rendered = KC_Text_Render.Render_Log_Line(line);
-            Assert.StartsWith("[INFO] 16_53_37.571 Keel_Core", rendered);
+            Assert.StartsWith("[INFO] 帧15 16_53_37.571 Keel_Core", rendered);
             Assert.EndsWith("：内核启动 ｜ seed=host_demo", rendered);
+        }
+
+        /// <summary>
+        /// 帧外条目——帧号段为空时省去帧号，其余照常拆分。
+        /// </summary>
+        [Fact]
+        public void Render_Log_Line_Should_Keep_Entry_Without_Frame()
+        {
+            string line = "2:WARN||16_53_40.100|K_Log|落盘异常汇总 ｜ 失败=0";
+            string rendered = KC_Text_Render.Render_Log_Line(line);
+            Assert.StartsWith("[WARN] 16_53_40.100 K_Log", rendered);
+            Assert.DoesNotContain("帧", rendered);
         }
 
         /// <summary>

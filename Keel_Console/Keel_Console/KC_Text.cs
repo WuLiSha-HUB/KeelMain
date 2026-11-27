@@ -40,7 +40,7 @@ namespace Keel_Console
         /// <summary>
         /// 协议版本值——console 侧复述（不引 Keel 工程）；**Tree 协议升版时须同步本值**。
         /// </summary>
-        public const string Protocol_Value = "0.10";
+        public const string Protocol_Value = "0.15";
         /// <summary>
         /// 载体种类：console 配置。
         /// </summary>
@@ -86,7 +86,7 @@ namespace Keel_Console
         public const string Process_Name_Key = "Process_Name";
 
         /// <summary>
-        /// 键名：登记时刻（Unix 毫秒）。
+        /// 键名：进程启动时刻（Unix 毫秒）。
         /// </summary>
         public const string Start_Time_Ms_Key = "Start_Time_Ms";
 
@@ -94,11 +94,6 @@ namespace Keel_Console
         /// 键名：通道地址。
         /// </summary>
         public const string Pipe_Name_Key = "Pipe_Name";
-
-        /// <summary>
-        /// 键名：心跳时刻（Unix 毫秒）。
-        /// </summary>
-        public const string Heartbeat_Ms_Key = "Heartbeat_Ms";
 
         /// <summary>
         /// 键名：日志条目数（日志段）。

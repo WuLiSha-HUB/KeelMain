@@ -41,6 +41,11 @@ namespace Keel_Console
         private const int From_Column_Width = 20;
 
         /// <summary>
+        /// 日志帧号前缀——帧内条目渲染为「帧15」。
+        /// </summary>
+        private const string Frame_Prefix = "帧";
+
+        /// <summary>
         /// 键值行的缩进。
         /// </summary>
         private const string Value_Indent = "  ";
@@ -147,7 +152,7 @@ namespace Keel_Console
         }
 
         /// <summary>
-        /// 渲染一条日志行——条目行拆为「[级别] 时间 来源：内容」；形态不符则原样返回。
+        /// 渲染一条日志行——条目行拆为「[级别] 帧号 时间 来源：内容」，帧外条目省去帧号段；形态不符则原样返回。
         /// </summary>
         /// <param name="line">日志行。</param>
         /// <returns>渲染后的行。</returns>
@@ -168,17 +173,18 @@ namespace Keel_Console
                 return line;
             }
             string[] parts = value.Split(KC_Text.Value_Separator);
-            if (parts.Length < 4)
+            if (parts.Length < 5)
             {
                 return line;
             }
             string level = parts[0].Trim();
-            string time = parts[1].Trim();
-            string from = parts[2].Trim();
+            string frame = parts[1].Trim();
+            string time = parts[2].Trim();
+            string from = parts[3].Trim();
             StringBuilder context = new StringBuilder();
-            for (int i = 3; i < parts.Length; i = i + 1)
+            for (int i = 4; i < parts.Length; i = i + 1)
             {
-                if (i > 3)
+                if (i > 4)
                 {
                     context.Append(KC_Text.Value_Separator);
                 }
@@ -188,6 +194,12 @@ namespace Keel_Console
             builder.Append('[');
             builder.Append(level);
             builder.Append("] ");
+            if (frame.Length > 0)
+            {
+                builder.Append(Frame_Prefix);
+                builder.Append(frame);
+                builder.Append(' ');
+            }
             builder.Append(time);
             builder.Append(' ');
             builder.Append(from.PadRight(From_Column_Width));

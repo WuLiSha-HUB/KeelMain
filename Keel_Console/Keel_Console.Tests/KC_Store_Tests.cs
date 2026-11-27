@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using Keel_Console;
 using Xunit;
 
@@ -15,17 +14,15 @@ namespace Keel_Console.Tests
         /// </summary>
         /// <param name="pid">进程 ID。</param>
         /// <param name="pipe">通道名。</param>
-        /// <param name="start_ms">启动时刻（Unix 毫秒）。</param>
-        /// <param name="heartbeat_ms">心跳时刻（Unix 毫秒）。</param>
+        /// <param name="start_ms">进程启动时刻（Unix 毫秒）。</param>
         /// <returns>实例卡。</returns>
-        private static KC_Instance_Card Make_Card(int pid, string pipe, long start_ms, long heartbeat_ms)
+        private static KC_Instance_Card Make_Card(int pid, string pipe, long start_ms)
         {
             KC_Instance_Card card = new KC_Instance_Card();
             card.Pid = pid;
             card.Process_Name = "demo";
             card.Pipe_Name = pipe;
             card.Start_Time_Ms = start_ms;
-            card.Heartbeat_Ms = heartbeat_ms;
             return card;
         }
 
@@ -38,7 +35,7 @@ namespace Keel_Console.Tests
             KC_Session_Store store = new KC_Session_Store();
 
             List<KC_Instance_Card> first = new List<KC_Instance_Card>();
-            first.Add(Make_Card(100, "pipe_a", 10, 100));
+            first.Add(Make_Card(100, "pipe_a", 10));
             store.Sync_Cards(first);
             store.Sync_Cards(first);
 
@@ -46,8 +43,8 @@ namespace Keel_Console.Tests
             Assert.NotNull(store.Get_Session(0));
 
             List<KC_Instance_Card> second = new List<KC_Instance_Card>();
-            second.Add(Make_Card(100, "pipe_a", 10, 200));
-            second.Add(Make_Card(200, "pipe_b", 20, 200));
+            second.Add(Make_Card(100, "pipe_a", 10));
+            second.Add(Make_Card(200, "pipe_b", 20));
             store.Sync_Cards(second);
 
             Assert.Equal(2, store.Get_Sessions().Count);
@@ -56,7 +53,7 @@ namespace Keel_Console.Tests
         }
 
         /// <summary>
-        /// 排序——活动实例在前，已死的在后（按最后心跳升序）。
+        /// 排序——活动实例在前，已死的在后（按进程启动时刻升序）。
         /// </summary>
         [Fact]
         public void Sessions_Should_Sort_Alive_First_Then_Dead()
@@ -64,12 +61,12 @@ namespace Keel_Console.Tests
             KC_Session_Store store = new KC_Session_Store();
 
             List<KC_Instance_Card> both = new List<KC_Instance_Card>();
-            both.Add(Make_Card(101, "pipe_a", 10, 100));
-            both.Add(Make_Card(102, "pipe_b", 20, 200));
+            both.Add(Make_Card(101, "pipe_a", 10));
+            both.Add(Make_Card(102, "pipe_b", 20));
             store.Sync_Cards(both);
 
             List<KC_Instance_Card> only_first = new List<KC_Instance_Card>();
-            only_first.Add(Make_Card(101, "pipe_a", 10, 300));
+            only_first.Add(Make_Card(101, "pipe_a", 10));
             store.Sync_Cards(only_first);
 
             List<KC_Instance_Session> sessions = store.Get_Sessions();

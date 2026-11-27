@@ -41,7 +41,6 @@ namespace Keel_Console
             Process_Name = card.Process_Name;
             Pipe_Name = card.Pipe_Name;
             Start_Time_Ms = card.Start_Time_Ms;
-            Heartbeat_Ms = card.Heartbeat_Ms;
             Online = true;
             Connected = false;
             Last_Error = string.Empty;
@@ -70,14 +69,9 @@ namespace Keel_Console
         public string Pipe_Name { get; private set; }
 
         /// <summary>
-        /// 实例登记时刻（Unix 毫秒）——取自实例卡。
+        /// 实例启动时刻（Unix 毫秒）——取自实例卡。
         /// </summary>
         public long Start_Time_Ms { get; private set; }
-
-        /// <summary>
-        /// 实例卡心跳时刻（Unix 毫秒）——取自最近一次扫描。
-        /// </summary>
-        public long Heartbeat_Ms { get; private set; }
 
         /// <summary>
         /// 是否仍被观测目录列为活实例。
@@ -143,7 +137,7 @@ namespace Keel_Console
         }
 
         /// <summary>
-        /// 用最新实例卡刷新身份与心跳，并标记为在线。
+        /// 用最新实例卡刷新身份，并标记为在线。
         /// </summary>
         /// <param name="card">实例卡。</param>
         public void Update_Card(KC_Instance_Card card)
@@ -151,7 +145,6 @@ namespace Keel_Console
             Process_Name = card.Process_Name;
             Pipe_Name = card.Pipe_Name;
             Start_Time_Ms = card.Start_Time_Ms;
-            Heartbeat_Ms = card.Heartbeat_Ms;
             Online = true;
         }
 

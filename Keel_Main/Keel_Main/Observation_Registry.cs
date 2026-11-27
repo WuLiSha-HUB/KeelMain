@@ -2,7 +2,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Threading;
 using Keel_Tree;
 
@@ -10,7 +9,8 @@ namespace Keel_Main
 {
     /// <summary>
     /// 观测发现层——把本内核实例登记进观测目录，供 console 跨进程发现。
-    /// 写实例卡 `<pid>_<序号>.card` 并定时刷心跳；Dispose 停心跳并删卡。
+    /// 启动写一次实例卡 `<pid>_<序号>.card`，Dispose 删卡；卡只是发现信息（去哪连），
+    /// 活性由消费侧按本机进程表判定（同机同用户，不做远端假设）。
     /// </summary>
     internal sealed class Observation_Registry : IDisposable
     {
@@ -23,11 +23,6 @@ namespace Keel_Main
         /// 观测目录名。
         /// </summary>
         private const string Obs_Dir_Name = Keel_Dirs.Obs_Dir;
-
-        /// <summary>
-        /// 心跳间隔（毫秒）。
-        /// </summary>
-        private const int Heartbeat_Interval_Ms = 1000;
 
         /// <summary>
         /// 进程内实例序号——同进程多内核实例防撞。
@@ -45,7 +40,7 @@ namespace Keel_Main
         private readonly string _pipe_name;
 
         /// <summary>
-        /// 进程内登记时刻（Unix 毫秒）。
+        /// 进程启动时刻（Unix 毫秒）——与 Pid 合判进程身份。
         /// </summary>
         private readonly long _start_time_ms;
 
@@ -58,16 +53,6 @@ namespace Keel_Main
         /// 文件 IO——建目录 / 写卡 / 删卡一律经它（IO 单点）。
         /// </summary>
         private readonly I_File_IO _file_io;
-
-        /// <summary>
-        /// 心跳定时器。
-        /// </summary>
-        private Timer? _heartbeat;
-
-        /// <summary>
-        /// 心跳失败是否已出声——避免逐秒刷屏。
-        /// </summary>
-        private bool _heartbeat_failed_reported;
 
         /// <summary>
         /// 是否已释放。
@@ -83,7 +68,7 @@ namespace Keel_Main
         {
             _log = log;
             _file_io = file_io;
-            _start_time_ms = Now_Ms();
+            _start_time_ms = Process_Start_Time_Ms();
             int sequence = Interlocked.Increment(ref _sequence);
             string pid_text = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
             string sequence_text = sequence.ToString(CultureInfo.InvariantCulture);
@@ -114,7 +99,7 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 开始登记——建目录、写卡、启心跳。
+        /// 开始登记——建目录并写一次卡（写入侧只写一次，活性归消费侧判定）。
         /// </summary>
         public void Start()
         {
@@ -128,11 +113,10 @@ namespace Keel_Main
                 _file_io.Create_Directory(dir);
             }
             Write_Card();
-            _heartbeat = new Timer(On_Heartbeat, null, Heartbeat_Interval_Ms, Heartbeat_Interval_Ms);
         }
 
         /// <summary>
-        /// 注销——停心跳并删卡。
+        /// 注销——删卡（正常退出路径；被强杀留下的残留卡由 console 按本机进程表判定后清理）。
         /// </summary>
         public void Dispose()
         {
@@ -141,41 +125,11 @@ namespace Keel_Main
                 return;
             }
             _disposed = true;
-            Timer? heartbeat = _heartbeat;
-            if (heartbeat != null)
-            {
-                heartbeat.Dispose();
-                _heartbeat = null;
-            }
             Try_Delete_Card();
         }
 
         /// <summary>
-        /// 心跳——重写卡刷新心跳时刻。
-        /// </summary>
-        /// <param name="state">忽略。</param>
-        private void On_Heartbeat(object? state)
-        {
-            if (_disposed == true)
-            {
-                return;
-            }
-            try
-            {
-                Write_Card();
-            }
-            catch (IOException ex)
-            {
-                if (_heartbeat_failed_reported == false)
-                {
-                    _heartbeat_failed_reported = true;
-                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Observation", "心跳写入失败 ｜ path=" + _card_path + " ｜ " + ex.Message);
-                }
-            }
-        }
-
-        /// <summary>
-        /// 写卡——当前身份与时刻落盘。
+        /// 写卡——当前身份落盘（覆盖写：进程 ID 复用时同名残留卡须可覆盖）。
         /// </summary>
         private void Write_Card()
         {
@@ -184,8 +138,7 @@ namespace Keel_Main
             card.Process_Name = Resolve_Process_Name();
             card.Start_Time_Ms = _start_time_ms;
             card.Pipe_Name = _pipe_name;
-            card.Heartbeat_Ms = Now_Ms();
-            _file_io.Write_Durable(_card_path, new UTF8Encoding(false).GetBytes(card.To_Text()));
+            _file_io.Write_Text(_card_path, card.To_Text());
         }
 
         /// <summary>
@@ -222,12 +175,12 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 当前 Unix 毫秒。
+        /// 取本进程启动时刻（Unix 毫秒）——与 Pid 合判进程身份，防进程 ID 复用。
         /// </summary>
-        /// <returns>毫秒时间戳。</returns>
-        private static long Now_Ms()
+        /// <returns>启动时刻毫秒戳。</returns>
+        private static long Process_Start_Time_Ms()
         {
-            return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            return new DateTimeOffset(Process.GetCurrentProcess().StartTime).ToUnixTimeMilliseconds();
         }
     }
 }

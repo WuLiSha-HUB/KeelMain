@@ -67,6 +67,11 @@ namespace Keel_Main
         private readonly I_File_IO _file_io;
 
         /// <summary>
+        /// 事实帧号提供器——写条目时由内核查询当前帧号；缺省或返回 null 即帧外写入（条目该段留空）。
+        /// </summary>
+        private readonly Func<int?>? _frame_index_provider;
+
+        /// <summary>
         /// 是否启用落盘——接入关时不落盘、不建目录。
         /// </summary>
         private readonly bool _enabled;
@@ -95,6 +100,10 @@ namespace Keel_Main
         /// </summary>
         private int _sanitized_count;
         /// <summary>
+        /// 汇总出声的跃迁状态——处于告警态时为 true；仅在由「无」转「有」时出声一次（上升沿），持续期间静默。
+        /// </summary>
+        private bool _summary_active;
+        /// <summary>
         /// 全量日志文件是否已写过版本头。
         /// </summary>
         private bool _logs_head_written;
@@ -119,16 +128,19 @@ namespace Keel_Main
         /// <param name="file_io">文件 IO。</param>
         /// <param name="enabled">是否启用落盘。</param>
         /// <param name="dir_path">本次运行的目录——接入关时为空串。</param>
-        public K_Log(I_File_IO file_io, bool enabled, string dir_path)
+        /// <param name="frame_index_provider">事实帧号提供器——帧外写入传 null。</param>
+        public K_Log(I_File_IO file_io, bool enabled, string dir_path, Func<int?>? frame_index_provider)
         {
             _lock = new object();
             _queue = new List<Log_Entry>();
             _file_io = file_io;
+            _frame_index_provider = frame_index_provider;
             _enabled = enabled;
             _drain_cursor = 0;
             _pull_cursor = 0;
             _failed_append_count = 0;
             _sanitized_count = 0;
+            _summary_active = false;
             _logs_head_written = false;
             _err_head_written = false;
             _timer = null;
@@ -187,7 +199,7 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 写一条日志——时间戳在入口处生成，级别非 1/2/3 一律按 INFO 处理。
+        /// 写一条日志——时间戳与帧号在入口处取定，级别非 1/2/3 一律按 INFO 处理。
         /// </summary>
         /// <param name="level">级别：1 INFO / 2 WARN / 3 ERR。</param>
         /// <param name="from">来源标识。</param>
@@ -196,7 +208,12 @@ namespace Keel_Main
         {
             string level_text = Resolve_Level_Text(level);
             string time_text = DateTime.Now.ToString("HH_mm_ss.fff");
-            Log_Entry entry = new Log_Entry(time_text, level_text, from, context);
+            int? frame_index = null;
+            if (_frame_index_provider != null)
+            {
+                frame_index = _frame_index_provider();
+            }
+            Log_Entry entry = new Log_Entry(frame_index, time_text, level_text, from, context);
             lock (_lock)
             {
                 if (_disposed == true)
@@ -278,8 +295,9 @@ namespace Keel_Main
 
         /// <summary>
         /// 落盘一次——自落盘游标起追加写全量日志与错误速查；失败回退游标，下轮重试。
+        /// 汇总出声为上升沿语义——仅由「无」转「有」时报一次，持续告警期间静默（测试可直接驱动本入口）。
         /// </summary>
-        private void Flush_Once()
+        internal void Flush_Once()
         {
             int start;
             string logs_text;
@@ -319,13 +337,23 @@ namespace Keel_Main
                 if (ok == true)
                 {
                     _drain_cursor = _queue.Count;
-                    if (_failed_append_count > 0 || _sanitized_count > 0)
+                    bool has_issue = _failed_append_count > 0 || _sanitized_count > 0;
+                    if (has_issue == true)
                     {
-                        // 汇总文案自带全角分隔符——若用半角竖线，本条自身会产生替换计数、下批再报，形成自激
-                        string notice = "落盘异常汇总 ｜ 失败=" + _failed_append_count.ToString(CultureInfo.InvariantCulture)
-                            + " ｜ 保留字符替换=" + _sanitized_count.ToString(CultureInfo.InvariantCulture);
-                        Log_Entry notice_entry = new Log_Entry(DateTime.Now.ToString("HH_mm_ss.fff"), Level_Text_Warn, "K_Log", notice);
-                        _queue.Add(notice_entry);
+                        // 上升沿出声——仅由「无」转「有」时报一次，持续告警期间静默
+                        if (_summary_active == false)
+                        {
+                            // 汇总文案自带全角分隔符——若用半角竖线，本条自身会产生替换计数、下批再报，形成自激
+                            string notice = "落盘异常汇总 ｜ 失败=" + _failed_append_count.ToString(CultureInfo.InvariantCulture)
+                                + " ｜ 保留字符替换=" + _sanitized_count.ToString(CultureInfo.InvariantCulture);
+                            Log_Entry notice_entry = new Log_Entry(null, DateTime.Now.ToString("HH_mm_ss.fff"), Level_Text_Warn, "K_Log", notice);
+                            _queue.Add(notice_entry);
+                            _summary_active = true;
+                        }
+                    }
+                    else
+                    {
+                        _summary_active = false;
                     }
                     _failed_append_count = 0;
                     _sanitized_count = 0;

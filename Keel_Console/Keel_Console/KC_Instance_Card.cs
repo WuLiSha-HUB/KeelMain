@@ -19,7 +19,7 @@ namespace Keel_Console
         public string Process_Name { get; set; } = string.Empty;
 
         /// <summary>
-        /// 登记时刻（Unix 毫秒）。
+        /// 进程启动时刻（Unix 毫秒）——与 Pid 合判进程身份，防进程 ID 复用。
         /// </summary>
         public long Start_Time_Ms { get; set; }
 
@@ -27,11 +27,6 @@ namespace Keel_Console
         /// 通道地址（命名管道名）。
         /// </summary>
         public string Pipe_Name { get; set; } = string.Empty;
-
-        /// <summary>
-        /// 最近心跳时刻（Unix 毫秒）。
-        /// </summary>
-        public long Heartbeat_Ms { get; set; }
 
         /// <summary>解析卡文本——规范格式（版本头 + 标题行 + 半角冒号 KV）；缺字段回落默认。</summary>
         /// <param name="text">卡文本。</param>
@@ -73,14 +68,6 @@ namespace Keel_Console
                 else if (string.Equals(key, KC_Text.Pipe_Name_Key, StringComparison.Ordinal) == true)
                 {
                     card.Pipe_Name = value;
-                }
-                else if (string.Equals(key, KC_Text.Heartbeat_Ms_Key, StringComparison.Ordinal) == true)
-                {
-                    long heartbeat;
-                    if (long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out heartbeat) == true)
-                    {
-                        card.Heartbeat_Ms = heartbeat;
-                    }
                 }
             }
             if (has_pid == false)

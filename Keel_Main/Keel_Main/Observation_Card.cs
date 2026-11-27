@@ -21,7 +21,7 @@ namespace Keel_Main
         public string? Process_Name;
 
         /// <summary>
-        /// 进程内实例登记时刻（Unix 毫秒）。
+        /// 进程启动时刻（Unix 毫秒）——与 Pid 合判进程身份，防进程 ID 复用。
         /// </summary>
         public long Start_Time_Ms;
 
@@ -31,12 +31,7 @@ namespace Keel_Main
         public string? Pipe_Name;
 
         /// <summary>
-        /// 最近心跳时刻（Unix 毫秒）。
-        /// </summary>
-        public long Heartbeat_Ms;
-
-        /// <summary>
-        /// 序列化为文本——版本头 + 卡标题 + 五条 KV（值经保留字符替换）。
+        /// 序列化为文本——版本头 + 卡标题 + 四条 KV（值经保留字符替换）。
         /// </summary>
         /// <returns>卡文本。</returns>
         public string To_Text()
@@ -48,7 +43,6 @@ namespace Keel_Main
             K_Text.Append_Value(builder, Format_Keys.Process_Name_Key, Safe_Value(Process_Name));
             K_Text.Append_Value(builder, Format_Keys.Start_Time_Ms_Key, Start_Time_Ms.ToString(CultureInfo.InvariantCulture));
             K_Text.Append_Value(builder, Format_Keys.Pipe_Name_Key, Safe_Value(Pipe_Name));
-            K_Text.Append_Value(builder, Format_Keys.Heartbeat_Ms_Key, Heartbeat_Ms.ToString(CultureInfo.InvariantCulture));
             return builder.ToString();
         }
 
@@ -59,7 +53,12 @@ namespace Keel_Main
         /// <returns>替换后的值。</returns>
         private static string Safe_Value(string? text)
         {
-            return Format_Chars.Sanitize(text ?? string.Empty, out _);
+            string source = string.Empty;
+            if (text != null)
+            {
+                source = text;
+            }
+            return Format_Chars.Sanitize(source, out _);
         }
     }
 }

@@ -177,17 +177,13 @@
         /// </summary>
         public const string Process_Name_Key = "Process_Name";
         /// <summary>
-        /// 键名：进程内实例登记时刻（Unix 毫秒）。
+        /// 键名：进程启动时刻（Unix 毫秒）——与 Pid 合判进程身份，防进程 ID 复用。
         /// </summary>
         public const string Start_Time_Ms_Key = "Start_Time_Ms";
         /// <summary>
         /// 键名：通道地址（命名管道名）。
         /// </summary>
         public const string Pipe_Name_Key = "Pipe_Name";
-        /// <summary>
-        /// 键名：最近心跳时刻（Unix 毫秒）。
-        /// </summary>
-        public const string Heartbeat_Ms_Key = "Heartbeat_Ms";
         /// <summary>
         /// 标题名：结果段（应答 / 操作的成败回执）。
         /// </summary>
