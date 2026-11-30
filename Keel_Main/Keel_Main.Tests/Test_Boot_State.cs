@@ -5,11 +5,18 @@ using Keel_Tree;
 namespace Keel_Main.Tests
 {
     /// <summary>
-    /// 启动 state 替身——内核构造需要，只占位不做任何事。
+    /// 启动态替身——内核构造需要，只占位不做任何事。
     /// 测试项目共用（各测试类不再各写一份）。
     /// </summary>
-    internal sealed class Test_Boot_State : I_State_Unit
+    internal sealed class Test_Boot_State : I_Boot_State
     {
+        /// <summary>
+        /// 接收内核入口——替身忽略。
+        /// </summary>
+        /// <param name="core">内核入口。</param>
+        public void Set_Core(I_Core core)
+        {
+        }
         /// <summary>
         /// 单元名。
         /// </summary>

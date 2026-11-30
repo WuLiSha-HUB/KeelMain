@@ -499,7 +499,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Control_Plane_Should_Log_Create_And_Destroy()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             K_Log log = (K_Log)core.Log;
 
             // 空入参——四类创建一律拒绝
@@ -553,7 +553,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Pack_Should_Roundtrip_All_Block_Types()
         {
-            K_Core source = new K_Core(false, new Test_Boot_State());
+            K_Core source = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             source.Data.Add_Block_Int(1000, 3, "单位序号");
             source.Data.Add_Block_Long(2000, 2, "单位坐标");
             source.Data.Add_Block_Bool(3000, 2, "单位存活");
@@ -568,7 +568,7 @@ namespace Keel_Main.Tests
             string pack = source.Data.Get_Pack();
             Assert.Contains("#Pack", pack);
             Assert.Contains("Protocol:", pack);
-            Assert.Contains("Block_Count:4", pack);
+            Assert.Contains("Block_Count:5", pack);
             Assert.Contains("#Int", pack);
             Assert.Contains("1000:7|0|9", pack);
             Assert.Contains("2000:0|12345", pack);
@@ -576,7 +576,7 @@ namespace Keel_Main.Tests
             Assert.Contains("4000:位置|速度", pack);
             source.Dispose();
 
-            K_Core target = new K_Core(false, new Test_Boot_State());
+            K_Core target = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             target.Data.Add_Block_Int(1000, 3, "单位序号");
             target.Data.Add_Block_Long(2000, 2, "单位坐标");
             target.Data.Add_Block_Bool(3000, 2, "单位存活");
@@ -598,18 +598,18 @@ namespace Keel_Main.Tests
         [Fact]
         public void Set_Unpack_Should_Reject_Bad_Payloads()
         {
-            K_Core source = new K_Core(false, new Test_Boot_State());
+            K_Core source = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             source.Data.Add_Block_Int(1000, 2, "单位序号");
             source.Data.Get_Int(1000)[0] = 5;
             string pack = source.Data.Get_Pack();
             source.Dispose();
 
-            K_Core target = new K_Core(false, new Test_Boot_State());
+            K_Core target = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             target.Data.Add_Block_Int(1000, 2, "单位序号");
 
             Assert.Equal(Unpack_Result.Unpack_Fail_Format, target.Data.Set_Unpack(""));
             Assert.Equal(Unpack_Result.Unpack_Fail_Protocol, target.Data.Set_Unpack(Replace_Once(pack, Get_Protocol_Line(pack), "Protocol:9.3")));
-            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "Block_Count:1", "Block_Count:2")));
+            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "Block_Count:2", "Block_Count:3")));
             Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000:5|0", "1000:5")));
             Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000:5|0", "1001:5|0")));
 
@@ -627,11 +627,11 @@ namespace Keel_Main.Tests
         [Fact]
         public void State_Set_Should_Switch_At_Frame_End()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             Fake_State_Unit first = new Fake_State_Unit("First");
             Fake_State_Unit second = new Fake_State_Unit("Second");
             Assert.NotNull(core.Create(first));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] head = new Frame_Row[3];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(head));
@@ -660,7 +660,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Modal_Should_Block_State_And_Dogs()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             Fake_State_Unit state = new Fake_State_Unit("Main");
             Fake_Modal_Unit modal = new Fake_Modal_Unit("Pause");
             Fake_Dogs_Unit dogs = new Fake_Dogs_Unit();
@@ -670,7 +670,7 @@ namespace Keel_Main.Tests
             Assert.NotNull(core.Create(dogs));
             Assert.NotNull(core.Create(cats));
             Assert.NotNull(core.Create(modal));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] blocked = new Frame_Row[5];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(blocked));
@@ -704,7 +704,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Control_Result_Should_Report_Invalid()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             Assert.Null(core.Create((I_State_Unit)null!));
             Assert.Null(core.Create((I_Modal_Unit)null!));
             Assert.Null(core.Create((I_Cats_Unit)null!));
@@ -717,24 +717,15 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 打包门禁:内核运行中禁止整区打包 / 恢复。
+        /// 门禁:取包在帧外允许（快照取点），灌包在内核运行中一律拒绝。
         /// </summary>
         [Fact]
-        public void Pack_Should_Be_Rejected_While_Running()
+        public void Unpack_Should_Be_Rejected_While_Running()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             core.Data.Add_Block_Int(1000, 1, "单位序号");
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
-            bool pack_rejected = false;
-            try
-            {
-                core.Data.Get_Pack();
-            }
-            catch (System.InvalidOperationException)
-            {
-                pack_rejected = true;
-            }
-            Assert.True(pack_rejected);
+            Assert.Contains("#Pack", core.Data.Get_Pack());
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             bool unpack_rejected = false;
             try
             {

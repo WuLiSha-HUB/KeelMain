@@ -31,5 +31,11 @@
         /// 指令 103：单独输出画面帧。
         /// </summary>
         public const int Probe_Command_Frame_View = 103;
+
+        /// <summary>
+        /// 指令 104：取一次状态快照并落盘——本帧全部阶段跑完后取值，写运行目录的 snapshot_&lt;帧号&gt;.txt。
+        /// 快照即复原输入：帧号 + 数据区整区文本。
+        /// </summary>
+        public const int Probe_Command_Snapshot = 104;
     }
 }

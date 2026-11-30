@@ -10,11 +10,10 @@ namespace Keel_Tree
     public interface I_Core : IDisposable
     {
         /// <summary>
-        /// 启动内核线程。
+        /// 启动内核线程——起点（种子或快照）已在构造时注入，此处只拉起执行。
         /// </summary>
-        /// <param name="seed">随机数种子（必须注入；空串 / null 统一映射为固定种子串 unset——内核不自造随机、不读时钟）。</param>
         /// <returns>启动结果。</returns>
-        Core_Start_Result Start(string seed);
+        Core_Start_Result Start();
 
         /// <summary>
         /// 内核运行状态。

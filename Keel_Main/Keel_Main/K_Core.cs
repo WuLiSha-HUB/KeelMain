@@ -60,6 +60,11 @@ namespace Keel_Main
         private readonly Data_Space _data;
 
         /// <summary>
+        /// 随机源——状态住在数据区的随机源状态块里，对象自身无状态。
+        /// </summary>
+        private readonly Random_Source _random;
+
+        /// <summary>
         /// cats 表。
         /// </summary>
         private readonly K_Tick_Cats _cats;
@@ -95,9 +100,9 @@ namespace Keel_Main
         private readonly K_Cats_Core_Service _core_service;
 
         /// <summary>
-        /// 启动 state——内核的起点；构造时创建，随替换退出。
+        /// 启动态——内核的起点；构造时创建，装配后随替换退出。
         /// </summary>
-        private readonly I_State_Unit _boot;
+        private readonly I_Boot_State _boot;
 
         /// <summary>
         /// 下一个待分配的实例号——全局单调递增，四类共用；住内核实例内（非静态）。
@@ -226,8 +231,9 @@ namespace Keel_Main
         /// 启动阶段在构造末尾完成：内核服务单元与启动 state 由内核自建，不经宿主之手。
         /// </summary>
         /// <param name="observation">是否接入观测网络——每个 new 点显式声明（接入关 = 零观测开销）。</param>
-        /// <param name="boot">启动 state——内核的起点；null 即抛异常。</param>
-        public K_Core(bool observation, I_State_Unit boot) : this(observation, boot, new File_IO())
+        /// <param name="boot">启动态——内核的起点；null 即抛异常。</param>
+        /// <param name="start">启动起点——新局（种子）或复原（快照）。</param>
+        public K_Core(bool observation, I_Boot_State boot, Core_Start start) : this(observation, boot, start, new File_IO())
         {
         }
 
@@ -235,9 +241,10 @@ namespace Keel_Main
         /// 构造内核实例（IO 注入版）——测试用：注入内存替身后不写真实用户目录。
         /// </summary>
         /// <param name="observation">是否接入观测网络——每个 new 点显式声明（接入关 = 零观测开销）。</param>
-        /// <param name="boot">启动 state——内核的起点；null 即抛异常。</param>
+        /// <param name="boot">启动态——内核的起点；null 即抛异常。</param>
+        /// <param name="start">启动起点——新局（种子）或复原（快照）。</param>
         /// <param name="file_io">文件 IO——生产走真实实现，测试走内存替身。</param>
-        internal K_Core(bool observation, I_State_Unit boot, I_File_IO file_io)
+        internal K_Core(bool observation, I_Boot_State boot, Core_Start start, I_File_IO file_io)
         {
             if (boot == null)
             {
@@ -252,7 +259,9 @@ namespace Keel_Main
             file_io.Set_Log(_log);
             _frame_log = new K_Frame_Log(file_io, _log, observation, _run_dir.Run_Dir_Path);
             Report_Run_Dir();
-            _data = new Data_Space(Is_Stopped, _log);
+            _data = new Data_Space(Is_Frame_Idle, Is_Stopped, _log);
+            _data.Add_Block_Long(Kernel_Block_Ids.Random_State, 1, "随机源状态");
+            _random = new Random_Source(_data);
             _cats = new K_Tick_Cats();
             _dogs = new K_Tick_Dogs();
             _state_table = new K_Tick_State();
@@ -279,14 +288,19 @@ namespace Keel_Main
             // [启动阶段] 内核服务单元与启动 state 自建——内核行为不依赖外部
             Create(_core_service);
             Create(_boot);
+            // [启动帧] 第 -1 帧——启动态装配（建块 → 建装置 → 拉起首态），早于帧 0
+            _boot.Set_Core(this);
+            Execute_Boot_Frame();
+            Apply_Start(start);
+            // [起点快照] 构造完成即落一份（帧号 = 游标）——复原输入即「帧号 + 状态」
+            _frame_log.Write_Snapshot(_cursor, _data.Get_Pack());
         }
 
         /// <summary>
-        /// 启动内核线程。
+        /// 启动内核线程——起点已在构造时落实，此处只拉起执行。
         /// </summary>
-        /// <param name="seed">随机数种子；空串 / null 映射为 unset。</param>
         /// <returns>启动结果。</returns>
-        public Core_Start_Result Start(string seed)
+        public Core_Start_Result Start()
         {
             lock (_pool_lock)
             {
@@ -296,20 +310,7 @@ namespace Keel_Main
                 }
                 if (_state == Keel_Tree.Core_State.Running)
                 {
-                    if (string.IsNullOrEmpty(seed) == false && string.Equals(seed, _random_seed, StringComparison.Ordinal) == false)
-                    {
-                        // 重复启动时新种子被忽略——不报错（报错让调用方多写一层判断），但必须出声
-                        _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "重复启动，新种子被忽略 ｜ current=" + _random_seed + " ｜ ignored=" + seed);
-                    }
                     return Core_Start_Result.Start_ALREADY;
-                }
-                if (string.IsNullOrEmpty(seed) == true)
-                {
-                    _random_seed = Unset_Seed;
-                }
-                else
-                {
-                    _random_seed = seed;
                 }
                 Thread thread = new Thread(Run_Loop);
                 thread.IsBackground = true;
@@ -320,6 +321,51 @@ namespace Keel_Main
                 _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "内核启动 ｜ seed=" + _random_seed + " ｜ step_ms=" + Step_Ms_Value.ToString() + " ｜ watermark=" + _pool_watermark.ToString() + " ｜ observation=" + _observation.Enabled.ToString());
                 _frame_log.Write_Head_Once(_random_seed, Step_Ms_Value, _pool_watermark, Pool_Reclaim_Count_Value);
                 return Core_Start_Result.Start_OK;
+            }
+        }
+
+        /// <summary>
+        /// 执行启动帧（第 -1 帧）——启动态完成装配：建块 → 建装置 → 拉起首态。
+        /// 只跑启动态的 Tick，不走五段：此刻无待派发命令、尚无业务 dogs / cats。
+        /// 装配动作在内核未启动期间立即生效，故装配结果就是内核的初始状态。
+        /// </summary>
+        private void Execute_Boot_Frame()
+        {
+            Frame_Span span = new Frame_Span(-1, Step_Ms_Value, default(Frame_Row), _data, _random);
+            _boot.Tick(span);
+        }
+
+        /// <summary>
+        /// 落实启动起点——新局：种子就位，自帧 -1 起推进；复原：整区灌入，自快照帧号之后继续。
+        /// </summary>
+        /// <param name="start">启动起点。</param>
+        private void Apply_Start(Core_Start start)
+        {
+            if (start.Kind == Core_Start_Kind.From_Snapshot)
+            {
+                _random_seed = Unset_Seed;
+                Unpack_Result result = _data.Set_Unpack(start.Snapshot.Pack_Text);
+                if (result == Unpack_Result.Unpack_OK)
+                {
+                    _cursor = start.Snapshot.Frame_Index;
+                }
+                else
+                {
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "复原失败 ｜ 原因=" + result.ToString());
+                }
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(start.Seed) == true)
+                {
+                    _random_seed = Unset_Seed;
+                }
+                else
+                {
+                    _random_seed = start.Seed;
+                }
+                Span<long> random_state = _data.Get_Long(Kernel_Block_Ids.Random_State);
+                random_state[0] = Random_Source.Seed_To_State(_random_seed);
             }
         }
         /// <summary>
@@ -975,6 +1021,8 @@ namespace Keel_Main
                     _frame_log.Append(_pool_first + i, _frame_pool[i]);
                 }
             }
+            // [段4b] 终态快照——最后一帧的状态，与帧序列同目录（外部按文件存在与否判定）
+            _frame_log.Write_Snapshot(_cursor, _data.Get_Pack());
             // [段5] 停观察面、帧落盘与日志——日志在此做最后一次全量落盘
             _observation.Dispose();
             _frame_log.Dispose();
@@ -1014,6 +1062,7 @@ namespace Keel_Main
                 if (has_frame == true)
                 {
                     Execute_Frame(frame_index, row);
+                    Flush_Snapshot(frame_index);
                     Reclaim_Frames();
                     continue;
                 }
@@ -1065,7 +1114,7 @@ namespace Keel_Main
         private void Execute_Frame(int frame_index, Frame_Row row)
         {
             long start_ticks = Stopwatch.GetTimestamp();
-            Frame_Span span = new Frame_Span(frame_index, Step_Ms_Value, row, _data);
+            Frame_Span span = new Frame_Span(frame_index, Step_Ms_Value, row, _data, _random);
             _log_frame_index = frame_index;
             try
             {
@@ -1231,6 +1280,29 @@ namespace Keel_Main
             {
                 return _disposed;
             }
+        }
+        /// <summary>
+        /// 内核当前是否处于帧外——整区打包的取点判据：没有帧正在执行。
+        /// 帧内取值会撕裂状态，故快照只在帧边界取。
+        /// </summary>
+        /// <returns>帧外返回 true。</returns>
+        private bool Is_Frame_Idle()
+        {
+            return _log_frame_index == null;
+        }
+        /// <summary>
+        /// 帧末落盘待处理的快照——在帧执行之后调用（此刻帧外，取值不撕裂状态）。
+        /// 快照即复原输入：帧号 + 数据区整区文本，落运行目录 snapshot_&lt;帧号&gt;.txt。
+        /// </summary>
+        /// <param name="frame_index">刚执行完的帧号。</param>
+        private void Flush_Snapshot(int frame_index)
+        {
+            if (_probe.Take_Snapshot_Count() == 0)
+            {
+                return;
+            }
+            string pack = _data.Get_Pack();
+            _frame_log.Write_Snapshot(frame_index, pack);
         }
     }
 }

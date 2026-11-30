@@ -145,6 +145,13 @@ namespace TG_View
         /// </summary>
         public override void _Ready()
         {
+            string[] args = OS.GetCmdlineArgs();
+            int replay_index = System.Array.IndexOf(args, "--tg-replay");
+            if (replay_index >= 0 && replay_index + 1 < args.Length)
+            {
+                Run_Replay(args[replay_index + 1]);
+                return;
+            }
             _auto_quit = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-auto-quit") >= 0;
             _smoke = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-smoke") >= 0;
             _shot_mode = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-shot") >= 0;
@@ -436,6 +443,28 @@ namespace TG_View
             }
             _shutdown_done = true;
             _session.Dispose();
+            GetTree().Quit();
+        }
+        /// <summary>
+        /// 回放模式——从录像目录重建内核并重放到终帧，打印终态包后退出。
+        /// 重放全在逻辑层 TG_Replay 内完成；外观层只取结果，不经手内核。
+        /// </summary>
+        /// <param name="run_dir">运行目录。</param>
+        private void Run_Replay(string run_dir)
+        {
+            _shutdown_done = true;
+            int final_frame;
+            string error;
+            string pack = TG_Replay.Replay_To_End(run_dir, out final_frame, out error);
+            if (pack.Length == 0)
+            {
+                GD.Print("[TG][replay] 失败 ｜ " + error);
+            }
+            else
+            {
+                GD.Print("[TG][replay] 终帧=" + final_frame.ToString() + " ｜ 字节=" + pack.Length.ToString());
+                GD.Print(pack);
+            }
             GetTree().Quit();
         }
     }

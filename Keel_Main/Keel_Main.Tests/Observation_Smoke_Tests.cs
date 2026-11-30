@@ -17,8 +17,8 @@ namespace Keel_Main.Tests
         [Fact]
         public void Observation_Disabled_Should_Not_Collect()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             core.Push_Frames(Build_Rows(20));
             core.Dispose();
 
@@ -32,8 +32,8 @@ namespace Keel_Main.Tests
         [Fact]
         public void Observation_Idle_Should_Collect_Every_10_Frames()
         {
-            K_Core core = new K_Core(true, new Test_Boot_State(), new File_IO_Fake());
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            K_Core core = new K_Core(true, new Test_Boot_State(), Core_Start.New_Game("test_seed"), new File_IO_Fake());
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             core.Push_Frames(Build_Rows(10));
             core.Dispose();
 
@@ -47,8 +47,8 @@ namespace Keel_Main.Tests
         [Fact]
         public void Observation_Idle_Before_10_Frames_Should_Be_Empty()
         {
-            K_Core core = new K_Core(true, new Test_Boot_State(), new File_IO_Fake());
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            K_Core core = new K_Core(true, new Test_Boot_State(), Core_Start.New_Game("test_seed"), new File_IO_Fake());
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             core.Push_Frames(Build_Rows(9));
             core.Dispose();
 
@@ -61,9 +61,9 @@ namespace Keel_Main.Tests
         [Fact]
         public void Observation_Debug_Should_Collect_All_Sources()
         {
-            K_Core core = new K_Core(true, new Test_Boot_State(), new File_IO_Fake());
+            K_Core core = new K_Core(true, new Test_Boot_State(), Core_Start.New_Game("test_seed"), new File_IO_Fake());
             core.Observation.Debug_Mode = true;
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             core.Push_Frames(Build_Rows(1));
             core.Dispose();
 
@@ -78,8 +78,8 @@ namespace Keel_Main.Tests
         [Fact]
         public void Observation_Cost_Should_Be_Non_Negative()
         {
-            K_Core core = new K_Core(true, new Test_Boot_State(), new File_IO_Fake());
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            K_Core core = new K_Core(true, new Test_Boot_State(), Core_Start.New_Game("test_seed"), new File_IO_Fake());
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             core.Push_Frames(Build_Rows(10));
             core.Dispose();
 

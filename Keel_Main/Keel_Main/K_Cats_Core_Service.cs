@@ -49,7 +49,8 @@ namespace Keel_Main
                 Probe_Ids.Probe_Command_Dump_All,
                 Probe_Ids.Probe_Command_Core_Info,
                 Probe_Ids.Probe_Command_Space_Info,
-                Probe_Ids.Probe_Command_Frame_View
+                Probe_Ids.Probe_Command_Frame_View,
+                Probe_Ids.Probe_Command_Snapshot
             };
             for (int i = 0; i < kinds.Length; i = i + 1)
             {

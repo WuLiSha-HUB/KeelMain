@@ -276,5 +276,17 @@
         /// 键名：运行目录条目（索引文件——ID|文件夹名）。
         /// </summary>
         public const string Dir_Key = "Dir";
+        /// <summary>
+        /// 载体种类：状态快照文件。
+        /// </summary>
+        public const string Kind_Snapshot = "Snapshot";
+        /// <summary>
+        /// 标题名：状态快照段（其下为帧号）。
+        /// </summary>
+        public const string Title_Snapshot = "Snapshot";
+        /// <summary>
+        /// 标题名：单元清单段——快照内的单元面（本期预留、写空；单元重建机制为后续项）。
+        /// </summary>
+        public const string Title_Units = "Units";
     }
 }

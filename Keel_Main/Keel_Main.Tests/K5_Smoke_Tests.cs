@@ -465,14 +465,14 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Order_Sections()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             Stub_State state = new Stub_State("state_main");
             Stub_Modal modal = new Stub_Modal("modal_help");
             Stub_Cats cats = new Stub_Cats("cats_counter");
             Assert.NotNull(core.Create(state));
             Assert.NotNull(core.Create(modal));
             Assert.NotNull(core.Create(cats));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[2];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(rows));
@@ -497,14 +497,14 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Keep_Blocked_State_Section()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             Stub_State state = new Stub_State("state_main");
             Stub_Modal modal = new Stub_Modal("modal_help");
             Stub_Cats cats = new Stub_Cats("cats_counter");
             Assert.NotNull(core.Create(state));
             Assert.NotNull(core.Create(modal));
             Assert.NotNull(core.Create(cats));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[3];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(rows));
@@ -525,12 +525,12 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Isolate_Throwing_Unit()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             Throwing_State bad = new Throwing_State();
             Stub_Cats cats = new Stub_Cats("cats_counter");
             Assert.NotNull(core.Create(bad));
             Assert.NotNull(core.Create(cats));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[1];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(rows));

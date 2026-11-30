@@ -77,8 +77,8 @@ namespace Keel_Main.Tests
         [Fact]
         public void Core_Pool_Should_Stay_Within_Window()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
-            core.Start("window");
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            core.Start();
             Frame_Row[] rows = new Frame_Row[3000];
             core.Push_Frames(rows);
             core.Dispose();
@@ -93,8 +93,8 @@ namespace Keel_Main.Tests
         [Fact]
         public void Reclaim_Should_Not_Emit_Log()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
-            core.Start("quiet");
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            core.Start();
             Frame_Row[] rows = new Frame_Row[3000];
             core.Push_Frames(rows);
             core.Dispose();

@@ -166,13 +166,13 @@ namespace Keel_Main.Tests
         [Fact]
         public void Push_Ten_Frames_Should_Tick_Ten_Times()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
 
             Fake_Cats_Unit unit = new Fake_Cats_Unit();
             Assert.NotNull(core.Create(unit));
             Assert.True(unit.Unit_ID > 0);
 
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             Assert.Equal(Core_State.Running, core.Core_State);
 
             Frame_Row[] rows = new Frame_Row[10];
@@ -202,8 +202,8 @@ namespace Keel_Main.Tests
         [Fact]
         public void Core_Info_Should_Expose_Frame_Cost_Window()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[10];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(rows));
@@ -227,10 +227,10 @@ namespace Keel_Main.Tests
         [Fact]
         public void Core_Info_Should_Expose_Units_Section()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             Fake_Cats_Unit cats = new Fake_Cats_Unit();
             Assert.NotNull(core.Create(cats));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[3];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(rows));
@@ -273,7 +273,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Push_Before_Start_Should_Be_Rejected()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             Assert.Equal(Core_State.Stopped, core.Core_State);
             Assert.Equal(Push_Result.Push_Rejected_Stopped, core.Push_Frame(default(Frame_Row)));
             Assert.Equal(-1, core.Frame_Index);
@@ -287,7 +287,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Data_Space_Should_Register_And_Report()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             core.Data.Add_Block_Long(1000, 4, "单位坐标");
             core.Data.Add_Block_Int(0, 2, "玩家位置");
 
@@ -312,11 +312,11 @@ namespace Keel_Main.Tests
         [Fact]
         public void Destroy_Should_Stop_Ticking()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State());
+            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
             Fake_Cats_Unit unit = new Fake_Cats_Unit();
             core.Create(unit);
 
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             Frame_Row[] first = new Frame_Row[3];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(first));
             Assert.True(Wait_For_Drain(core, 3000));

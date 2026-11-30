@@ -40,10 +40,16 @@ namespace Keel_Main
         private readonly Dictionary<int, string> _notes;
 
         /// <summary>
-        /// 打包门禁——由内核注入：返回 false 表示当前状态不允许整区打包 / 恢复。
+        /// 取包门禁——由内核注入：返回 false 表示当前时刻不允许整区打包（有帧正在执行）。
+        /// 快照取点在帧外：帧边界取值才不撕裂状态。
         /// </summary>
         private readonly Func<bool> _pack_gate;
 
+        /// <summary>
+        /// 灌包门禁——由内核注入：返回 false 表示当前状态不允许整区恢复。
+        /// 恢复只在未启动时允许——运行中灌包会撕裂正在演进的帧序。
+        /// </summary>
+        private readonly Func<bool> _unpack_gate;
 
         /// <summary>
         /// 统一出声出口——内核注入。
@@ -53,9 +59,10 @@ namespace Keel_Main
         /// <summary>
         /// 构造空数据区。
         /// </summary>
-        /// <param name="pack_gate">打包门禁；返回 false 时整区打包 / 恢复被拒。</param>
+        /// <param name="pack_gate">取包门禁；返回 false 时整区打包被拒。</param>
+        /// <param name="unpack_gate">灌包门禁；返回 false 时整区恢复被拒。</param>
         /// <param name="log">统一出声出口。</param>
-        public Data_Space(Func<bool> pack_gate, I_Log log)
+        public Data_Space(Func<bool> pack_gate, Func<bool> unpack_gate, I_Log log)
         {
             _int_blocks = new Dictionary<int, int[]>();
             _long_blocks = new Dictionary<int, long[]>();
@@ -63,6 +70,7 @@ namespace Keel_Main
             _str_blocks = new Dictionary<int, string[]>();
             _notes = new Dictionary<int, string>();
             _pack_gate = pack_gate;
+            _unpack_gate = unpack_gate;
             _log = log;
         }
 
@@ -229,7 +237,7 @@ namespace Keel_Main
         {
             if (_pack_gate() == false)
             {
-                throw new InvalidOperationException("整区打包只在 Core_State = Stopped 时允许");
+                throw new InvalidOperationException("整区打包只在帧外允许（有帧正在执行）");
             }
             StringBuilder builder = new StringBuilder();
             K_Text.Append_Version_Head(builder, Format_Keys.Kind_Data_Pack);
@@ -254,9 +262,9 @@ namespace Keel_Main
                 _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 打包串为 null");
                 return Unpack_Result.Unpack_Fail_Format;
             }
-            if (_pack_gate() == false)
+            if (_unpack_gate() == false)
             {
-                throw new InvalidOperationException("整区恢复只在 Core_State = Stopped 时允许");
+                throw new InvalidOperationException("整区恢复只在未启动时允许");
             }
             string protocol;
             int declared_count;
@@ -493,6 +501,12 @@ namespace Keel_Main
                 Dictionary<int, string>? target = Pick_Raw_Section(section, int_raw, long_raw, bool_raw, str_raw);
                 if (target == null)
                 {
+                    // 快照壳段与单元清单段随包同行，不参与块数据还原——跳过；其余未知段落仍拒
+                    if (string.Equals(section, Format_Keys.Title_Snapshot, StringComparison.Ordinal) == true
+                        || string.Equals(section, Format_Keys.Title_Units, StringComparison.Ordinal) == true)
+                    {
+                        continue;
+                    }
                     _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 未知段落 ｜ section=" + section);
                     return Unpack_Result.Unpack_Fail_Format;
                 }

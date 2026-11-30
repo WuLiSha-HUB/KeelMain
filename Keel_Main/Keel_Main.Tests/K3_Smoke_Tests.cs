@@ -12,10 +12,17 @@ namespace Keel_Main.Tests
     public class K3_Smoke_Tests
     {
         /// <summary>
-        /// 启动 state 替身——内核构造需要，只占位不做任何事。
+        /// 启动态替身——内核构造需要，只占位不做任何事。
         /// </summary>
-        private sealed class Boot_State : I_State_Unit
+        private sealed class Boot_State : I_Boot_State
         {
+            /// <summary>
+            /// 接收内核入口——替身忽略。
+            /// </summary>
+            /// <param name="core">内核入口。</param>
+            public void Set_Core(I_Core core)
+            {
+            }
             /// <summary>
             /// 单元名。
             /// </summary>
@@ -432,12 +439,12 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dispatch_Should_Route_By_Command_Code()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             Fake_Unit first = new Fake_Unit(new int[] { (1 << 16) | 5 });
             Fake_Unit second = new Fake_Unit(new int[] { (2 << 16) | 6 });
             Assert.NotNull(core.Create(first));
             Assert.NotNull(core.Create(second));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(2,
                 Build_Slot(1, 1, 5, 7, 8),
@@ -464,10 +471,10 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dispatch_Should_Keep_Slot_Order()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             Fake_Unit unit = new Fake_Unit(new int[] { (1 << 16) | 1 });
             Assert.NotNull(core.Create(unit));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(3,
                 Build_Slot(1, 1, 1, 30, 0),
@@ -489,10 +496,10 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dispatch_Should_Skip_Unknown_And_Empty_Slots()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             Fake_Unit unit = new Fake_Unit(new int[] { (1 << 16) | 1 });
             Assert.NotNull(core.Create(unit));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(3,
                 Build_Slot(1, 7, 1, 41, 0),
@@ -512,12 +519,12 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dispatch_Should_Isolate_Handler_Exception()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             Throwing_Unit thrower = new Throwing_Unit((9 << 16) | 1);
             Fake_Unit unit = new Fake_Unit(new int[] { (1 << 16) | 1 });
             Assert.NotNull(core.Create(thrower));
             Assert.NotNull(core.Create(unit));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(2,
                 Build_Slot(1, 9, 1, 0, 0),
@@ -539,7 +546,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Create_Should_Reject_Code_Conflict_And_Allow_Runtime()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             int shared_code = (1 << 16) | 1;
             Fake_Unit first = new Fake_Unit(new int[] { shared_code });
             Fake_Unit conflict = new Fake_Unit(new int[] { shared_code });
@@ -549,7 +556,7 @@ namespace Keel_Main.Tests
             // 空入参拒绝
             Assert.Null(core.Create((I_Cats_Unit)null!));
 
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             // 运行期创建不再被「只允许装配期登记」拒绝
             Fake_Unit late = new Fake_Unit(new int[] { (4 << 16) | 1 });
@@ -571,10 +578,10 @@ namespace Keel_Main.Tests
         [Fact]
         public void Same_Unit_Should_Tick_And_Receive_Command()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             Fake_Unit unit = new Fake_Unit(new int[] { (3 << 16) | 1 });
             Assert.NotNull(core.Create(unit));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(1,
                 Build_Slot(1, 3, 1, 77, 0), default(Frame_Slot))));
@@ -593,10 +600,10 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dispatch_Should_Log_Player_Sourced_Command()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             Fake_Unit unit = new Fake_Unit(new int[] { (1 << 16) | 1 });
             Assert.NotNull(core.Create(unit));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frame(Build_Row(2,
                 Build_Slot(0, 1, 1, 11, 0),

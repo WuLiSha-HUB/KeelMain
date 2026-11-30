@@ -127,10 +127,17 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 启动 state 替身——内核构造需要，只占位不做任何事。
+        /// 启动态替身——内核构造需要，只占位不做任何事。
         /// </summary>
-        private sealed class Boot_State : I_State_Unit
+        private sealed class Boot_State : I_Boot_State
         {
+            /// <summary>
+            /// 接收内核入口——替身忽略。
+            /// </summary>
+            /// <param name="core">内核入口。</param>
+            public void Set_Core(I_Core core)
+            {
+            }
             /// <summary>
             /// 单元名。
             /// </summary>
@@ -225,10 +232,10 @@ namespace Keel_Main.Tests
         [Fact]
         public void Probe_Should_Record_At_Frame_End()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             core.Data.Add_Block_Int(1000, 1, "计数");
             core.Create(new Counter_Cats(1000));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[3];
             rows[0] = Build_Probe_Row(0, Probe_Ids.Probe_Command_Core_Info);
@@ -253,9 +260,9 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dump_All_Should_Emit_All_Three_Sources()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             core.Data.Add_Block_Long(2000, 2, "单位坐标");
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[1];
             rows[0] = Build_Probe_Row(7, Probe_Ids.Probe_Command_Dump_All);
@@ -288,9 +295,9 @@ namespace Keel_Main.Tests
         [Fact]
         public void Probe_Log_Should_Keep_Last_512_Entries()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             core.Data.Add_Block_Int(1000, 1, "计数");
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[600];
             for (int i = 0; i < rows.Length; i = i + 1)
@@ -313,7 +320,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Probe_Codes_Should_Be_Held_By_Core_Service()
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             int probe_code = (Probe_Ids.Probe_System_Id << 16) | Probe_Ids.Probe_Command_Core_Info;
             Probe_Claiming_Cats claimant = new Probe_Claiming_Cats(probe_code);
             Assert.Null(core.Create(claimant));
@@ -439,12 +446,12 @@ namespace Keel_Main.Tests
         /// <returns>整区打包串。</returns>
         private static string Run_Script(bool with_probe)
         {
-            K_Core core = new K_Core(false, new Boot_State());
+            K_Core core = new K_Core(false, new Boot_State(), Core_Start.New_Game("test_seed"));
             core.Data.Add_Block_Int(1000, 2, "计数");
             core.Data.Add_Block_Long(2000, 1, "坐标");
             core.Data.Add_Block_Str(3000, 2, "名称");
             core.Create(new Counter_Cats(1000));
-            Assert.Equal(Core_Start_Result.Start_OK, core.Start("test_seed"));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[20];
             for (int i = 0; i < rows.Length; i = i + 1)

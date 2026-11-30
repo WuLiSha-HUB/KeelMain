@@ -398,5 +398,48 @@ namespace Keel_Main
                 return Path.Combine(_dir_path, Head_File_Name);
             }
         }
+        /// <summary>
+        /// 写一份状态快照——帧号 + 数据区整区文本，落运行目录的 snapshot_&lt;帧号&gt;.txt。
+        /// 快照即复原输入：文件在即快照在，外部按文件存在与否判定；不随落盘队列批处理，写完即存。
+        /// </summary>
+        /// <param name="frame_index">取快照时的帧号（已执行到该帧）。</param>
+        /// <param name="pack_text">数据区整区文本（含版本头的完整包文本，复原时原样喂回）。</param>
+        public void Write_Snapshot(int frame_index, string pack_text)
+        {
+            if (_enabled == false || _disposed == true)
+            {
+                return;
+            }
+            try
+            {
+                StringBuilder builder = new StringBuilder();
+                K_Text.Append_Version_Head(builder, Format_Keys.Kind_Snapshot);
+                K_Text.Append_Title(builder, Format_Keys.Title_Snapshot, string.Empty);
+                K_Text.Append_Value(builder, Format_Keys.Frame_Index_Key, frame_index.ToString(CultureInfo.InvariantCulture));
+                K_Text.Append_Title(builder, Format_Keys.Title_Units, string.Empty);
+                string body = pack_text;
+                string pack_title = Format_Keys.Title_Mark + Format_Keys.Title_Pack;
+                int pack_index = pack_text.IndexOf(pack_title, System.StringComparison.Ordinal);
+                if (pack_index >= 0)
+                {
+                    body = pack_text.Substring(pack_index);
+                }
+                builder.Append(body);
+                _file_io.Write_Text(Snapshot_File_Path(frame_index), builder.ToString());
+            }
+            catch (Exception ex)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Err, "K_Frame_Log", "快照写入失败 ｜ frame=" + frame_index.ToString(CultureInfo.InvariantCulture) + " ｜ " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+        /// <summary>
+        /// 快照文件路径——snapshot_&lt;帧号&gt;.txt；一次运行可落多份，帧号即排序键。
+        /// </summary>
+        /// <param name="frame_index">帧号。</param>
+        /// <returns>路径。</returns>
+        private string Snapshot_File_Path(int frame_index)
+        {
+            return System.IO.Path.Combine(_dir_path, "snapshot_" + frame_index.ToString(CultureInfo.InvariantCulture) + ".txt");
+        }
     }
 }

@@ -47,6 +47,11 @@ namespace Keel_Main
         /// 账本与待办表互斥锁。
         /// </summary>
         private readonly object _lock;
+
+        /// <summary>
+        /// 本帧待落盘的快照请求条数——快照不进账本，帧末由内核取值落盘。
+        /// </summary>
+        private int _pending_snapshot_count;
         /// <summary>
         /// 统一出声出口——内核注入。
         /// </summary>
@@ -87,6 +92,15 @@ namespace Keel_Main
         public void Handle_Command(Frame_Span span, Frame_Slot slot)
         {
             int kind = slot.Op & 0xFFFF;
+            if (kind == Probe_Ids.Probe_Command_Snapshot)
+            {
+                // 快照不进账本——登记请求，帧末由内核在帧外取值落盘
+                lock (_lock)
+                {
+                    _pending_snapshot_count = _pending_snapshot_count + 1;
+                }
+                return;
+            }
             lock (_lock)
             {
                 if (_pending_kinds.Count >= Max_Request_Per_Frame)
@@ -240,6 +254,30 @@ namespace Keel_Main
                 }
             }
             return builder.ToString();
+        }
+        /// <summary>
+        /// 本帧是否有待落盘的快照请求。
+        /// </summary>
+        /// <returns>有请求返回 true。</returns>
+        public bool Has_Pending_Snapshot()
+        {
+            lock (_lock)
+            {
+                return _pending_snapshot_count > 0;
+            }
+        }
+        /// <summary>
+        /// 取走并清空本帧的快照请求条数——帧外落盘后调用。
+        /// </summary>
+        /// <returns>请求条数。</returns>
+        public int Take_Snapshot_Count()
+        {
+            lock (_lock)
+            {
+                int count = _pending_snapshot_count;
+                _pending_snapshot_count = 0;
+                return count;
+            }
         }
     }
 }

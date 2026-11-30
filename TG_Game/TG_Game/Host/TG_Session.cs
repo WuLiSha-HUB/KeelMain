@@ -41,9 +41,8 @@ namespace TG_Game
             _buffer = new TG_Input_Buffer();
             _pump = new TG_Frame_Pump();
             TG_State_Boot boot = new TG_State_Boot();
-            _core = new K_Core(true, boot);
-            boot.Set_Core(_core);
-            _core.Start("tg_demo");
+            _core = new K_Core(true, boot, Core_Start.New_Game("tg_demo"));
+            _core.Start();
         }
 
         /// <summary>

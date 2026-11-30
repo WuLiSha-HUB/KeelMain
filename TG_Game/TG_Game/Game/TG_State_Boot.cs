@@ -7,7 +7,7 @@ namespace TG_Game
     /// 启动阶段完成全部装配（建块 → 建装置 → 拉起首态），随后自身让位（state 只替换、不销毁）。
     /// 平台层不得直接调用创建 / 销毁——世界变更只由 Unit 的 Tick 触发。
     /// </summary>
-    public sealed class TG_State_Boot : TG_Unit_Base, I_State_Unit
+    public sealed class TG_State_Boot : TG_Unit_Base, I_Boot_State
     {
         /// <summary>
         /// 内核入口——先有内核才能有内核，构造顺序上 boot 先于内核存在，故由门面在内核构造后回填。
