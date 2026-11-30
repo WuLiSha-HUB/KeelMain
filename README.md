@@ -25,7 +25,7 @@ Keel_Console/     独立观测工具（WinForms GUI + CLI；纯消费者，零 K
 TG_Game/          TestGame 逻辑层（纯 C#；游戏本体 + 宿主基础 + 门面协议，引 Keel_Tree / Keel_Main）
 TG_View/          TestGame 外观层（Godot 工程；全仓唯一引 GodotSharp 者，对 Keel 零依赖）
 docs/             装配配置登记表（成员 / 指令号 / 数据块）
-tools/            仓库脚本（keel-bench 吞吐基准 · console 发布脚本）
+tools/            仓库脚本（console 发布脚本）
 public/           产物区（按批次分目录 · 不入库；`Keel_Console` 发布产物在 `public/console/`）
 ```
 
@@ -56,12 +56,6 @@ dotnet test  Keel_Console/Keel_Console.Tests/Keel_Console.Tests.csproj
 ```powershell
 # Godot 4.7-stable .NET 控制台可执行，仓库根执行
 <godot-console-exe> --headless --path TG_View --tg-smoke
-```
-
-吞吐基准（五档场景 · 20 万帧/档，读法见 `tools/README.md`）：
-
-```powershell
-dotnet run -c Release --project tools/keel-bench
 ```
 
 `Keel_Console` 发布到产物区（Release，每次清空重发）：
