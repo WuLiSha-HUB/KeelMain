@@ -246,7 +246,7 @@ namespace Keel_Main
         /// 整区恢复——按打包头校验协议与块清单，全过才整体写入；任一门禁不过即整体不写入。
         /// </summary>
         /// <param name="pack">打包串。</param>
-        /// <returns>门禁结论；失败时经 Trace 出声列明细。</returns>
+        /// <returns>门禁结论；失败时经日志出口出声列明细。</returns>
         public Unpack_Result Set_Unpack(string pack)
         {
             if (pack == null)

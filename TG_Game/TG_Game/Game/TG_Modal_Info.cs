@@ -1,4 +1,5 @@
 ﻿using System;
+using Keel_Main;
 using Keel_Tree;
 
 namespace TG_Game
@@ -30,7 +31,7 @@ namespace TG_Game
             "时间：逻辑 = 帧号 × 固定 16 ms",
             "输出：画面帧 = 全体单元 View 的拼接",
             "宿主：TG_View 选单演示",
-            "版本：Tree / Main 0.15.0 / 0.17.0",
+            "版本：Tree / Main " + Read_Version(typeof(I_Core)) + " / " + Read_Version(typeof(K_Core)),
             "作者：雾理莎",
         };
 
@@ -166,6 +167,21 @@ namespace TG_Game
                 builder.Append(Lines[i]);
             }
             return builder.ToString();
+        }
+
+        /// <summary>
+        /// 读取程序集版本的主次三段——读不到返回「未知」。
+        /// </summary>
+        /// <param name="type">目标类型（取其所在程序集）。</param>
+        /// <returns>版本串（如 0.15.0）。</returns>
+        private static string Read_Version(Type type)
+        {
+            Version? version = type.Assembly.GetName().Version;
+            if (version == null)
+            {
+                return "未知";
+            }
+            return version.ToString(3);
         }
     }
 }
