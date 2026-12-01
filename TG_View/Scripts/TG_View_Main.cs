@@ -16,6 +16,41 @@ namespace TG_View
         private TG_Session _session = null!;
 
         /// <summary>
+        /// 测试世界外观——3D 空间、棋盘地面与实体圆片；只吃画面帧与门面数据。
+        /// </summary>
+        private TG_View_World3D _world3d = null!;
+
+        /// <summary>
+        /// 3D 场景面板——场景态专属的操作按钮容器，非场景态整块隐藏。
+        /// </summary>
+        private Control _world_panel = null!;
+
+        /// <summary>
+        /// 创建新单位按钮（内核指令）。
+        /// </summary>
+        private Button _btn_new_entity = null!;
+
+        /// <summary>
+        /// 删除所有单位按钮（内核指令）。
+        /// </summary>
+        private Button _btn_delete_all = null!;
+
+        /// <summary>
+        /// 返回测试项目列表按钮（内核指令）。
+        /// </summary>
+        private Button _btn_back_list = null!;
+
+        /// <summary>
+        /// 测试项目列表页的「进入 3D 场景」按钮（内核指令）。
+        /// </summary>
+        private Button _btn_enter_world = null!;
+
+        /// <summary>
+        /// 全屏底色块——场景态下隐藏，让 3D 世界可见。
+        /// </summary>
+        private ColorRect _backdrop = null!;
+
+        /// <summary>
         /// 画面帧诊断显示（左下角小字）。
         /// </summary>
         private Label _frame_label = null!;
@@ -126,6 +161,31 @@ namespace TG_View
         private bool _smoke_quit_sent;
 
         /// <summary>
+        /// 冒烟：生成实体是否已投递。
+        /// </summary>
+        private bool _smoke_spawn_sent;
+
+        /// <summary>
+        /// 冒烟：第二次回到列表是否已投递。
+        /// </summary>
+        private bool _smoke_list2_sent;
+
+        /// <summary>
+        /// 冒烟：进入 3D 场景是否已投递。
+        /// </summary>
+        private bool _smoke_world_sent;
+
+        /// <summary>
+        /// 冒烟：第二次生成是否已投递。
+        /// </summary>
+        private bool _smoke_spawn2_sent;
+
+        /// <summary>
+        /// 冒烟：删除全部是否已投递。
+        /// </summary>
+        private bool _smoke_delete_sent;
+
+        /// <summary>
         /// 最近一次冒烟打印的段落组合——只在组合变化时打印。
         /// </summary>
         private string _smoke_key = string.Empty;
@@ -160,6 +220,7 @@ namespace TG_View
                 _auto_quit = true;
             }
             _session = new TG_Session();
+            _world3d = GetNode<TG_View_World3D>("World3D");
             Resolve_Nodes();
         }
 
@@ -191,7 +252,7 @@ namespace TG_View
             if (_smoke == true)
             {
                 Smoke_Drive();
-                if (_pushed_frame_count >= 420)
+                if (_pushed_frame_count >= 520)
                 {
                     Shutdown();
                     return;
@@ -223,7 +284,32 @@ namespace TG_View
                 _smoke_info_sent = true;
                 _session.Stash_Intent(TG_Intent.Open_Info);
             }
-            if (_pushed_frame_count >= 400 && _smoke_quit_sent == false)
+            if (_pushed_frame_count >= 360 && _smoke_list2_sent == false)
+            {
+                _smoke_list2_sent = true;
+                _session.Stash_Intent(TG_Intent.Open_List);
+            }
+            if (_pushed_frame_count >= 380 && _smoke_world_sent == false)
+            {
+                _smoke_world_sent = true;
+                _session.Stash_Intent(TG_Intent.Enter_World);
+            }
+            if (_pushed_frame_count >= 400 && _smoke_spawn_sent == false)
+            {
+                _smoke_spawn_sent = true;
+                _session.Stash_Intent(TG_Intent.Spawn);
+            }
+            if (_pushed_frame_count >= 420 && _smoke_spawn2_sent == false)
+            {
+                _smoke_spawn2_sent = true;
+                _session.Stash_Intent(TG_Intent.Spawn);
+            }
+            if (_pushed_frame_count >= 440 && _smoke_delete_sent == false)
+            {
+                _smoke_delete_sent = true;
+                _session.Stash_Intent(TG_Intent.Delete_All);
+            }
+            if (_pushed_frame_count >= 470 && _smoke_quit_sent == false)
             {
                 _smoke_quit_sent = true;
                 _session.Stash_Intent(TG_Intent.Quit);
@@ -260,7 +346,17 @@ namespace TG_View
         /// <param name="file_name">文件名（存到 user:// 根）。</param>
         private void Save_Shot(string file_name)
         {
-            Image image = GetViewport().GetTexture().GetImage();
+            Texture2D texture = GetViewport().GetTexture();
+            Image image = null!;
+            if (texture != null)
+            {
+                image = texture.GetImage();
+            }
+            if (image == null)
+            {
+                GD.Print("[TG][shot] 跳过 ｜ 原因=无渲染输出（headless 环境不产纹理）｜ " + file_name);
+                return;
+            }
             string path = "user://" + file_name;
             Error error = image.SavePng(path);
             GD.Print("[TG][shot] " + file_name + " ｜ " + error.ToString() + " ｜ " + ProjectSettings.GlobalizePath(path));
@@ -301,6 +397,25 @@ namespace TG_View
                 _item_labels[i] = GetNode<Label>("ListPanel/Item_" + i.ToString());
             }
 
+            _backdrop = GetNode<ColorRect>("Backdrop");
+            _world_panel = GetNode<Control>("WorldPanel");
+            _btn_new_entity = GetNode<Button>("WorldPanel/Btn_New_Entity");
+            _btn_new_entity.Pressed += On_New_Entity_Pressed;
+            _btn_delete_all = GetNode<Button>("WorldPanel/Btn_Delete_All");
+            _btn_delete_all.Pressed += On_Delete_All_Pressed;
+            _btn_back_list = GetNode<Button>("WorldPanel/Btn_Back_List");
+            _btn_back_list.Pressed += On_Back_List_Pressed;
+            Button cam_up = GetNode<Button>("WorldPanel/Btn_Cam_Up");
+            cam_up.Pressed += On_Cam_Up_Pressed;
+            Button cam_down = GetNode<Button>("WorldPanel/Btn_Cam_Down");
+            cam_down.Pressed += On_Cam_Down_Pressed;
+            Button cam_left = GetNode<Button>("WorldPanel/Btn_Cam_Left");
+            cam_left.Pressed += On_Cam_Left_Pressed;
+            Button cam_right = GetNode<Button>("WorldPanel/Btn_Cam_Right");
+            cam_right.Pressed += On_Cam_Right_Pressed;
+            _btn_enter_world = GetNode<Button>("ListPanel/Btn_Enter_World");
+            _btn_enter_world.Pressed += On_Enter_World_Pressed;
+
             Refresh_Frame_View();
         }
 
@@ -316,14 +431,17 @@ namespace TG_View
             }
             _last_view = view;
             _frame_label.Text = Truncate(view, 720);
+            _world3d.Sync(view);
             TG_View_Frame_Reader reader = new TG_View_Frame_Reader(view);
             _quit_requested = reader.Get_Int("cats.cmd", "退出请求") == 1;
             if (_smoke == true)
             {
                 string key = "main_menu=" + reader.Has_Section("state.main_menu").ToString()
                     + " test_list=" + reader.Has_Section("state.test_list").ToString()
+                    + " world=" + reader.Has_Section("state.world").ToString()
                     + " info=" + reader.Has_Section("modal.info").ToString()
-                    + " scroll=" + reader.Get_Int("modal.info", "滚动位置").ToString();
+                    + " scroll=" + reader.Get_Int("modal.info", "滚动位置").ToString()
+                    + " entities=" + TG_View_World3D.Count_Entities(view).ToString();
                 if (string.Equals(key, _smoke_key, System.StringComparison.Ordinal) == false)
                 {
                     _smoke_key = key;
@@ -347,10 +465,14 @@ namespace TG_View
             bool main_menu = reader.Has_Section("state.main_menu");
             bool test_list = reader.Has_Section("state.test_list");
             bool info = reader.Has_Section("modal.info");
+            bool world = reader.Has_Section("state.world");
 
             _main_menu_panel.Visible = main_menu;
             _list_panel.Visible = test_list;
             _info_layer.Visible = info;
+            _world_panel.Visible = world;
+            _world3d.Visible = world;
+            _backdrop.Visible = world == false;
 
             if (test_list == true)
             {
@@ -430,6 +552,46 @@ namespace TG_View
         private void On_Back_Main_Pressed()
         {
             _session.Stash_Intent(TG_Intent.Back_Main);
+        }
+        /// <summary>进入 3D 场景按钮。</summary>
+        private void On_Enter_World_Pressed()
+        {
+            _session.Stash_Intent(TG_Intent.Enter_World);
+        }
+        /// <summary>创建新单位按钮——内核指令。</summary>
+        private void On_New_Entity_Pressed()
+        {
+            _session.Stash_Intent(TG_Intent.Spawn);
+        }
+        /// <summary>删除所有单位按钮——内核指令。</summary>
+        private void On_Delete_All_Pressed()
+        {
+            _session.Stash_Intent(TG_Intent.Delete_All);
+        }
+        /// <summary>返回测试项目列表按钮——内核指令。</summary>
+        private void On_Back_List_Pressed()
+        {
+            _session.Stash_Intent(TG_Intent.Open_List);
+        }
+        /// <summary>镜头上移——纯外观层，不发指令。</summary>
+        private void On_Cam_Up_Pressed()
+        {
+            _world3d.Pan(0.0f, _world3d.Get_Pan_Step());
+        }
+        /// <summary>镜头下移——纯外观层，不发指令。</summary>
+        private void On_Cam_Down_Pressed()
+        {
+            _world3d.Pan(0.0f, -_world3d.Get_Pan_Step());
+        }
+        /// <summary>镜头左移——纯外观层，不发指令。</summary>
+        private void On_Cam_Left_Pressed()
+        {
+            _world3d.Pan(-_world3d.Get_Pan_Step(), 0.0f);
+        }
+        /// <summary>镜头右移——纯外观层，不发指令。</summary>
+        private void On_Cam_Right_Pressed()
+        {
+            _world3d.Pan(_world3d.Get_Pan_Step(), 0.0f);
         }
 
         /// <summary>

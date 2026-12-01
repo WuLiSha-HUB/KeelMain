@@ -1,6 +1,7 @@
 ﻿using System;
 using Keel_Main;
 using Keel_Runtime;
+using Keel_SpaceMap;
 using Keel_Tree;
 
 namespace TG_Game
@@ -45,7 +46,11 @@ namespace TG_Game
             KRT_Session session = (KRT_Session)runtime.Open_Session();
             Register_Unit_Types(session);
             _session = session;
-            _core = new K_Core(_session, Core_Start.New_Game("tg_demo", TG_State_Boot.Key));
+            _core = new K_Core(_session, Core_Start.New_Game(
+                "tg_demo",
+                TG_State_Boot.Key,
+                null,
+                new string[] { KSM_SpaceMap.Key, TG_Dogs_Spawner.Key }));
             _core.Start();
         }
         /// <summary>
@@ -100,6 +105,10 @@ namespace TG_Game
             slot.Owner = 0;
             slot.Op = (TG_Data_Ids.System_TG_Demo << 16) | Command_Of(intent);
             slot.Arg_1 = 0;
+            if (intent == TG_Intent.Spawn)
+            {
+                slot.Arg_1 = 1;
+            }
             slot.Arg_2 = 0;
             return _buffer.Stash(slot);
         }
@@ -128,7 +137,39 @@ namespace TG_Game
             session.Register_State(TG_State_Main_Menu.Key, Create_Main_Menu);
             session.Register_State(TG_State_Test_List.Key, Create_Test_List);
             session.Register_Modal(TG_Modal_Info.Key, Create_Info);
-            session.Register_Cats(TG_Cmd_Unit.Key, Create_Cmd);
+            session.Register_Cats(TG_Cats_Cmd.Key, Create_Cmd);
+            KSM_Map_Data map = TG_Map_Gen.Gen(TG_Map_Gen.Default_Seed);
+            KSM_SpaceMap? holder = null;
+            session.Register_Dogs(KSM_SpaceMap.Key, (I_Core core) =>
+            {
+                KSM_SpaceMap created = new KSM_SpaceMap(map);
+                holder = created;
+                return created;
+            });
+            session.Register_State(TG_State_World.Key, (I_Core core) =>
+            {
+                if (holder == null)
+                {
+                    throw new System.InvalidOperationException("空间地图尚未创建 ｜ 清单顺序须把 space.map 排在场景态之前");
+                }
+                return new TG_State_World(core, holder);
+            });
+            session.Register_Dogs(TG_Dogs_Spawner.Key, (I_Core core) =>
+            {
+                if (holder == null)
+                {
+                    throw new System.InvalidOperationException("空间地图尚未创建 ｜ 清单顺序须把 space.map 排在生成装置之前");
+                }
+                return new TG_Dogs_Spawner(core, holder);
+            });
+            session.Register_Dogs(TG_Dogs_Entity.Key, (I_Core core) =>
+            {
+                if (holder == null)
+                {
+                    throw new System.InvalidOperationException("空间地图尚未创建 ｜ 清单顺序须把 space.map 排在实体之前");
+                }
+                return new TG_Dogs_Entity(holder, TG_Dogs_Entity.Entity_Radius);
+            });
         }
         /// <summary>启动态配方。</summary>
         /// <param name="core">内核入口。</param>
@@ -163,7 +204,7 @@ namespace TG_Game
         /// <returns>新实例。</returns>
         private static I_Tick_Unit Create_Cmd(I_Core core)
         {
-            return new TG_Cmd_Unit();
+            return new TG_Cats_Cmd();
         }
 
         /// <summary>
@@ -183,6 +224,12 @@ namespace TG_Game
                     return TG_Data_Ids.Cmd_Back_Main;
                 case TG_Intent.Open_Info:
                     return TG_Data_Ids.Cmd_Open_Info;
+                case TG_Intent.Spawn:
+                    return TG_Data_Ids.Cmd_Spawn;
+                case TG_Intent.Enter_World:
+                    return TG_Data_Ids.Cmd_Enter_World;
+                case TG_Intent.Delete_All:
+                    return TG_Data_Ids.Cmd_Delete_All;
             }
             return 0;
         }

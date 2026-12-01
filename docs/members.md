@@ -34,9 +34,12 @@
 
 | 成员 | 目录 | 契约面 | 版本 | 兼容 Tree 协议 | 状态 |
 |:--|:--|:--|:--|:--|:--|
-| （尚无成员——首个成员选型待定） | — | — | — | — | — |
+| **SpaceMap**（空间地图） | `Keel_SpaceMap/` | `Keel_SpaceMap`（`KSM_SpaceMap` / `KSM_Map_Data` / `KSM_Point` / `KSM_Grid_Query` / `KSM_Placement` / `KSM_Occupancy` / `KSM_Block_Spec` / `KSM_Space_Blocks` / 结果枚举） | 0.1.0 | Tree 0.19 | 🟢 已落（K39–K45） |
 
-> 每条填四样：目录 / 契约程序集名 / 版本 / 声明的 Tree 协议区间。**兼容区间是装配期校验的唯一依据**，不填即视为不兼容。
+> **SpaceMap**：持有世界范围、静态可通行网格与实体圆形占位，提供位置、范围检索、阻挡与移动解析查询；不推进世界、不决定实体存亡。
+> 数据面：槽池住数据区块 `2000` / `2001`（随整区打包）；地图网格是结构不是状态，住系统字段、不进快照。
+> 消费面：游戏本体 Unit 调其公开方法；对外表现（View）由实体壳承担，系统 `Get_View()` 返回空串。
+> 设计文档 → `docs/members/space-map.md`。
 
 ---
 

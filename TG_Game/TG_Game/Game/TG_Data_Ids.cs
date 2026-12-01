@@ -32,6 +32,21 @@
         public const int Cmd_Open_Info = 4;
 
         /// <summary>
+        /// 指令：生成测试实体。
+        /// </summary>
+        public const int Cmd_Spawn = 5;
+
+        /// <summary>
+        /// 指令：进入 3D 测试场景。
+        /// </summary>
+        public const int Cmd_Enter_World = 6;
+
+        /// <summary>
+        /// 指令：销毁全部测试实体（逐个优雅销毁，先清槽再撤单元）。
+        /// </summary>
+        public const int Cmd_Delete_All = 7;
+
+        /// <summary>
         /// 块：人员信息滚动位置（int，行序号）。
         /// </summary>
         public const int Block_Scroll_Pos = 1000;
@@ -67,6 +82,26 @@
         public const int Block_Modal_Frames = 1006;
 
         /// <summary>
+        /// 块：待生成实体数量（int，1）——命令装置写、生成装置读并清零。
+        /// </summary>
+        public const int Block_Spawn_Count = 1007;
+
+        /// <summary>
+        /// 块：3D 场景指令请求（int × 2）——槽 0 进入场景、槽 1 销毁全部；命令装置写、态读并清零。
+        /// </summary>
+        public const int Block_World_Cmd = 1008;
+
+        /// <summary>
+        /// 场景指令槽：进入 3D 测试场景。
+        /// </summary>
+        public const int World_Cmd_Enter = 0;
+
+        /// <summary>
+        /// 场景指令槽：销毁全部实体。
+        /// </summary>
+        public const int World_Cmd_Delete_All = 1;
+
+        /// <summary>
         /// 意图槽：退出。
         /// </summary>
         public const int Intent_Quit = 0;
@@ -85,6 +120,11 @@
         /// 意图槽：打开人员信息。
         /// </summary>
         public const int Intent_Open_Info = 3;
+
+        /// <summary>
+        /// 意图槽：生成测试实体（槽内值即本次生成数量）。
+        /// </summary>
+        public const int Intent_Spawn = 4;
 
         /// <summary>
         /// 人员信息名单总行数——与 TG_Modal_Info 的名单长度一致（装配配置）。

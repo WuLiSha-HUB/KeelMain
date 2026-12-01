@@ -353,11 +353,7 @@ namespace Keel_Main
             }
         }
 
-        /// <summary>
-        /// 执行启动帧（第 -1 帧）——首态完成装配：建块 → 建装置 → 拉起真正的首态。
-        /// 只跑首态的 Tick，不走五段：此刻无待派发命令、尚无业务 dogs / cats。
-        /// 装配动作在内核未启动期间立即生效，故装配结果就是内核的初始状态。
-        /// </summary>
+        /// <summary>执行启动帧（第 -1 帧）——沿启动链逐段执行：每段跑一次当前活跃态的 Tick，换人则继续下一段，未换人即链止。第一段是内核内置启动态（按装配清单创建系统与实体），此后是各段首态自行让位。只跑活跃态、不走五段：此刻无待派发命令、尚无业务 dogs / cats。装配动作在内核未启动期间立即生效，故装配结果就是内核的初始状态。</summary>
         private void Execute_Boot_Frame()
         {
             I_State_Unit? state = _state_table.Current;
@@ -366,13 +362,28 @@ namespace Keel_Main
                 _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "启动帧跳过 ｜ 原因=无首态");
                 return;
             }
-            Frame_Span span = new Frame_Span(-1, Step_Ms_Value, default(Frame_Row), _data, _random);
-            state.Tick(span);
+            const int Boot_Chain_Limit = 8;
+            int steps = 0;
+            while (state != null)
+            {
+                Frame_Span span = new Frame_Span(-1, Step_Ms_Value, default(Frame_Row), _data, _random);
+                state.Tick(span);
+                I_State_Unit? next = _state_table.Current;
+                if (ReferenceEquals(next, state) == true)
+                {
+                    return;
+                }
+                steps = steps + 1;
+                if (steps >= Boot_Chain_Limit)
+                {
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "启动链超限 ｜ 段数=" + steps);
+                    return;
+                }
+                state = next;
+            }
         }
 
-        /// <summary>
-        /// 落实启动起点——新局：首态按 key 构造、种子就位、跑启动帧；复原：跳过装配，块与单元全按快照重建。
-        /// </summary>
+        /// <summary>落实启动起点——新局：种子就位、接上内核内置启动态、沿启动链跑启动帧（第一段按清单建系统与实体，第二段由首态摆世界）；复原：跳过装配，块与单元全按快照重建。</summary>
         /// <param name="start">启动起点。</param>
         private void Apply_Start(Core_Start start)
         {
@@ -406,10 +417,10 @@ namespace Keel_Main
                 _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "启动缺少首态 key ｜ 跳过装配");
                 return;
             }
-            I_State_Unit? state = Create_State(start.State_Key);
-            if (state == null)
+            K_State_Kernel_Boot boot = new K_State_Kernel_Boot(this, start.Cats_Keys, start.Dogs_Keys, start.State_Key);
+            if (Attach_Unit(boot, true) == false)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "首态构造失败 ｜ key=" + start.State_Key);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "启动态接入失败 ｜ key=" + K_State_Kernel_Boot.Key);
                 return;
             }
             Execute_Boot_Frame();

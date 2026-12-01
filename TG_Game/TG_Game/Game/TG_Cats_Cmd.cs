@@ -7,7 +7,7 @@ namespace TG_Game
     /// 命令装置——把帧槽里的玩家按键翻译成数据区里的意图标志，并把全局意图反映到 View。
     /// 按分工线：装置只写数据区，不做任何世界结构变更；世界变更归各 Unit 的 Tick。
     /// </summary>
-    public sealed class TG_Cmd_Unit : TG_Unit_Base, I_Cats_Unit
+    public sealed class TG_Cats_Cmd : TG_Unit_Base, I_Cats_Unit
     {
         /// <summary>
         /// 响应的指令码——系统段 2 的四条命令。
@@ -27,23 +27,29 @@ namespace TG_Game
         /// <summary>
         /// 构造装置并登记四条指令码。
         /// </summary>
-        public TG_Cmd_Unit()
+        public TG_Cats_Cmd()
         {
-            _codes = new int[4];
+            _codes = new int[7];
             _codes[0] = (TG_Data_Ids.System_TG_Demo << 16) | TG_Data_Ids.Cmd_Quit;
             _codes[1] = (TG_Data_Ids.System_TG_Demo << 16) | TG_Data_Ids.Cmd_Open_List;
             _codes[2] = (TG_Data_Ids.System_TG_Demo << 16) | TG_Data_Ids.Cmd_Back_Main;
             _codes[3] = (TG_Data_Ids.System_TG_Demo << 16) | TG_Data_Ids.Cmd_Open_Info;
-            _handlers = new Unit_Command_Delegate[4];
+            _codes[4] = (TG_Data_Ids.System_TG_Demo << 16) | TG_Data_Ids.Cmd_Spawn;
+            _codes[5] = (TG_Data_Ids.System_TG_Demo << 16) | TG_Data_Ids.Cmd_Enter_World;
+            _codes[6] = (TG_Data_Ids.System_TG_Demo << 16) | TG_Data_Ids.Cmd_Delete_All;
+            _handlers = new Unit_Command_Delegate[7];
             _handlers[0] = Handle_Quit;
             _handlers[1] = Handle_Open_List;
             _handlers[2] = Handle_Back_Main;
             _handlers[3] = Handle_Open_Info;
+            _handlers[4] = Handle_Spawn;
+            _handlers[5] = Handle_Enter_World;
+            _handlers[6] = Handle_Delete_All;
         }
         /// <summary>
         /// 单元类型键——会话注册表与快照结构段的序列化名。
         /// </summary>
-        public const string Key = "tg.cmd";
+        public const string Key = "tg.cats.cmd";
         /// <summary>
         /// 单元类型键。
         /// </summary>
@@ -62,7 +68,7 @@ namespace TG_Game
         {
             get
             {
-                return "cats.cmd";
+                return "TG_Cats_Cmd";
             }
         }
 
@@ -167,6 +173,38 @@ namespace TG_Game
         private void Handle_Open_Info(Frame_Span span, Frame_Slot slot)
         {
             Mark(span, TG_Data_Ids.Intent_Open_Info);
+        }
+        /// <summary>
+        /// 生成实体意图——装置只写数量，实体的创建由生成装置在 Tick 里发起。
+        /// </summary>
+        /// <param name="span">本帧入参。</param>
+        /// <param name="slot">命中槽；Arg_1 为生成数量，缺省按 1。</param>
+        private void Handle_Spawn(Frame_Span span, Frame_Slot slot)
+        {
+            int count = slot.Arg_1;
+            if (count <= 0)
+            {
+                count = 1;
+            }
+            span.Data.Get_Int(TG_Data_Ids.Block_Spawn_Count)[0] = count;
+        }
+        /// <summary>
+        /// 进入 3D 测试场景意图——装置只置请求，换态由场景态的 Tick 发起。
+        /// </summary>
+        /// <param name="span">本帧入参。</param>
+        /// <param name="slot">命中槽。</param>
+        private void Handle_Enter_World(Frame_Span span, Frame_Slot slot)
+        {
+            span.Data.Get_Int(TG_Data_Ids.Block_World_Cmd)[TG_Data_Ids.World_Cmd_Enter] = 1;
+        }
+        /// <summary>
+        /// 销毁全部实体意图——装置只置请求，逐个销毁由场景态的 Tick 发起。
+        /// </summary>
+        /// <param name="span">本帧入参。</param>
+        /// <param name="slot">命中槽。</param>
+        private void Handle_Delete_All(Frame_Span span, Frame_Slot slot)
+        {
+            span.Data.Get_Int(TG_Data_Ids.Block_World_Cmd)[TG_Data_Ids.World_Cmd_Delete_All] = 1;
         }
     }
 }

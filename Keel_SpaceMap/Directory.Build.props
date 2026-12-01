@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- Keel_SpaceMap 项目级构建属性：引入仓库根公共属性，自设版本。
+       通用系统成员与 Tree 协议解耦——成员任何变更都不触发 Tree 升版。 -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+</Project>

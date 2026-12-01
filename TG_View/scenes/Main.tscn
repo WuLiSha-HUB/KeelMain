@@ -1,7 +1,8 @@
 [gd_scene format=3 uid="uid://crtfjqqty3a1s"]
 
 [ext_resource type="Script" uid="uid://bcw7yhq4srlko" path="res://Scripts/TG_View_Main.cs" id="1_main"]
-[ext_resource type="Theme" path="res://Themes/TG_Theme.tres" id="2_theme"]
+[ext_resource type="Theme" uid="uid://ckgvym0lvffpu" path="res://Themes/TG_Theme.tres" id="2_theme"]
+[ext_resource type="Script" uid="uid://cx4v0pkf5oay0" path="res://Scripts/TG_View_World3D.cs" id="3_world"]
 
 [node name="Main" type="Control" unique_id=478775468]
 layout_mode = 3
@@ -21,6 +22,18 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.031373, 0.031373, 0.062745, 1)
+
+[node name="World3D" type="Node3D" parent="." unique_id=2100000001]
+visible = false
+script = ExtResource("3_world")
+
+[node name="World_Camera" type="Camera3D" parent="World3D" unique_id=2100000002]
+current = true
+fov = 60.0
+
+[node name="World_Ground" type="MeshInstance3D" parent="World3D" unique_id=2100000003]
+
+[node name="World_Entities" type="MultiMeshInstance3D" parent="World3D" unique_id=2100000004]
 
 [node name="MainMenuPanel" type="Control" parent="." unique_id=55838241]
 layout_mode = 1
@@ -113,12 +126,20 @@ color = Color(0.223529, 0.239216, 0.301961, 1)
 [node name="List_Empty" type="Label" parent="ListPanel" unique_id=1390470448]
 layout_mode = 0
 offset_left = 160.0
-offset_top = 320.0
+offset_top = 380.0
 offset_right = 1100.0
-offset_bottom = 356.0
+offset_bottom = 416.0
 theme_override_colors/font_color = Color(0.478431, 0.505882, 0.580392, 1)
 theme_override_font_sizes/font_size = 22
 text = "（暂无测试项目）"
+
+[node name="Btn_Enter_World" type="Button" parent="ListPanel" unique_id=2100000010]
+layout_mode = 0
+offset_left = 160.0
+offset_top = 312.0
+offset_right = 1260.0
+offset_bottom = 368.0
+text = "3D 测试场景——进入空间地图"
 
 [node name="Item_0" type="Label" parent="ListPanel" unique_id=1045273875]
 visible = false
@@ -269,6 +290,72 @@ offset_bottom = 592.0
 theme_override_colors/font_color = Color(0.478431, 0.505882, 0.580392, 1)
 theme_override_font_sizes/font_size = 16
 text = "（滚动结束后自动关闭）"
+
+[node name="WorldPanel" type="Control" parent="." unique_id=2100000020]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Btn_New_Entity" type="Button" parent="WorldPanel" unique_id=2100000021]
+layout_mode = 0
+offset_left = 30.0
+offset_top = 30.0
+offset_right = 270.0
+offset_bottom = 86.0
+text = "创建新单位"
+
+[node name="Btn_Delete_All" type="Button" parent="WorldPanel" unique_id=2100000022]
+layout_mode = 0
+offset_left = 30.0
+offset_top = 96.0
+offset_right = 270.0
+offset_bottom = 152.0
+text = "删除所有单位"
+
+[node name="Btn_Back_List" type="Button" parent="WorldPanel" unique_id=2100000023]
+layout_mode = 0
+offset_left = 30.0
+offset_top = 162.0
+offset_right = 270.0
+offset_bottom = 218.0
+text = "返回测试项目"
+
+[node name="Btn_Cam_Up" type="Button" parent="WorldPanel" unique_id=2100000024]
+layout_mode = 0
+offset_left = 1560.0
+offset_top = 780.0
+offset_right = 1760.0
+offset_bottom = 830.0
+text = "镜头上移"
+
+[node name="Btn_Cam_Down" type="Button" parent="WorldPanel" unique_id=2100000025]
+layout_mode = 0
+offset_left = 1560.0
+offset_top = 900.0
+offset_right = 1760.0
+offset_bottom = 950.0
+text = "镜头下移"
+
+[node name="Btn_Cam_Left" type="Button" parent="WorldPanel" unique_id=2100000026]
+layout_mode = 0
+offset_left = 1440.0
+offset_top = 840.0
+offset_right = 1640.0
+offset_bottom = 890.0
+text = "镜头左移"
+
+[node name="Btn_Cam_Right" type="Button" parent="WorldPanel" unique_id=2100000027]
+layout_mode = 0
+offset_left = 1680.0
+offset_top = 840.0
+offset_right = 1880.0
+offset_bottom = 890.0
+text = "镜头右移"
 
 [node name="Btn_Quit" type="Button" parent="." unique_id=1404625054]
 layout_mode = 0

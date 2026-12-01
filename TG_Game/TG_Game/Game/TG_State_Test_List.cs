@@ -57,13 +57,19 @@ namespace TG_Game
         }
 
         /// <summary>
-        /// 每帧推进——返回主菜单的意图到手即换态。
+        /// 每帧推进——进入 3D 场景优先，其次返主菜单；换态由本态发起。
         /// </summary>
         /// <param name="span">本帧入参。</param>
         public override void Tick(Frame_Span span)
         {
             Span<int> ticks = span.Data.Get_Int(TG_Data_Ids.Block_Test_List_Ticks);
             ticks[0] = ticks[0] + 1;
+            if (span.Data.Get_Int(TG_Data_Ids.Block_World_Cmd)[TG_Data_Ids.World_Cmd_Enter] != 0)
+            {
+                span.Data.Get_Int(TG_Data_Ids.Block_World_Cmd)[TG_Data_Ids.World_Cmd_Enter] = 0;
+                _core.Create_State(TG_State_World.Key);
+                return;
+            }
             if (span.Data.Get_Int_Read(TG_Data_Ids.Block_Intent_Flags)[TG_Data_Ids.Intent_Back_Main] == 0)
             {
                 return;
