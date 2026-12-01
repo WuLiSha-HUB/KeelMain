@@ -1,13 +1,13 @@
 ﻿using System.Globalization;
 using Keel_Tree;
 
-namespace Keel_Main
+namespace Keel_Runtime
 {
     /// <summary>
     /// 最小日志单元——内核日志队列的元素，四字段全为文本，纯值语义。
     /// 时间戳与级别在写入时定形，此后不再变化。
     /// </summary>
-    internal readonly struct Log_Entry
+    public readonly struct KRT_Log_Entry
     {
         /// <summary>
         /// 事实帧号——写入时所在帧；帧外写入为 null（条目行该段留空）。
@@ -42,7 +42,7 @@ namespace Keel_Main
         /// <param name="level_text">级别文本。</param>
         /// <param name="from">来源标识。</param>
         /// <param name="context">日志内容。</param>
-        public Log_Entry(int? frame_index, string time_text, string level_text, string from, string context)
+        public KRT_Log_Entry(int? frame_index, string time_text, string level_text, string from, string context)
         {
             _frame_index = frame_index;
             _time_text = time_text;
@@ -117,13 +117,13 @@ namespace Keel_Main
         {
             int count = 0;
             int part = 0;
-            string safe_level = Format_Chars.Sanitize(_level_text, out part);
+            string safe_level = KRT_Format_Chars.Sanitize(_level_text, out part);
             count = count + part;
-            string safe_time = Format_Chars.Sanitize(_time_text, out part);
+            string safe_time = KRT_Format_Chars.Sanitize(_time_text, out part);
             count = count + part;
-            string safe_from = Format_Chars.Sanitize(_from, out part);
+            string safe_from = KRT_Format_Chars.Sanitize(_from, out part);
             count = count + part;
-            string safe_context = Format_Chars.Sanitize(_context, out part);
+            string safe_context = KRT_Format_Chars.Sanitize(_context, out part);
             count = count + part;
             sanitized_count = count;
             string frame_text = string.Empty;

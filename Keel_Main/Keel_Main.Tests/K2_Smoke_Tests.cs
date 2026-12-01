@@ -500,7 +500,7 @@ namespace Keel_Main.Tests
         public void Control_Plane_Should_Log_Create_And_Destroy()
         {
             K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
-            K_Log log = (K_Log)core.Log;
+            KRT_Log log = (KRT_Log)core.Log;
 
             // 空入参——四类创建一律拒绝
             I_State_Unit null_state = null!;

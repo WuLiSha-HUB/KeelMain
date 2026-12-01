@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Keel_Runtime</RootNamespace>
+    <AssemblyName>Keel_Runtime</AssemblyName>
+  </PropertyGroup>
+
+  <!-- 环境层只依赖生态契约；🔴 不得引 Keel_Main（成环即拒） -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Keel_Tree\Keel_Tree\Keel_Tree.csproj" />
+  </ItemGroup>
+
+</Project>

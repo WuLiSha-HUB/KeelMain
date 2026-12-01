@@ -5,14 +5,14 @@ using System.IO;
 using System.Threading;
 using Keel_Tree;
 
-namespace Keel_Main
+namespace Keel_Runtime
 {
     /// <summary>
     /// 观测发现层——把本内核实例登记进观测目录，供 console 跨进程发现。
     /// 启动写一次实例卡 `<pid>_<序号>.card`，Dispose 删卡；卡只是发现信息（去哪连），
     /// 活性由消费侧按本机进程表判定（同机同用户，不做远端假设）。
     /// </summary>
-    internal sealed class Observation_Registry : IDisposable
+    public sealed class KRT_Obs_Registry : IDisposable
     {
         /// <summary>
         /// 观测目录主根名——Keel 系列用户目录。
@@ -64,7 +64,7 @@ namespace Keel_Main
         /// </summary>
         /// <param name="log">统一出声出口。</param>
         /// <param name="file_io">文件 IO——文件访问一律经它（IO 单点）。</param>
-        public Observation_Registry(I_Log log, I_File_IO file_io)
+        public KRT_Obs_Registry(I_Log log, I_File_IO file_io)
         {
             _log = log;
             _file_io = file_io;
@@ -133,7 +133,7 @@ namespace Keel_Main
         /// </summary>
         private void Write_Card()
         {
-            Observation_Card card = new Observation_Card();
+            KRT_Obs_Card card = new KRT_Obs_Card();
             card.Pid = Environment.ProcessId;
             card.Process_Name = Resolve_Process_Name();
             card.Start_Time_Ms = _start_time_ms;

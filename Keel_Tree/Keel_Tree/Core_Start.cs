@@ -33,26 +33,48 @@ namespace Keel_Tree
         }
 
         /// <summary>
+        /// 启动首态的 key——新局使用（首态按 key 从会话注册表构造）；复原时为 null
+        /// （首态由快照的 `#Units` 段重建）。
+        /// </summary>
+        public string? State_Key
+        {
+            get;
+        }
+
+        /// <summary>
         /// 构造起点。
         /// </summary>
         /// <param name="kind">起点种类。</param>
         /// <param name="seed">随机数种子。</param>
+        /// <param name="state_key">启动首态的 key。</param>
         /// <param name="snapshot">状态快照。</param>
-        private Core_Start(Core_Start_Kind kind, string? seed, Core_Snapshot snapshot)
+        private Core_Start(Core_Start_Kind kind, string? seed, string? state_key, Core_Snapshot snapshot)
         {
             Kind = kind;
             Seed = seed;
+            State_Key = state_key;
             Snapshot = snapshot;
         }
 
         /// <summary>
-        /// 新局起点——由种子派生初始状态。
+        /// 新局起点——由种子派生初始状态，首态按 key 从会话注册表构造。
         /// </summary>
         /// <param name="seed">随机数种子；空串 / null 映射为固定串 unset。</param>
+        /// <param name="state_key">启动首态的 key（注册表登记的序列化名）。</param>
+        /// <returns>起点。</returns>
+        public static Core_Start New_Game(string? seed, string state_key)
+        {
+            return new Core_Start(Core_Start_Kind.New_Game, seed, state_key, default(Core_Snapshot));
+        }
+
+        /// <summary>
+        /// 新局起点（无首态 key）——过渡形态，迁移期保留；首态将由内核按空 key 处理。
+        /// </summary>
+        /// <param name="seed">随机数种子。</param>
         /// <returns>起点。</returns>
         public static Core_Start New_Game(string? seed)
         {
-            return new Core_Start(Core_Start_Kind.New_Game, seed, default(Core_Snapshot));
+            return new Core_Start(Core_Start_Kind.New_Game, seed, null, default(Core_Snapshot));
         }
 
         /// <summary>
@@ -62,7 +84,7 @@ namespace Keel_Tree
         /// <returns>起点。</returns>
         public static Core_Start From_Snapshot(Core_Snapshot snapshot)
         {
-            return new Core_Start(Core_Start_Kind.From_Snapshot, null, snapshot);
+            return new Core_Start(Core_Start_Kind.From_Snapshot, null, null, snapshot);
         }
     }
 }

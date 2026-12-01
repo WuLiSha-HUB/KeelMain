@@ -19,10 +19,7 @@ namespace TG_Game
         /// </summary>
         private readonly I_Data_Space _data;
 
-        /// <summary>
-        /// 被 Tick 的帧数。
-        /// </summary>
-        private int _ticks;
+
 
         /// <summary>
         /// 构造列表态。
@@ -52,7 +49,8 @@ namespace TG_Game
         /// <param name="span">本帧入参。</param>
         public override void Tick(Frame_Span span)
         {
-            _ticks = _ticks + 1;
+            Span<int> ticks = span.Data.Get_Int(TG_Data_Ids.Block_Test_List_Ticks);
+            ticks[0] = ticks[0] + 1;
             if (span.Data.Get_Int_Read(TG_Data_Ids.Block_Intent_Flags)[TG_Data_Ids.Intent_Back_Main] == 0)
             {
                 return;
@@ -85,7 +83,8 @@ namespace TG_Game
                     filled = filled + 1;
                 }
             }
-            return "#state.test_list\n阶段:Test_List\n驻留帧数:" + _ticks.ToString() + "\n条目数:" + filled.ToString() + "\n";
+            ReadOnlySpan<int> ticks = _data.Get_Int_Read(TG_Data_Ids.Block_Test_List_Ticks);
+            return "#state.test_list\n阶段:Test_List\n驻留帧数:" + ticks[0].ToString() + "\n条目数:" + filled.ToString() + "\n";
         }
     }
 }

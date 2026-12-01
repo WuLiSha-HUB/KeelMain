@@ -1,4 +1,5 @@
-﻿using Keel_Tree;
+﻿using System;
+using Keel_Tree;
 
 namespace TG_Game
 {
@@ -13,10 +14,7 @@ namespace TG_Game
         /// </summary>
         private readonly I_Core _core;
 
-        /// <summary>
-        /// 被 Tick 的帧数——只用于证明它被独占调用。
-        /// </summary>
-        private int _ticks;
+
 
         /// <summary>
         /// 构造主菜单态。
@@ -44,7 +42,8 @@ namespace TG_Game
         /// <param name="span">本帧入参。</param>
         public override void Tick(Frame_Span span)
         {
-            _ticks = _ticks + 1;
+            Span<int> ticks = span.Data.Get_Int(TG_Data_Ids.Block_Main_Menu_Ticks);
+            ticks[0] = ticks[0] + 1;
             if (Consume(span, TG_Data_Ids.Intent_Open_List) == true)
             {
                 _core.Create(new TG_State_Test_List(_core, span.Data));
@@ -71,7 +70,8 @@ namespace TG_Game
         /// <returns>View 串。</returns>
         public override string Get_View()
         {
-            return "#state.main_menu\n阶段:Main_Menu\n驻留帧数:" + _ticks.ToString() + "\n";
+            ReadOnlySpan<int> ticks = _core.Data.Get_Int_Read(TG_Data_Ids.Block_Main_Menu_Ticks);
+            return "#state.main_menu\n阶段:Main_Menu\n驻留帧数:" + ticks[0].ToString() + "\n";
         }
 
         /// <summary>

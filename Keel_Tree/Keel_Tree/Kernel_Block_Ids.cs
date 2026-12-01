@@ -11,5 +11,10 @@
         /// 随机源状态块——1 个 long（算法状态）；随整区打包搬移，复原后随机序列自该状态接续。
         /// </summary>
         public const int Random_State = -1;
+
+        /// <summary>
+        /// 单元实例号水位块——1 个 int（下一个可用的 Unit_ID）；随整区打包搬移，复原后自该水位续发。
+        /// </summary>
+        public const int Unit_Id_Watermark = -2;
     }
 }

@@ -18,9 +18,9 @@ namespace Keel_Main.Tests
         public void Index_Should_Assign_Incrementing_Ids()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Run_Dir first = new K_Run_Dir(io, true);
-            K_Run_Dir second = new K_Run_Dir(io, true);
-            K_Run_Dir third = new K_Run_Dir(io, true);
+            KRT_Run_Dir first = new KRT_Run_Dir(io, true);
+            KRT_Run_Dir second = new KRT_Run_Dir(io, true);
+            KRT_Run_Dir third = new KRT_Run_Dir(io, true);
 
             Assert.StartsWith("0001_", Path.GetFileName(first.Run_Dir_Path));
             Assert.StartsWith("0002_", Path.GetFileName(second.Run_Dir_Path));
@@ -43,7 +43,7 @@ namespace Keel_Main.Tests
             string root = Root_Path(io);
             io.Create_Directory(root);
             Seed_Index(io, 110, true);
-            K_Run_Dir run = new K_Run_Dir(io, true);
+            KRT_Run_Dir run = new KRT_Run_Dir(io, true);
 
             Assert.Equal(10, run.Clean_Deleted_Count);
             Assert.Equal(0, run.Clean_Skipped_Count);
@@ -62,7 +62,7 @@ namespace Keel_Main.Tests
             string root = Root_Path(io);
             io.Create_Directory(root);
             Seed_Index(io, 110, false);
-            K_Run_Dir run = new K_Run_Dir(io, true);
+            KRT_Run_Dir run = new KRT_Run_Dir(io, true);
 
             Assert.Equal(0, run.Clean_Deleted_Count);
             Assert.Equal(10, run.Clean_Skipped_Count);
@@ -80,7 +80,7 @@ namespace Keel_Main.Tests
             io.Create_Directory(root);
             io.Create_Directory(Path.Combine(root, "0005_20261127_120000"));
             io.Create_Directory(Path.Combine(root, "0007_20261127_120000"));
-            K_Run_Dir run = new K_Run_Dir(io, true);
+            KRT_Run_Dir run = new KRT_Run_Dir(io, true);
 
             Assert.StartsWith("0008_", Path.GetFileName(run.Run_Dir_Path));
             string index = io.Read_Text(Root_Index_Path(io));
@@ -99,7 +99,7 @@ namespace Keel_Main.Tests
             io.Create_Directory(root);
             io.Create_Directory(Path.Combine(root, "20261127_142117"));
             io.Create_Directory(Path.Combine(root, "20261127_142117_2"));
-            K_Run_Dir run = new K_Run_Dir(io, true);
+            KRT_Run_Dir run = new KRT_Run_Dir(io, true);
 
             Assert.StartsWith("0001_", Path.GetFileName(run.Run_Dir_Path));
             string index = io.Read_Text(Root_Index_Path(io));
@@ -126,7 +126,7 @@ namespace Keel_Main.Tests
             io.Write_Text(Root_Index_Path(io), string.Join("\n", lines) + "\n");
             io.Create_Directory(Path.Combine(root, "0003_20261127_120000"));
 
-            K_Run_Dir run = new K_Run_Dir(io, true);
+            KRT_Run_Dir run = new KRT_Run_Dir(io, true);
 
             Assert.StartsWith("0009_", Path.GetFileName(run.Run_Dir_Path));
             string index = io.Read_Text(Root_Index_Path(io));
@@ -142,7 +142,7 @@ namespace Keel_Main.Tests
         public void Disabled_Should_Not_Create_Directory()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Run_Dir run = new K_Run_Dir(io, false);
+            KRT_Run_Dir run = new KRT_Run_Dir(io, false);
 
             Assert.Equal(string.Empty, run.Run_Dir_Path);
             Assert.False(io.Directory_Exists(Root_Path(io)));

@@ -2,13 +2,13 @@
 using System.Text;
 using Keel_Tree;
 
-namespace Keel_Main
+namespace Keel_Runtime
 {
     /// <summary>
     /// 观测实例卡——发现层的一张卡：一个内核实例的身份与通道地址。
     /// 值语义；序列化为规范格式（版本头 + 卡标题 + KV 行，值经保留字符替换）。
     /// </summary>
-    internal struct Observation_Card
+    public struct KRT_Obs_Card
     {
         /// <summary>
         /// 进程 ID。
@@ -37,12 +37,12 @@ namespace Keel_Main
         public string To_Text()
         {
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Obs_Card);
-            K_Text.Append_Title(builder, Format_Keys.Title_Card, string.Empty);
-            K_Text.Append_Value(builder, Format_Keys.Pid_Key, Pid.ToString(CultureInfo.InvariantCulture));
-            K_Text.Append_Value(builder, Format_Keys.Process_Name_Key, Safe_Value(Process_Name));
-            K_Text.Append_Value(builder, Format_Keys.Start_Time_Ms_Key, Start_Time_Ms.ToString(CultureInfo.InvariantCulture));
-            K_Text.Append_Value(builder, Format_Keys.Pipe_Name_Key, Safe_Value(Pipe_Name));
+            KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Obs_Card);
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Card, string.Empty);
+            KRT_Text.Append_Value(builder, Format_Keys.Pid_Key, Pid.ToString(CultureInfo.InvariantCulture));
+            KRT_Text.Append_Value(builder, Format_Keys.Process_Name_Key, Safe_Value(Process_Name));
+            KRT_Text.Append_Value(builder, Format_Keys.Start_Time_Ms_Key, Start_Time_Ms.ToString(CultureInfo.InvariantCulture));
+            KRT_Text.Append_Value(builder, Format_Keys.Pipe_Name_Key, Safe_Value(Pipe_Name));
             return builder.ToString();
         }
 
@@ -58,7 +58,7 @@ namespace Keel_Main
             {
                 source = text;
             }
-            return Format_Chars.Sanitize(source, out _);
+            return KRT_Format_Chars.Sanitize(source, out _);
         }
     }
 }

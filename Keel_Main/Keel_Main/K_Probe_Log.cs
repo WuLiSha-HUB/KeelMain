@@ -153,9 +153,9 @@ namespace Keel_Main
             lock (_lock)
             {
                 StringBuilder builder = new StringBuilder();
-                K_Text.Append_Version_Head(builder, Format_Keys.Kind_Probe_Log);
-                K_Text.Append_Title(builder, Format_Keys.Title_Probe, string.Empty);
-                K_Text.Append_Value(builder, Format_Keys.Entry_Count_Key, _entries.Count.ToString());
+                KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Probe_Log);
+                KRT_Text.Append_Title(builder, Format_Keys.Title_Probe, string.Empty);
+                KRT_Text.Append_Value(builder, Format_Keys.Entry_Count_Key, _entries.Count.ToString());
                 for (int i = 0; i < _entries.Count; i = i + 1)
                 {
                     builder.Append(_entries[i]);
@@ -221,10 +221,10 @@ namespace Keel_Main
         private static string Build_Head(int label, string kind_name, int frame_index)
         {
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Title(builder, "Entry", string.Empty);
-            K_Text.Append_Value(builder, "Label", label.ToString());
-            K_Text.Append_Value(builder, "Kind_Name", kind_name);
-            K_Text.Append_Value(builder, Format_Keys.Frame_Index_Key, frame_index.ToString());
+            KRT_Text.Append_Title(builder, "Entry", string.Empty);
+            KRT_Text.Append_Value(builder, "Label", label.ToString());
+            KRT_Text.Append_Value(builder, "Kind_Name", kind_name);
+            KRT_Text.Append_Value(builder, Format_Keys.Frame_Index_Key, frame_index.ToString());
             return builder.ToString();
         }
         /// <summary>

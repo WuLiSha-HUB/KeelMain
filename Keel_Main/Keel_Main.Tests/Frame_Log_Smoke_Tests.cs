@@ -18,7 +18,7 @@ namespace Keel_Main.Tests
         {
             File_IO_Fake io = new File_IO_Fake();
             Log_Fake log = new Log_Fake();
-            K_Frame_Log frame_log = new K_Frame_Log(io, log, true, "MEM/run");
+            KRT_Frame_Log frame_log = new KRT_Frame_Log(io, log, true, "MEM/run");
 
             frame_log.Append(0, default(Frame_Row));
 
@@ -53,7 +53,7 @@ namespace Keel_Main.Tests
         {
             File_IO_Fake io = new File_IO_Fake();
             Log_Fake log = new Log_Fake();
-            K_Frame_Log frame_log = new K_Frame_Log(io, log, true, "MEM/run");
+            KRT_Frame_Log frame_log = new KRT_Frame_Log(io, log, true, "MEM/run");
 
             frame_log.Write_Head_Once("host_demo", 16, 1000, 400);
             frame_log.Write_Head_Once("ignored", 32, 1, 1);
@@ -99,7 +99,7 @@ namespace Keel_Main.Tests
             core.Push_Frames(rows);
             core.Dispose();
 
-            K_Log log = (K_Log)core.Log;
+            KRT_Log log = (KRT_Log)core.Log;
             int count;
             string text = log.Pull_Logs(out count);
             Assert.Contains("内核启动", text);

@@ -285,8 +285,13 @@
         /// </summary>
         public const string Title_Snapshot = "Snapshot";
         /// <summary>
-        /// 标题名：单元清单段——快照内的单元面（本期预留、写空；单元重建机制为后续项）。
+        /// 标题名：单元清单段——快照内的单元面（每个存活单元一行，键为 <see cref="Unit_Key"/>）。
         /// </summary>
         public const string Title_Units = "Units";
+
+        /// <summary>
+        /// 键名：单元行（快照 `#Units` 段——`key|Unit_ID|Type_ID|类别`）。
+        /// </summary>
+        public const string Unit_Key = "Unit";
     }
 }

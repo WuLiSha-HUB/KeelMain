@@ -206,7 +206,7 @@ namespace Keel_Main
         /// <summary>
         /// 内核日志模块——统一出声出口的实现，兼任日志队列、游标与落盘。
         /// </summary>
-        private K_Log _log;
+        private KRT_Log _log;
 
         /// <summary>
         /// 当前正在执行的帧号——帧内写日志时条目带它，帧外为 null。
@@ -215,16 +215,16 @@ namespace Keel_Main
         /// <summary>
         /// 观测模块——挂在内核上的附属模块，帧末运行、对内核只读。
         /// </summary>
-        private K_Observation _observation;
+        private KRT_Observation _observation;
         /// <summary>
         /// 帧落盘模块——滚动窗口回收帧的稀疏落盘；接入关时不落盘、不写文件。
         /// </summary>
-        private K_Frame_Log _frame_log;
+        private KRT_Frame_Log _frame_log;
 
         /// <summary>
         /// 运行目录管理——本次运行的产物根与索引；接入关时不出目录。
         /// </summary>
-        private readonly K_Run_Dir _run_dir;
+        private readonly KRT_Run_Dir _run_dir;
 
         /// <summary>
         /// 构造内核实例——宿主只做三件事：new 内核、给起点、推帧读 View。
@@ -233,7 +233,7 @@ namespace Keel_Main
         /// <param name="observation">是否接入观测网络——每个 new 点显式声明（接入关 = 零观测开销）。</param>
         /// <param name="boot">启动态——内核的起点；null 即抛异常。</param>
         /// <param name="start">启动起点——新局（种子）或复原（快照）。</param>
-        public K_Core(bool observation, I_Boot_State boot, Core_Start start) : this(observation, boot, start, new File_IO())
+        public K_Core(bool observation, I_Boot_State boot, Core_Start start) : this(observation, boot, start, new KRT_File_IO())
         {
         }
 
@@ -253,11 +253,11 @@ namespace Keel_Main
             _pool_lock = new object();
             _frame_pool = new List<Frame_Row>();
             _wake = new AutoResetEvent(false);
-            _run_dir = new K_Run_Dir(file_io, observation);
+            _run_dir = new KRT_Run_Dir(file_io, observation);
             _log_frame_index = null;
-            _log = new K_Log(file_io, observation, _run_dir.Run_Dir_Path, Get_Log_Frame_Index);
+            _log = new KRT_Log(file_io, observation, _run_dir.Run_Dir_Path, Get_Log_Frame_Index);
             file_io.Set_Log(_log);
-            _frame_log = new K_Frame_Log(file_io, _log, observation, _run_dir.Run_Dir_Path);
+            _frame_log = new KRT_Frame_Log(file_io, _log, observation, _run_dir.Run_Dir_Path);
             Report_Run_Dir();
             _data = new Data_Space(Is_Frame_Idle, Is_Stopped, _log);
             _data.Add_Block_Long(Kernel_Block_Ids.Random_State, 1, "随机源状态");
@@ -283,7 +283,7 @@ namespace Keel_Main
             _no_accept = false;
             _disposed = false;
             _state = Keel_Tree.Core_State.Stopped;
-            _observation = new K_Observation(this, _log, file_io, observation);
+            _observation = new KRT_Observation(this, _log, file_io, observation);
             _observation.Start();
             // [启动阶段] 内核服务单元与启动 state 自建——内核行为不依赖外部
             Create(_core_service);
@@ -389,7 +389,7 @@ namespace Keel_Main
         /// <summary>
         /// 观测模块——同程序集可见；通道挂载前读它取最近采集。
         /// </summary>
-        internal K_Observation Observation
+        internal KRT_Observation Observation
         {
             get
             {
@@ -895,17 +895,17 @@ namespace Keel_Main
                 random_seed = _random_seed;
             }
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Core_Info);
-            K_Text.Append_Title(builder, Format_Keys.Title_Core, string.Empty);
-            K_Text.Append_Safe_Value(builder, "Run_State", run_state, _log, "Keel_Core");
-            K_Text.Append_Safe_Value(builder, "Frame_Index", frame_index.ToString(), _log, "Keel_Core");
-            K_Text.Append_Safe_Value(builder, "Pending_Count", pending_count.ToString(), _log, "Keel_Core");
-            K_Text.Append_Safe_Value(builder, "Pool_Watermark", pool_watermark.ToString(), _log, "Keel_Core");
-            K_Text.Append_Safe_Value(builder, "Step_Ms", Step_Ms_Value.ToString(), _log, "Keel_Core");
-            K_Text.Append_Safe_Value(builder, "Frame_Cost_Ns", frame_cost_ns.ToString(), _log, "Keel_Core");
-            K_Text.Append_Safe_Value(builder, "Frame_Cost_Avg_Ns", frame_cost_avg_ns.ToString(), _log, "Keel_Core");
-            K_Text.Append_Safe_Value(builder, "Frame_Cost_Max_Ns", frame_cost_max_ns.ToString(), _log, "Keel_Core");
-            K_Text.Append_Safe_Value(builder, "Random_Seed", random_seed, _log, "Keel_Core");
+            KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Core_Info);
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Core, string.Empty);
+            KRT_Text.Append_Safe_Value(builder, "Run_State", run_state, _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Frame_Index", frame_index.ToString(), _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Pending_Count", pending_count.ToString(), _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Pool_Watermark", pool_watermark.ToString(), _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Step_Ms", Step_Ms_Value.ToString(), _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Frame_Cost_Ns", frame_cost_ns.ToString(), _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Frame_Cost_Avg_Ns", frame_cost_avg_ns.ToString(), _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Frame_Cost_Max_Ns", frame_cost_max_ns.ToString(), _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Random_Seed", random_seed, _log, "Keel_Core");
             Append_Units_Section(builder);
             return builder.ToString();
         }
@@ -915,18 +915,18 @@ namespace Keel_Main
         /// <param name="builder">目标缓冲。</param>
         private void Append_Units_Section(StringBuilder builder)
         {
-            K_Text.Append_Title(builder, "Units", string.Empty);
+            KRT_Text.Append_Title(builder, "Units", string.Empty);
             Append_Unit_Line(builder, "State", _state_table.Current);
-            K_Text.Append_Safe_Value(builder, "Modal_Count", _modal.Count.ToString(), _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Modal_Count", _modal.Count.ToString(), _log, "Keel_Core");
             Append_Unit_Line(builder, "Modal_Top", _modal.Top);
             IReadOnlyList<I_Cats_Unit> cats = _cats.Units;
-            K_Text.Append_Safe_Value(builder, "Cats_Count", cats.Count.ToString(), _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Cats_Count", cats.Count.ToString(), _log, "Keel_Core");
             for (int i = 0; i < cats.Count; i = i + 1)
             {
                 Append_Unit_Line(builder, "Cats", cats[i]);
             }
             IReadOnlyList<I_Dogs_Unit> dogs = _dogs.Units;
-            K_Text.Append_Safe_Value(builder, "Dogs_Count", dogs.Count.ToString(), _log, "Keel_Core");
+            KRT_Text.Append_Safe_Value(builder, "Dogs_Count", dogs.Count.ToString(), _log, "Keel_Core");
             for (int i = 0; i < dogs.Count; i = i + 1)
             {
                 Append_Unit_Line(builder, "Dogs", dogs[i]);
@@ -942,14 +942,14 @@ namespace Keel_Main
         {
             if (unit == null)
             {
-                K_Text.Append_Value(builder, key, string.Empty);
+                KRT_Text.Append_Value(builder, key, string.Empty);
                 return;
             }
             string[] parts = new string[3];
             parts[0] = unit.Unit_Name;
             parts[1] = unit.Unit_ID.ToString();
             parts[2] = unit.Type_ID.ToString();
-            K_Text.Append_Safe_Values(builder, key, parts, _log, "Keel_Core");
+            KRT_Text.Append_Safe_Values(builder, key, parts, _log, "Keel_Core");
         }
 
         /// <summary>
@@ -1194,9 +1194,9 @@ namespace Keel_Main
             }
             _view_dirty = false;
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Frame_View);
-            K_Text.Append_Title(builder, Format_Keys.Title_Frame, string.Empty);
-            K_Text.Append_Value(builder, Format_Keys.Frame_Index_Key, frame_index.ToString());
+            KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Frame_View);
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Frame, string.Empty);
+            KRT_Text.Append_Value(builder, Format_Keys.Frame_Index_Key, frame_index.ToString());
             Append_Unit_Views(builder);
             string text = builder.ToString();
             lock (_pool_lock)

@@ -55,6 +55,9 @@ namespace TG_Game
             _core.Data.Add_Block_Bool(TG_Data_Ids.Block_Window_Visible, 1, "人员信息窗口可见");
             _core.Data.Add_Block_Str(TG_Data_Ids.Block_Test_Items, TG_Data_Ids.Item_Slot_Count, "测试项目条目");
             _core.Data.Add_Block_Int(TG_Data_Ids.Block_Intent_Flags, 4, "命令意图标志");
+            _core.Data.Add_Block_Int(TG_Data_Ids.Block_Main_Menu_Ticks, 1, "主菜单驻留帧数");
+            _core.Data.Add_Block_Int(TG_Data_Ids.Block_Test_List_Ticks, 1, "测试列表驻留帧数");
+            _core.Data.Add_Block_Int(TG_Data_Ids.Block_Modal_Frames, 1, "信息模态滚动帧计数");
             // [段2] 建装置——指令处理者随创建自动登记
             _core.Create(new TG_Cmd_Unit());
             // [段3] 拉起首态——自身让位

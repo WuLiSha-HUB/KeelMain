@@ -221,7 +221,7 @@ namespace Keel_Main
         public string Get_Space_Info()
         {
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Space_Info);
+            KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Space_Info);
             Append_Section<int>(builder, Format_Keys.Title_Space_Int, _int_blocks);
             Append_Section<long>(builder, Format_Keys.Title_Space_Long, _long_blocks);
             Append_Section<bool>(builder, Format_Keys.Title_Space_Bool, _bool_blocks);
@@ -240,9 +240,9 @@ namespace Keel_Main
                 throw new InvalidOperationException("整区打包只在帧外允许（有帧正在执行）");
             }
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Data_Pack);
-            K_Text.Append_Title(builder, Format_Keys.Title_Pack, string.Empty);
-            K_Text.Append_Value(builder, Format_Keys.Block_Count_Key, _notes.Count.ToString());
+            KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Data_Pack);
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Pack, string.Empty);
+            KRT_Text.Append_Value(builder, Format_Keys.Block_Count_Key, _notes.Count.ToString());
             Append_Pack_Section<int>(builder, Format_Keys.Title_Space_Int, _int_blocks);
             Append_Pack_Section<long>(builder, Format_Keys.Title_Space_Long, _long_blocks);
             Append_Pack_Section<bool>(builder, Format_Keys.Title_Space_Bool, _bool_blocks);
@@ -277,9 +277,9 @@ namespace Keel_Main
             {
                 return parse_result;
             }
-            if (string.Equals(K_Text.Get_Major(protocol), K_Text.Get_Major(K_Text.Protocol_Text), StringComparison.Ordinal) == false)
+            if (string.Equals(KRT_Text.Get_Major(protocol), KRT_Text.Get_Major(KRT_Text.Protocol_Text), StringComparison.Ordinal) == false)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 协议不兼容 ｜ pack=" + protocol + " ｜ current=" + K_Text.Protocol_Text);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 协议不兼容 ｜ pack=" + protocol + " ｜ current=" + KRT_Text.Protocol_Text);
                 return Unpack_Result.Unpack_Fail_Protocol;
             }
             if (declared_count != _notes.Count)
@@ -323,7 +323,7 @@ namespace Keel_Main
         /// <param name="blocks">目标类型块表。</param>
         private void Append_Pack_Section<T>(StringBuilder builder, string section_name, Dictionary<int, T[]> blocks)
         {
-            K_Text.Append_Title(builder, section_name, string.Empty);
+            KRT_Text.Append_Title(builder, section_name, string.Empty);
             List<int> keys = new List<int>(blocks.Keys);
             keys.Sort();
             for (int i = 0; i < keys.Count; i = i + 1)
@@ -335,7 +335,7 @@ namespace Keel_Main
                 {
                     texts[j] = Value_To_Text<T>(values[j]);
                 }
-                K_Text.Append_Safe_Values(builder, keys[i].ToString(), texts, _log, "Data_Space");
+                KRT_Text.Append_Safe_Values(builder, keys[i].ToString(), texts, _log, "Data_Space");
             }
         }
         /// <summary>
@@ -456,14 +456,14 @@ namespace Keel_Main
                     continue;
                 }
                 string title;
-                if (K_Text.Try_Parse_Title(line, out title) == true)
+                if (KRT_Text.Try_Parse_Title(line, out title) == true)
                 {
                     section = title;
                     continue;
                 }
                 string key;
                 string value;
-                if (K_Text.Try_Split_Key_Value(line, out key, out value) == false)
+                if (KRT_Text.Try_Split_Key_Value(line, out key, out value) == false)
                 {
                     _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 行无键值分隔 ｜ line=" + (i + 1).ToString());
                     return Unpack_Result.Unpack_Fail_Format;
@@ -599,7 +599,7 @@ namespace Keel_Main
             }
             foreach (int block_id in blocks.Keys)
             {
-                string[] parts = K_Text.Split_Values(raw[block_id]);
+                string[] parts = KRT_Text.Split_Values(raw[block_id]);
                 if (parts.Length != blocks[block_id].Length)
                 {
                     _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 长度不符 ｜ section=" + section_name + " ｜ id=" + block_id.ToString() + " ｜ expected=" + blocks[block_id].Length.ToString() + " ｜ actual=" + parts.Length.ToString());
@@ -687,12 +687,12 @@ namespace Keel_Main
         /// <param name="blocks">目标类型块表。</param>
         private void Append_Section<T>(StringBuilder builder, string section_name, Dictionary<int, T[]> blocks)
         {
-            K_Text.Append_Title(builder, section_name, string.Empty);
+            KRT_Text.Append_Title(builder, section_name, string.Empty);
             List<int> keys = new List<int>(blocks.Keys);
             keys.Sort();
             for (int i = 0; i < keys.Count; i = i + 1)
             {
-                K_Text.Append_Safe_Value(builder, keys[i].ToString(), _notes[keys[i]], _log, "Data_Space");
+                KRT_Text.Append_Safe_Value(builder, keys[i].ToString(), _notes[keys[i]], _log, "Data_Space");
             }
         }
     }

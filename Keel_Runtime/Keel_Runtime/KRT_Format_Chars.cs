@@ -1,4 +1,4 @@
-﻿namespace Keel_Main
+﻿namespace Keel_Runtime
 {
     /// <summary>
     /// 保留字符表——五个顶层符号与换行族禁入 KV 的键与值。
@@ -6,7 +6,7 @@
     /// 替换有损（回读不等原值），故命中必须出声 + 计数——由调用方执行。
     /// 格式规范 → design-persist.md §五。
     /// </summary>
-    internal static class Format_Chars
+    public static class KRT_Format_Chars
     {
         /// <summary>
         /// 保留字符集（ASCII 原字符）。

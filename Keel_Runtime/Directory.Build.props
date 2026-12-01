@@ -1,0 +1,12 @@
+<Project>
+
+  <!-- Keel_Runtime 项目级构建属性：引入仓库根公共属性，自设版本。
+       🔴 根文件不会被自动合并——必须显式 Import，否则 LangVersion / Nullable 等全部失效。 -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- 运行环境独立演进：宿主可直接升级环境层，不动内核 -->
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+</Project>

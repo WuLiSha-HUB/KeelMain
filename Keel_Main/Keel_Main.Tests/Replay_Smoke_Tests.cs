@@ -20,7 +20,7 @@ namespace Keel_Main.Tests
             string dir = "MEM/run";
             io.Create_Directory(dir);
             string path = System.IO.Path.Combine(dir, "frames.txt");
-            io.Write_Text(path, "#Keel\nProtocol:" + K_Text.Protocol_Text + "\nKind:Frame_Log\n#3\nSlot:0|0|131074|7|0\n#5\nAxis:1|500\n");
+            io.Write_Text(path, "#Keel\nProtocol:" + KRT_Text.Protocol_Text + "\nKind:Frame_Log\n#3\nSlot:0|0|131074|7|0\n#5\nAxis:1|500\n");
             K_Frame_Reader reader = new K_Frame_Reader(io);
             Frame_Row[] rows;
             Frame_Read_Result result = reader.Read_Frames(dir, out rows);
@@ -42,7 +42,7 @@ namespace Keel_Main.Tests
             File_IO_Fake io = new File_IO_Fake();
             string dir = "MEM/run";
             io.Create_Directory(dir);
-            io.Write_Text(System.IO.Path.Combine(dir, "frames.txt"), "#Keel\nProtocol:" + K_Text.Protocol_Text + "\nKind:Frame_Log\n#5\n#3\n");
+            io.Write_Text(System.IO.Path.Combine(dir, "frames.txt"), "#Keel\nProtocol:" + KRT_Text.Protocol_Text + "\nKind:Frame_Log\n#5\n#3\n");
             K_Frame_Reader reader = new K_Frame_Reader(io);
             Frame_Row[] rows;
             Frame_Read_Result result = reader.Read_Frames(dir, out rows);

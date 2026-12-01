@@ -50,10 +50,7 @@ namespace TG_Game
         /// </summary>
         private readonly int _visible_lines;
 
-        /// <summary>
-        /// 帧计数——控制滚动速度。
-        /// </summary>
-        private int _frames;
+
 
         /// <summary>
         /// 构造信息模态。
@@ -66,7 +63,6 @@ namespace TG_Game
             _core = core;
             _total_lines = total_lines;
             _visible_lines = visible_lines;
-            _frames = 0;
         }
 
         /// <summary>
@@ -88,14 +84,15 @@ namespace TG_Game
         {
             Span<bool> visible = span.Data.Get_Bool(TG_Data_Ids.Block_Window_Visible);
             Span<int> position = span.Data.Get_Int(TG_Data_Ids.Block_Scroll_Pos);
+            Span<int> frames = span.Data.Get_Int(TG_Data_Ids.Block_Modal_Frames);
             visible[0] = true;
 
-            _frames = _frames + 1;
-            if (_frames < Frames_Per_Line)
+            frames[0] = frames[0] + 1;
+            if (frames[0] < Frames_Per_Line)
             {
                 return;
             }
-            _frames = 0;
+            frames[0] = 0;
 
             int max_position = _total_lines - _visible_lines;
             if (max_position < 0)

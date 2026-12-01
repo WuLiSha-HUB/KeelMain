@@ -563,7 +563,7 @@ namespace Keel_Main.Tests
             Assert.NotNull(core.Create(late));
             Assert.True(late.Unit_ID > 0);
 
-            K_Log log = (K_Log)core.Log;
+            KRT_Log log = (KRT_Log)core.Log;
             int count;
             string pulled = log.Pull_Logs(out count);
             Assert.Contains("创建被拒 ｜ 原因=指令码冲突", pulled);
@@ -610,7 +610,7 @@ namespace Keel_Main.Tests
                 Build_Slot(-1, 1, 1, 22, 0))));
             Assert.True(Wait_For_Drain(core, 3000));
 
-            K_Log log = (K_Log)core.Log;
+            KRT_Log log = (KRT_Log)core.Log;
             int count;
             string pulled = log.Pull_Logs(out count);
 

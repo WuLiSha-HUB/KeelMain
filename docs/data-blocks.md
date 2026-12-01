@@ -47,7 +47,7 @@
 
 | 段 | 模块 | 状态 |
 |:--|:--|:--|
-| `1000–1099` | **TG 演示**（TestGame 选单） | ✅ 已分配（1000–1003 已用） |
+| `1000–1099` | **TG 演示**（TestGame 选单） | ✅ 已分配（1000–1006 已用） |
 | （其余） | —— | 未分配 |
 
 **宿主演示（1000–1003）**
@@ -58,5 +58,8 @@
 | 1001 | `Block_Window_Visible` | bool | 1 | ✅ 已落 |
 | 1002 | `Block_Test_Items` | string | 8 | ✅ 已落 |
 | 1003 | `Block_Intent_Flags` | int | 4 | ✅ 已落 |
+| 1004 | `Block_Main_Menu_Ticks` | int | 1 | ✅ 已落 |
+| 1005 | `Block_Test_List_Ticks` | int | 1 | ✅ 已落 |
+| 1006 | `Block_Modal_Frames` | int | 1 | ✅ 已落 |
 
 > 说明：本段归属 **TG 演示**，不是内核基建——换游戏即整套消失，因此其常量单点在逻辑层 `TG_Game/Game/TG_Data_Ids.cs`，本表为登记副本。新增 / 改块时两边同轮同步，且受「类型与长度登记后不可改」约束（要改开新 ID）。

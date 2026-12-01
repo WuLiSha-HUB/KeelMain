@@ -325,7 +325,7 @@ namespace Keel_Main.Tests
             Probe_Claiming_Cats claimant = new Probe_Claiming_Cats(probe_code);
             Assert.Null(core.Create(claimant));
 
-            K_Log log = (K_Log)core.Log;
+            KRT_Log log = (KRT_Log)core.Log;
             int count;
             string pulled = log.Pull_Logs(out count);
             Assert.Contains("创建被拒 ｜ 原因=指令码冲突", pulled);

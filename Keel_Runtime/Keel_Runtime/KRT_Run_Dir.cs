@@ -6,14 +6,14 @@ using System.Text;
 using System.Threading;
 using Keel_Tree;
 
-namespace Keel_Main
+namespace Keel_Runtime
 {
     /// <summary>
     /// 运行目录管理——一次内核运行的产物根：从索引分配唯一 ID、建目录、按阈值清理旧目录。
     /// 日志与帧两族产物同住目录内；索引读写经命名互斥串行化（跨进程防抢号）。
     /// 索引形态 → design-persist.md §8.6；目录策略 → design-observation.md §5.1。
     /// </summary>
-    internal sealed class K_Run_Dir
+    public sealed class KRT_Run_Dir
     {
         /// <summary>
         /// 索引文件名——与运行目录并列。
@@ -101,7 +101,7 @@ namespace Keel_Main
         /// </summary>
         /// <param name="file_io">文件 IO。</param>
         /// <param name="enabled">是否启用——接入关时不出目录、不写索引。</param>
-        public K_Run_Dir(I_File_IO file_io, bool enabled)
+        public KRT_Run_Dir(I_File_IO file_io, bool enabled)
         {
             _file_io = file_io;
             _enabled = enabled;
@@ -263,7 +263,7 @@ namespace Keel_Main
                         string line = lines[i].Trim();
                         string key;
                         string value;
-                        if (K_Text.Try_Split_Key_Value(line, out key, out value) == false)
+                        if (KRT_Text.Try_Split_Key_Value(line, out key, out value) == false)
                         {
                             continue;
                         }
@@ -277,7 +277,7 @@ namespace Keel_Main
                         }
                         else if (string.Equals(key, Format_Keys.Dir_Key, StringComparison.Ordinal) == true)
                         {
-                            string[] parts = K_Text.Split_Values(value);
+                            string[] parts = KRT_Text.Split_Values(value);
                             if (parts.Length == 2)
                             {
                                 int id;
@@ -407,16 +407,16 @@ namespace Keel_Main
         private void Save_Index(int next_id, List<Entry> entries)
         {
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Run_Index);
-            K_Text.Append_Title(builder, Format_Keys.Title_Index, string.Empty);
-            K_Text.Append_Value(builder, Format_Keys.Next_Id_Key, next_id.ToString(CultureInfo.InvariantCulture));
+            KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Run_Index);
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Index, string.Empty);
+            KRT_Text.Append_Value(builder, Format_Keys.Next_Id_Key, next_id.ToString(CultureInfo.InvariantCulture));
             entries.Sort(Compare_Entry);
             for (int i = 0; i < entries.Count; i = i + 1)
             {
                 string[] values = new string[2];
                 values[0] = entries[i].Id.ToString(CultureInfo.InvariantCulture);
                 values[1] = entries[i].Name;
-                K_Text.Append_Values(builder, Format_Keys.Dir_Key, values);
+                KRT_Text.Append_Values(builder, Format_Keys.Dir_Key, values);
             }
             _file_io.Write_Text(Index_Path, builder.ToString());
         }

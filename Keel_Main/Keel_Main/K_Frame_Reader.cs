@@ -26,7 +26,7 @@ namespace Keel_Main
         /// <summary>
         /// 构造帧回读器——生产用真实 IO。
         /// </summary>
-        public K_Frame_Reader() : this(new File_IO())
+        public K_Frame_Reader() : this(new KRT_File_IO())
         {
         }
 
@@ -154,7 +154,7 @@ namespace Keel_Main
             {
                 return Frame_Read_Result.Read_Fail_Format;
             }
-            if (string.Equals(K_Text.Get_Major(protocol), K_Text.Get_Major(K_Text.Protocol_Text), StringComparison.Ordinal) == false)
+            if (string.Equals(KRT_Text.Get_Major(protocol), KRT_Text.Get_Major(KRT_Text.Protocol_Text), StringComparison.Ordinal) == false)
             {
                 return Frame_Read_Result.Read_Fail_Protocol;
             }

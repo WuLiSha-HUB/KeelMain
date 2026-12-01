@@ -6,18 +6,18 @@ using System.Text;
 using System.Threading;
 using Keel_Tree;
 
-namespace Keel_Main
+namespace Keel_Runtime
 {
     /// <summary>
     /// 观测通道——命名管道服务端:应答 console 的请求（拉三串 / 切 debug / 拉日志）。
     /// 协议为观测面自有行文本（不进 <c>I_Core</c>）；一次一个连接，会话串行。
     /// </summary>
-    internal sealed class Observation_Server : IDisposable
+    public sealed class KRT_Obs_Server : IDisposable
     {
         /// <summary>
         /// 取数来源——观测模块提供四类输出。
         /// </summary>
-        private readonly K_Observation _observation;
+        private readonly KRT_Observation _observation;
 
         /// <summary>
         /// 统一出声出口。
@@ -50,7 +50,7 @@ namespace Keel_Main
         /// <param name="observation">取数来源。</param>
         /// <param name="log">统一出声出口。</param>
         /// <param name="pipe_name">命名管道名。</param>
-        public Observation_Server(K_Observation observation, I_Log log, string pipe_name)
+        public KRT_Obs_Server(KRT_Observation observation, I_Log log, string pipe_name)
         {
             _observation = observation;
             _log = log;
@@ -255,8 +255,8 @@ namespace Keel_Main
             int count;
             string lines = _observation.Pull_Logs(out count);
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Title(builder, Format_Keys.Title_Log, string.Empty);
-            K_Text.Append_Value(builder, Format_Keys.Entry_Count_Key, count.ToString(CultureInfo.InvariantCulture));
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Log, string.Empty);
+            KRT_Text.Append_Value(builder, Format_Keys.Entry_Count_Key, count.ToString(CultureInfo.InvariantCulture));
             if (count > 0)
             {
                 builder.Append(lines);
@@ -280,10 +280,10 @@ namespace Keel_Main
         private string Build_Status()
         {
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Title(builder, Format_Keys.Title_Status, string.Empty);
-            K_Text.Append_Value(builder, Format_Keys.Enabled_Key, Bool_Text(_observation.Enabled));
-            K_Text.Append_Value(builder, Format_Keys.Debug_Key, Bool_Text(_observation.Debug_Mode));
-            K_Text.Append_Value(builder, Format_Keys.Cost_Ms_Key, _observation.Observation_Cost_Ms.ToString(CultureInfo.InvariantCulture));
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Status, string.Empty);
+            KRT_Text.Append_Value(builder, Format_Keys.Enabled_Key, Bool_Text(_observation.Enabled));
+            KRT_Text.Append_Value(builder, Format_Keys.Debug_Key, Bool_Text(_observation.Debug_Mode));
+            KRT_Text.Append_Value(builder, Format_Keys.Cost_Ms_Key, _observation.Observation_Cost_Ms.ToString(CultureInfo.InvariantCulture));
             return builder.ToString();
         }
         /// <summary>
@@ -328,11 +328,11 @@ namespace Keel_Main
         private static string Build_Result_Body(string status, string detail)
         {
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Title(builder, Format_Keys.Title_Result, string.Empty);
-            string safe_status = Format_Chars.Sanitize(status, out _);
-            K_Text.Append_Value(builder, Format_Keys.Status_Key, safe_status);
-            string safe_detail = Format_Chars.Sanitize(detail, out _);
-            K_Text.Append_Value(builder, Format_Keys.Detail_Key, safe_detail);
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Result, string.Empty);
+            string safe_status = KRT_Format_Chars.Sanitize(status, out _);
+            KRT_Text.Append_Value(builder, Format_Keys.Status_Key, safe_status);
+            string safe_detail = KRT_Format_Chars.Sanitize(detail, out _);
+            KRT_Text.Append_Value(builder, Format_Keys.Detail_Key, safe_detail);
             return builder.ToString();
         }
 
@@ -344,12 +344,12 @@ namespace Keel_Main
         private static void Write_Response(StreamWriter writer, string body)
         {
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Response);
+            KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Response);
             if (body != null && body.Length > 0)
             {
                 builder.Append(body);
             }
-            K_Text.Append_Title(builder, Format_Keys.Title_End, string.Empty);
+            KRT_Text.Append_Title(builder, Format_Keys.Title_End, string.Empty);
             writer.Write(builder.ToString());
         }
     }

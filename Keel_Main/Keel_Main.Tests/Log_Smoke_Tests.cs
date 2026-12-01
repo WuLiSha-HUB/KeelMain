@@ -16,7 +16,7 @@ namespace Keel_Main.Tests
         public void Queue_Should_Grow_And_Cursors_Advance_Independently()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true, Make_Dir(io), null);
+            KRT_Log log = new KRT_Log(io, true, Make_Dir(io), null);
             Assert.Equal(0, log.Queue_Length);
             Assert.Equal(0, log.Drain_Cursor);
             Assert.Equal(0, log.Pull_Cursor);
@@ -44,7 +44,7 @@ namespace Keel_Main.Tests
         public void Unknown_Level_Should_Fall_Back_To_Info()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true, Make_Dir(io), null);
+            KRT_Log log = new KRT_Log(io, true, Make_Dir(io), null);
             log.Log_Write(99, "M", "x");
             int count;
             string pulled = log.Pull_Logs(out count);
@@ -60,7 +60,7 @@ namespace Keel_Main.Tests
         public void Pull_Should_Report_No_New_When_Nothing_Added()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true, Make_Dir(io), null);
+            KRT_Log log = new KRT_Log(io, true, Make_Dir(io), null);
             int count;
             string none = log.Pull_Logs(out count);
             Assert.Equal(0, count);
@@ -80,7 +80,7 @@ namespace Keel_Main.Tests
         public void Pull_Should_Cap_At_One_Hundred_Per_Call()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true, Make_Dir(io), null);
+            KRT_Log log = new KRT_Log(io, true, Make_Dir(io), null);
             for (int i = 0; i < 150; i = i + 1)
             {
                 log.Log_Write(Log_Levels.Log_Level_Info, "M", "#" + i.ToString());
@@ -109,7 +109,7 @@ namespace Keel_Main.Tests
         {
             File_IO_Fake io = new File_IO_Fake();
             string dir = Make_Dir(io);
-            K_Log log = new K_Log(io, true, dir, null);
+            KRT_Log log = new KRT_Log(io, true, dir, null);
             log.Log_Write(Log_Levels.Log_Level_Info, "M", "hello");
             log.Log_Write(Log_Levels.Log_Level_Err, "M", "boom");
             log.Dispose();
@@ -135,7 +135,7 @@ namespace Keel_Main.Tests
         public void Flush_Should_Report_Replacement_On_Rising_Edge_Only()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true, Make_Dir(io), null);
+            KRT_Log log = new KRT_Log(io, true, Make_Dir(io), null);
 
             log.Log_Write(Log_Levels.Log_Level_Info, "M", "a|b");
             log.Flush_Once();
@@ -157,7 +157,7 @@ namespace Keel_Main.Tests
         public void Flush_Should_Stay_Silent_When_Nothing_Replaced()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Log log = new K_Log(io, true, Make_Dir(io), null);
+            KRT_Log log = new KRT_Log(io, true, Make_Dir(io), null);
 
             log.Log_Write(Log_Levels.Log_Level_Info, "M", "a");
             log.Flush_Once();
@@ -176,7 +176,7 @@ namespace Keel_Main.Tests
         {
             File_IO_Fake io = new File_IO_Fake();
             Frame_Provider provider = new Frame_Provider();
-            K_Log log = new K_Log(io, true, Make_Dir(io), provider.Get);
+            KRT_Log log = new KRT_Log(io, true, Make_Dir(io), provider.Get);
 
             provider.Value = 7;
             log.Log_Write(Log_Levels.Log_Level_Info, "M", "in_frame");
@@ -215,7 +215,7 @@ namespace Keel_Main.Tests
         /// </summary>
         /// <param name="log">日志模块。</param>
         /// <returns>条目行文本。</returns>
-        private static string Pull_All(K_Log log)
+        private static string Pull_All(KRT_Log log)
         {
             System.Text.StringBuilder builder = new System.Text.StringBuilder();
             int count;

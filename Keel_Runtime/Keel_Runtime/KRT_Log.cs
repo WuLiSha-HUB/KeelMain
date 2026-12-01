@@ -6,13 +6,13 @@ using System.Text;
 using System.Threading;
 using Keel_Tree;
 
-namespace Keel_Main
+namespace Keel_Runtime
 {
     /// <summary>
     /// 内核日志模块——统一出声出口的实现：内存队列 + 双游标 + 帧外批量落盘。
     /// 内核自身与未来宿主、外观层、全局日志一律经本模块发声；落盘与拉取都在内核帧外进行。
     /// </summary>
-    internal sealed class K_Log : I_Log, IDisposable
+    public sealed class KRT_Log : I_Log, IDisposable
     {
         /// <summary>
         /// 单次拉取上限（条）。
@@ -59,7 +59,7 @@ namespace Keel_Main
         /// <summary>
         /// 日志队列——无上限、单调递增、不回收。
         /// </summary>
-        private readonly List<Log_Entry> _queue;
+        private readonly List<KRT_Log_Entry> _queue;
 
         /// <summary>
         /// 文件 IO——落盘与目录清理经它执行。
@@ -129,10 +129,10 @@ namespace Keel_Main
         /// <param name="enabled">是否启用落盘。</param>
         /// <param name="dir_path">本次运行的目录——接入关时为空串。</param>
         /// <param name="frame_index_provider">事实帧号提供器——帧外写入传 null。</param>
-        public K_Log(I_File_IO file_io, bool enabled, string dir_path, Func<int?>? frame_index_provider)
+        public KRT_Log(I_File_IO file_io, bool enabled, string dir_path, Func<int?>? frame_index_provider)
         {
             _lock = new object();
-            _queue = new List<Log_Entry>();
+            _queue = new List<KRT_Log_Entry>();
             _file_io = file_io;
             _frame_index_provider = frame_index_provider;
             _enabled = enabled;
@@ -159,7 +159,7 @@ namespace Keel_Main
         /// <summary>
         /// 队列当前长度——每次写入自增。
         /// </summary>
-        internal int Queue_Length
+        public int Queue_Length
         {
             get
             {
@@ -173,7 +173,7 @@ namespace Keel_Main
         /// <summary>
         /// 落盘游标。
         /// </summary>
-        internal int Drain_Cursor
+        public int Drain_Cursor
         {
             get
             {
@@ -187,7 +187,7 @@ namespace Keel_Main
         /// <summary>
         /// 拉取游标。
         /// </summary>
-        internal int Pull_Cursor
+        public int Pull_Cursor
         {
             get
             {
@@ -213,7 +213,7 @@ namespace Keel_Main
             {
                 frame_index = _frame_index_provider();
             }
-            Log_Entry entry = new Log_Entry(frame_index, time_text, level_text, from, context);
+            KRT_Log_Entry entry = new KRT_Log_Entry(frame_index, time_text, level_text, from, context);
             lock (_lock)
             {
                 if (_disposed == true)
@@ -229,7 +229,7 @@ namespace Keel_Main
         /// </summary>
         /// <param name="count">本次拉取条数；无新增为 0。</param>
         /// <returns>条目行文本（一行一条，含行尾换行）；无新增为空串。</returns>
-        internal string Pull_Logs(out int count)
+        public string Pull_Logs(out int count)
         {
             lock (_lock)
             {
@@ -247,7 +247,7 @@ namespace Keel_Main
                 StringBuilder builder = new StringBuilder();
                 for (int i = 0; i < take; i = i + 1)
                 {
-                    Log_Entry entry = _queue[_pull_cursor + i];
+                    KRT_Log_Entry entry = _queue[_pull_cursor + i];
                     string line = entry.To_Entry_Line(_pull_cursor + i + 1, out _);
                     builder.Append(line);
                     builder.Append(Format_Keys.Line_End);
@@ -297,7 +297,7 @@ namespace Keel_Main
         /// 落盘一次——自落盘游标起追加写全量日志与错误速查；失败回退游标，下轮重试。
         /// 汇总出声为上升沿语义——仅由「无」转「有」时报一次，持续告警期间静默（测试可直接驱动本入口）。
         /// </summary>
-        internal void Flush_Once()
+        public void Flush_Once()
         {
             int start;
             string logs_text;
@@ -313,7 +313,7 @@ namespace Keel_Main
                 StringBuilder errs = new StringBuilder();
                 for (int i = start; i < _queue.Count; i = i + 1)
                 {
-                    Log_Entry entry = _queue[i];
+                    KRT_Log_Entry entry = _queue[i];
                     int sanitized;
                     string line = entry.To_Entry_Line(i + 1, out sanitized);
                     if (sanitized > 0)
@@ -346,7 +346,7 @@ namespace Keel_Main
                             // 汇总文案自带全角分隔符——若用半角竖线，本条自身会产生替换计数、下批再报，形成自激
                             string notice = "落盘异常汇总 ｜ 失败=" + _failed_append_count.ToString(CultureInfo.InvariantCulture)
                                 + " ｜ 保留字符替换=" + _sanitized_count.ToString(CultureInfo.InvariantCulture);
-                            Log_Entry notice_entry = new Log_Entry(null, DateTime.Now.ToString("HH_mm_ss.fff"), Level_Text_Warn, "K_Log", notice);
+                            KRT_Log_Entry notice_entry = new KRT_Log_Entry(null, DateTime.Now.ToString("HH_mm_ss.fff"), Level_Text_Warn, "KRT_Log", notice);
                             _queue.Add(notice_entry);
                             _summary_active = true;
                         }
@@ -408,8 +408,8 @@ namespace Keel_Main
         private static string Build_File_Head()
         {
             StringBuilder builder = new StringBuilder();
-            K_Text.Append_Version_Head(builder, Format_Keys.Kind_Log);
-            K_Text.Append_Title(builder, Format_Keys.Title_Log, string.Empty);
+            KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Log);
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Log, string.Empty);
             return builder.ToString();
         }
 

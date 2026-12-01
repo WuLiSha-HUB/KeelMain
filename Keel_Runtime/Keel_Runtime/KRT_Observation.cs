@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using Keel_Tree;
 
-namespace Keel_Main
+namespace Keel_Runtime
 {
     /// <summary>
-    /// 观测模块——挂在 <see cref="K_Core"/> 上的附属模块，帧末运行、对内核只读。
+    /// 观测模块——挂在内核实例上的附属模块，帧末运行、对内核只读。
     /// 接入开时按 debug 深度采集观测输出、接管内核日志、发布实例卡并开观测通道。
     /// </summary>
-    internal sealed class K_Observation : IDisposable
+    public sealed class KRT_Observation : IDisposable
     {
         /// <summary>
         /// 静默态采集间隔（帧）——debug 关时每 N 帧取一次简报。
@@ -20,7 +20,7 @@ namespace Keel_Main
         /// <summary>
         /// 所属内核——采集数据的来源（只读）。
         /// </summary>
-        private readonly K_Core _core;
+        private readonly I_Core _core;
 
         /// <summary>
         /// 是否接入观测网络——接入关时帧末直接返回，零采集开销。
@@ -30,17 +30,17 @@ namespace Keel_Main
         /// <summary>
         /// 发现层登记——接入关时为 null。
         /// </summary>
-        private readonly Observation_Registry? _registry;
+        private readonly KRT_Obs_Registry? _registry;
 
         /// <summary>
         /// 观测通道服务端——接入关时为 null。
         /// </summary>
-        private readonly Observation_Server? _server;
+        private readonly KRT_Obs_Server? _server;
 
         /// <summary>
         /// 日志模块——日志的队列、游标、拉取与落盘全归它，本模块只做转发。
         /// </summary>
-        private readonly K_Log _log;
+        private readonly KRT_Log _log;
 
         /// <summary>
         /// 文件 IO——发现层建目录 / 写卡 / 删卡经它（IO 单点）。
@@ -79,7 +79,7 @@ namespace Keel_Main
         /// <param name="log">日志模块。</param>
         /// <param name="file_io">文件 IO——发现层文件访问经它（IO 单点）。</param>
         /// <param name="enabled">是否接入观测网络。</param>
-        public K_Observation(K_Core core, K_Log log, I_File_IO file_io, bool enabled)
+        public KRT_Observation(I_Core core, KRT_Log log, I_File_IO file_io, bool enabled)
         {
             _core = core;
             _log = log;
@@ -92,8 +92,8 @@ namespace Keel_Main
             _disposed = false;
             if (enabled == true)
             {
-                _registry = new Observation_Registry(core.Log, file_io);
-                _server = new Observation_Server(this, core.Log, _registry.Pipe_Name);
+                _registry = new KRT_Obs_Registry(core.Log, file_io);
+                _server = new KRT_Obs_Server(this, core.Log, _registry.Pipe_Name);
             }
         }
 
@@ -137,7 +137,7 @@ namespace Keel_Main
         /// <summary>
         /// 发现层登记——接入关时为 null。
         /// </summary>
-        internal Observation_Registry? Registry
+        public KRT_Obs_Registry? Registry
         {
             get
             {
@@ -148,18 +148,18 @@ namespace Keel_Main
         /// <summary>
         /// 启动观测——接管内核日志、发布实例卡、开观测通道；接入关时不做任何事。
         /// </summary>
-        internal void Start()
+        public void Start()
         {
             if (_enabled == false || _disposed == true)
             {
                 return;
             }
-            Observation_Registry? registry = _registry;
+            KRT_Obs_Registry? registry = _registry;
             if (registry != null)
             {
                 registry.Start();
             }
-            Observation_Server? server = _server;
+            KRT_Obs_Server? server = _server;
             if (server != null)
             {
                 server.Start();
@@ -201,7 +201,7 @@ namespace Keel_Main
         /// 拉内核参数快照。
         /// </summary>
         /// <returns>Core Info 串。</returns>
-        internal string Pull_Core()
+        public string Pull_Core()
         {
             return _core.Get_Core_Info();
         }
@@ -210,7 +210,7 @@ namespace Keel_Main
         /// 拉数据区台账。
         /// </summary>
         /// <returns>Space Info 串。</returns>
-        internal string Pull_Space()
+        public string Pull_Space()
         {
             return _core.Data.Get_Space_Info();
         }
@@ -219,7 +219,7 @@ namespace Keel_Main
         /// 拉画面帧。
         /// </summary>
         /// <returns>Frame View 串。</returns>
-        internal string Pull_Frame()
+        public string Pull_Frame()
         {
             return _core.Get_Frame_View();
         }
@@ -229,7 +229,7 @@ namespace Keel_Main
         /// </summary>
         /// <param name="count">本次拉取条数；无新增为 0。</param>
         /// <returns>条目行文本（一行一条）；无新增为空串。</returns>
-        internal string Pull_Logs(out int count)
+        public string Pull_Logs(out int count)
         {
             return _log.Pull_Logs(out count);
         }
@@ -244,12 +244,12 @@ namespace Keel_Main
                 return;
             }
             _disposed = true;
-            Observation_Server? server = _server;
+            KRT_Obs_Server? server = _server;
             if (server != null)
             {
                 server.Dispose();
             }
-            Observation_Registry? registry = _registry;
+            KRT_Obs_Registry? registry = _registry;
             if (registry != null)
             {
                 registry.Dispose();

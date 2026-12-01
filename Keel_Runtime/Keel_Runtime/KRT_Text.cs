@@ -2,14 +2,14 @@
 using System.Text;
 using Keel_Tree;
 
-namespace Keel_Main
+namespace Keel_Runtime
 {
     /// <summary>
     /// 序列化拼串与切分工具——标题行 / KV 行 / 多值行 / 版本头。
-    /// 读写共用一份实现（design-persist.md §五 纪律 3）。
-    /// 值的保留字符替换由调用方经 Format_Chars 完成后再传入。
+    /// 读写共用一份实现（design-persist.md §五 纪律 3）；运行环境层与内核共用（写读同一实现，禁双份）。
+    /// 值的保留字符替换由调用方经 KRT_Format_Chars 完成后再传入。
     /// </summary>
-    internal static class K_Text
+    public static class KRT_Text
     {
         /// <summary>
         /// 协议串缓存——取 Tree 程序集版本的主次两段（如 0.9）。
@@ -108,7 +108,7 @@ namespace Keel_Main
         public static void Append_Safe_Value(StringBuilder builder, string key, string value, I_Log log, string from)
         {
             int replaced;
-            string safe = Format_Chars.Sanitize(value, out replaced);
+            string safe = KRT_Format_Chars.Sanitize(value, out replaced);
             Report_Replaced(log, from, key, replaced);
             Append_Value(builder, key, safe);
         }
@@ -137,7 +137,7 @@ namespace Keel_Main
             for (int i = 0; i < count; i = i + 1)
             {
                 int replaced;
-                safe[i] = Format_Chars.Sanitize(source[i], out replaced);
+                safe[i] = KRT_Format_Chars.Sanitize(source[i], out replaced);
                 total = total + replaced;
             }
             Report_Replaced(log, from, key, total);

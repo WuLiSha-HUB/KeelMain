@@ -19,7 +19,7 @@ namespace Keel_Main.Tests
         {
             Keel_Tree.I_Log log = new Log_Fake();
             File_IO_Fake io = new File_IO_Fake();
-            Observation_Registry registry = new Observation_Registry(log, io);
+            KRT_Obs_Registry registry = new KRT_Obs_Registry(log, io);
             string path = registry.Card_Path;
             Assert.False(io.Exists(path));
 
@@ -45,7 +45,7 @@ namespace Keel_Main.Tests
         {
             Keel_Tree.I_Log log = new Log_Fake();
             File_IO_Fake io = new File_IO_Fake();
-            Observation_Registry registry = new Observation_Registry(log, io);
+            KRT_Obs_Registry registry = new KRT_Obs_Registry(log, io);
             string path = registry.Card_Path;
             io.Write_Text(path, "#Keel\nProtocol:0.15\nKind:Obs_Card\n#Card\nPid:1\n");
 
@@ -65,7 +65,7 @@ namespace Keel_Main.Tests
         {
             File_IO_Fake io = new File_IO_Fake();
             K_Core core = new K_Core(true, new Test_Boot_State(), Core_Start.New_Game("test_seed"), io);
-            Observation_Registry? registry = core.Observation.Registry;
+            KRT_Obs_Registry? registry = core.Observation.Registry;
             Assert.NotNull(registry);
             Assert.Contains("keel_obs", registry!.Card_Path);
             Assert.True(io.Exists(registry.Card_Path));

@@ -84,8 +84,9 @@ namespace Keel_Main.Tests
                 System.Threading.Thread.Sleep(5);
             }
             string pack = core.Data.Get_Pack();
+            string view = core.Get_Frame_View();
             core.Dispose();
-            return pack;
+            return pack + "\n----\n" + view;
         }
 
         /// <summary>
@@ -97,7 +98,7 @@ namespace Keel_Main.Tests
         {
             System.Text.StringBuilder builder = new System.Text.StringBuilder();
             builder.Append("#Keel\n");
-            builder.Append("Protocol:" + K_Text.Protocol_Text + "\n");
+            builder.Append("Protocol:" + KRT_Text.Protocol_Text + "\n");
             builder.Append("Kind:Frame_Log\n");
             for (int i = 0; i < frame_count; i = i + 1)
             {
@@ -198,7 +199,7 @@ namespace Keel_Main.Tests
                     return;
                 }
                 _core.Data.Add_Block_Int(1000, 1, "计数");
-                _core.Create(new Counter_Cats());
+                _core.Create(new Counter_Cats(_core.Data));
             }
 
             /// <summary>
@@ -229,6 +230,20 @@ namespace Keel_Main.Tests
             /// 本单元声明的指令码。
             /// </summary>
             private const int Count_Op = (1 << 16) | 1;
+
+            /// <summary>
+            /// 数据区入口——取计数块供画面帧输出（注入依赖，非演进状态）。
+            /// </summary>
+            private readonly I_Data_Space _data;
+
+            /// <summary>
+            /// 构造计数单元。
+            /// </summary>
+            /// <param name="data">数据区入口。</param>
+            public Counter_Cats(I_Data_Space data)
+            {
+                _data = data;
+            }
 
             /// <summary>
             /// 实例号。
@@ -325,12 +340,13 @@ namespace Keel_Main.Tests
             }
 
             /// <summary>
-            /// 画面帧片段。
+            /// 画面帧片段——输出计数块当前值（消费点判据：Unit 面随帧演进）。
             /// </summary>
             /// <returns>快照。</returns>
             public string Get_View()
             {
-                return string.Empty;
+                ReadOnlySpan<int> counter = _data.Get_Int_Read(1000);
+                return "#cats.counter\n计数:" + counter[0].ToString() + "\n";
             }
 
             /// <summary>

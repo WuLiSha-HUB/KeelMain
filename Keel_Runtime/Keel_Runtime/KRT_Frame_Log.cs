@@ -6,14 +6,14 @@ using System.Text;
 using System.Threading;
 using Keel_Tree;
 
-namespace Keel_Main
+namespace Keel_Runtime
 {
     /// <summary>
     /// 帧落盘模块——滚动窗口回收帧的稀疏落盘：只写有内容的帧，空帧整帧不落。
     /// 帧内不做 IO：内核线程只入队，落盘由帧外定时器批量追加；失败出声、不阻断内核。
-    /// 本轮只写不读（回读与重放 → todo-far.md F2）。格式规范 → design-persist.md §8.5。
+    /// 回读由 K_Frame_Reader 承担（复现链 → design-keel.md §5.3）。格式规范 → design-persist.md §8.5。
     /// </summary>
-    internal sealed class K_Frame_Log : IDisposable
+    public sealed class KRT_Frame_Log : IDisposable
     {
         /// <summary>
         /// 帧数据文件名。
@@ -108,7 +108,7 @@ namespace Keel_Main
         /// <param name="log">出声出口。</param>
         /// <param name="enabled">是否启用落盘——随观测接入。</param>
         /// <param name="dir_path">本次运行目录（与日志同目录；接入关或为空串即不启用）。</param>
-        public K_Frame_Log(I_File_IO file_io, I_Log log, bool enabled, string dir_path)
+        public KRT_Frame_Log(I_File_IO file_io, I_Log log, bool enabled, string dir_path)
         {
             _lock = new object();
             _queue = new List<Pending_Frame>();
@@ -199,20 +199,20 @@ namespace Keel_Main
             try
             {
                 StringBuilder builder = new StringBuilder();
-                K_Text.Append_Version_Head(builder, Format_Keys.Kind_Frame_Head);
-                K_Text.Append_Title(builder, Format_Keys.Title_Head, string.Empty);
-                K_Text.Append_Safe_Value(builder, Format_Keys.Seed_Key, seed, _log, "K_Frame_Log");
-                K_Text.Append_Value(builder, Format_Keys.Step_Ms_Key, step_ms.ToString(CultureInfo.InvariantCulture));
-                K_Text.Append_Value(builder, Format_Keys.Slot_Max_Key, Frame_Row.Slot_Max.ToString(CultureInfo.InvariantCulture));
-                K_Text.Append_Value(builder, Format_Keys.Axis_Slot_Count_Key, Frame_Row.Axis_Slot_Count.ToString(CultureInfo.InvariantCulture));
-                K_Text.Append_Value(builder, Format_Keys.Player_Max_Key, Frame_Row.Player_Max.ToString(CultureInfo.InvariantCulture));
-                K_Text.Append_Value(builder, Format_Keys.Pool_Watermark_Key, pool_watermark.ToString(CultureInfo.InvariantCulture));
-                K_Text.Append_Value(builder, Format_Keys.Pool_Reclaim_Count_Key, pool_reclaim_count.ToString(CultureInfo.InvariantCulture));
+                KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Frame_Head);
+                KRT_Text.Append_Title(builder, Format_Keys.Title_Head, string.Empty);
+                KRT_Text.Append_Safe_Value(builder, Format_Keys.Seed_Key, seed, _log, "KRT_Frame_Log");
+                KRT_Text.Append_Value(builder, Format_Keys.Step_Ms_Key, step_ms.ToString(CultureInfo.InvariantCulture));
+                KRT_Text.Append_Value(builder, Format_Keys.Slot_Max_Key, Frame_Row.Slot_Max.ToString(CultureInfo.InvariantCulture));
+                KRT_Text.Append_Value(builder, Format_Keys.Axis_Slot_Count_Key, Frame_Row.Axis_Slot_Count.ToString(CultureInfo.InvariantCulture));
+                KRT_Text.Append_Value(builder, Format_Keys.Player_Max_Key, Frame_Row.Player_Max.ToString(CultureInfo.InvariantCulture));
+                KRT_Text.Append_Value(builder, Format_Keys.Pool_Watermark_Key, pool_watermark.ToString(CultureInfo.InvariantCulture));
+                KRT_Text.Append_Value(builder, Format_Keys.Pool_Reclaim_Count_Key, pool_reclaim_count.ToString(CultureInfo.InvariantCulture));
                 _file_io.Write_Text(Head_File_Path, builder.ToString());
             }
             catch (Exception ex)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "K_Frame_Log", "录像头写入失败 ｜ " + ex.GetType().Name + ": " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "KRT_Frame_Log", "录像头写入失败 ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
         }
 
@@ -250,7 +250,7 @@ namespace Keel_Main
         /// <summary>
         /// 落盘一次——自队首起拼接并追加写帧数据文件；失败即计数出声，不阻断内核。
         /// </summary>
-        internal void Flush_Once()
+        public void Flush_Once()
         {
             string text;
             int count;
@@ -276,14 +276,14 @@ namespace Keel_Main
                     _queue.RemoveRange(0, count);
                     if (_failed_count > 0)
                     {
-                        _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Frame_Log", "帧落盘重试成功 ｜ 累计失败=" + _failed_count.ToString(CultureInfo.InvariantCulture));
+                        _log.Log_Write(Log_Levels.Log_Level_Warn, "KRT_Frame_Log", "帧落盘重试成功 ｜ 累计失败=" + _failed_count.ToString(CultureInfo.InvariantCulture));
                         _failed_count = 0;
                     }
                 }
                 else
                 {
                     _failed_count = _failed_count + 1;
-                    _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Frame_Log", "帧落盘失败 ｜ 待写=" + count.ToString(CultureInfo.InvariantCulture) + " ｜ 累计失败=" + _failed_count.ToString(CultureInfo.InvariantCulture));
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "KRT_Frame_Log", "帧落盘失败 ｜ 待写=" + count.ToString(CultureInfo.InvariantCulture) + " ｜ 累计失败=" + _failed_count.ToString(CultureInfo.InvariantCulture));
                 }
             }
         }
@@ -300,7 +300,7 @@ namespace Keel_Main
                 if (_head_written == false)
                 {
                     StringBuilder head = new StringBuilder();
-                    K_Text.Append_Version_Head(head, Format_Keys.Kind_Frame_Log);
+                    KRT_Text.Append_Version_Head(head, Format_Keys.Kind_Frame_Log);
                     _file_io.Append_Text(Frame_File_Path, head.ToString());
                     _head_written = true;
                 }
@@ -320,7 +320,7 @@ namespace Keel_Main
         /// <param name="pending">待写条目。</param>
         private static void Append_Frame_Text(StringBuilder builder, Pending_Frame pending)
         {
-            K_Text.Append_Title(builder, pending.Frame_Index.ToString(CultureInfo.InvariantCulture), string.Empty);
+            KRT_Text.Append_Title(builder, pending.Frame_Index.ToString(CultureInfo.InvariantCulture), string.Empty);
             Frame_Row row = pending.Row;
             int slot_count = row.Slot_Count;
             for (int i = 0; i < slot_count; i = i + 1)
@@ -336,7 +336,7 @@ namespace Keel_Main
                 values[2] = slot.Op.ToString(CultureInfo.InvariantCulture);
                 values[3] = slot.Arg_1.ToString(CultureInfo.InvariantCulture);
                 values[4] = slot.Arg_2.ToString(CultureInfo.InvariantCulture);
-                K_Text.Append_Values(builder, Format_Keys.Slot_Key, values);
+                KRT_Text.Append_Values(builder, Format_Keys.Slot_Key, values);
             }
             for (int i = 0; i < Frame_Row.Axis_Slot_Count; i = i + 1)
             {
@@ -348,7 +348,7 @@ namespace Keel_Main
                 string[] values = new string[2];
                 values[0] = i.ToString(CultureInfo.InvariantCulture);
                 values[1] = axis_value.ToString(CultureInfo.InvariantCulture);
-                K_Text.Append_Values(builder, Format_Keys.Axis_Key, values);
+                KRT_Text.Append_Values(builder, Format_Keys.Axis_Key, values);
             }
         }
 
@@ -413,10 +413,10 @@ namespace Keel_Main
             try
             {
                 StringBuilder builder = new StringBuilder();
-                K_Text.Append_Version_Head(builder, Format_Keys.Kind_Snapshot);
-                K_Text.Append_Title(builder, Format_Keys.Title_Snapshot, string.Empty);
-                K_Text.Append_Value(builder, Format_Keys.Frame_Index_Key, frame_index.ToString(CultureInfo.InvariantCulture));
-                K_Text.Append_Title(builder, Format_Keys.Title_Units, string.Empty);
+                KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Snapshot);
+                KRT_Text.Append_Title(builder, Format_Keys.Title_Snapshot, string.Empty);
+                KRT_Text.Append_Value(builder, Format_Keys.Frame_Index_Key, frame_index.ToString(CultureInfo.InvariantCulture));
+                KRT_Text.Append_Title(builder, Format_Keys.Title_Units, string.Empty);
                 string body = pack_text;
                 string pack_title = Format_Keys.Title_Mark + Format_Keys.Title_Pack;
                 int pack_index = pack_text.IndexOf(pack_title, System.StringComparison.Ordinal);
@@ -429,7 +429,7 @@ namespace Keel_Main
             }
             catch (Exception ex)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "K_Frame_Log", "快照写入失败 ｜ frame=" + frame_index.ToString(CultureInfo.InvariantCulture) + " ｜ " + ex.GetType().Name + ": " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "KRT_Frame_Log", "快照写入失败 ｜ frame=" + frame_index.ToString(CultureInfo.InvariantCulture) + " ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
         }
         /// <summary>

@@ -52,6 +52,21 @@
         public const int Block_Intent_Flags = 1003;
 
         /// <summary>
+        /// 块：主菜单驻留帧数（int，1）——状态演进量，随快照复原（无状态三约束）。
+        /// </summary>
+        public const int Block_Main_Menu_Ticks = 1004;
+
+        /// <summary>
+        /// 块：测试列表驻留帧数（int，1）——状态演进量，随快照复原（无状态三约束）。
+        /// </summary>
+        public const int Block_Test_List_Ticks = 1005;
+
+        /// <summary>
+        /// 块：信息模态滚动帧计数（int，1）——装置演进量，随快照复原（无状态三约束）。
+        /// </summary>
+        public const int Block_Modal_Frames = 1006;
+
+        /// <summary>
         /// 意图槽：退出。
         /// </summary>
         public const int Intent_Quit = 0;

@@ -3,13 +3,13 @@ using System.IO;
 using System.Text;
 using Keel_Tree;
 
-namespace Keel_Main
+namespace Keel_Runtime
 {
     /// <summary>
     /// 内核文件 IO 实现——对用户数据目录的读写，含原子替换、坏档隔离与副本恢复。
     /// 文本编码统一 UTF-8 无 BOM、换行 LF；权限位在 Unix 上保真，Windows 为空操作。
     /// </summary>
-    public sealed class File_IO : I_File_IO
+    public sealed class KRT_File_IO : I_File_IO
     {
         /// <summary>
         /// 最后一致副本后缀。
@@ -37,7 +37,7 @@ namespace Keel_Main
         /// <summary>
         /// 构造文件 IO——服务根取操作系统用户数据目录。
         /// </summary>
-        public File_IO()
+        public KRT_File_IO()
         {
             _user_data_dir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             _log = null;
@@ -81,7 +81,7 @@ namespace Keel_Main
         {
             if (_log != null)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "File_IO", context);
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "KRT_File_IO", context);
             }
         }
 
@@ -405,7 +405,7 @@ namespace Keel_Main
             I_Log? log = _log;
             if (log != null)
             {
-                log.Log_Write(Log_Levels.Log_Level_Warn, "File_IO", message);
+                log.Log_Write(Log_Levels.Log_Level_Warn, "KRT_File_IO", message);
             }
         }
     }
