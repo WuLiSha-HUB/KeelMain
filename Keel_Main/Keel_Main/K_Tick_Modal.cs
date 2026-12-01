@@ -59,6 +59,20 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 当前生效栈的单元清单（自底向顶的副本）——快照输出用。
+        /// </summary>
+        public IReadOnlyList<I_Modal_Unit> Units
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return new List<I_Modal_Unit>(_stack);
+                }
+            }
+        }
+
+        /// <summary>
         /// 当前生效栈顶——无栈返回 null；指令注册表同步与画面帧聚合用。
         /// </summary>
         public I_Modal_Unit? Top

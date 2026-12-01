@@ -2,7 +2,7 @@
 
   <!-- TG 游戏逻辑层（纯 C# · 零引擎依赖）
        构成：游戏本体（Game/）+ 宿主基础（Host/）+ 协议面（TG_Session / TG_Intent）。
-       引用面：Keel_Tree（编程面）+ Keel_Main（内核实现，装配用）。
+       引用面：Keel_Tree（编程面）+ Keel_Main（内核实现，装配用）+ Keel_Runtime（运行环境，会话工厂）。
        引擎外观层 TG_View 只引本工程——外观层对 Keel 零依赖由此保证。 -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Keel_Tree\Keel_Tree\Keel_Tree.csproj" />
     <ProjectReference Include="..\..\Keel_Main\Keel_Main\Keel_Main.csproj" />
+    <ProjectReference Include="..\..\Keel_Runtime\Keel_Runtime\Keel_Runtime.csproj" />
   </ItemGroup>
 
 </Project>

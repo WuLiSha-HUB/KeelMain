@@ -172,6 +172,17 @@ namespace Keel_Runtime
         }
 
         /// <summary>
+        /// 本会话是否接入观测网络。
+        /// </summary>
+        public bool Observation_Enabled
+        {
+            get
+            {
+                return _observation_enabled;
+            }
+        }
+
+        /// <summary>
         /// 注册内核实例——内核构造期调用一次；会话据此建观测模块并持内核引用（双向引用）。
         /// </summary>
         /// <param name="core">内核实例。</param>
@@ -182,12 +193,10 @@ namespace Keel_Runtime
                 return;
             }
             _core = core;
-            if (_observation_enabled == true)
-            {
-                KRT_Observation observation = new KRT_Observation(core, _log, _file_io, true);
-                _observation = observation;
-                observation.Start();
-            }
+            // 观测模块恒建——未接入时 Enabled=false，行为等同「零观测开销」；调用方据此判断而非判空
+            KRT_Observation observation = new KRT_Observation(core, _log, _file_io, _observation_enabled);
+            _observation = observation;
+            observation.Start();
         }
 
         /// <summary>
@@ -234,13 +243,14 @@ namespace Keel_Runtime
         }
 
         /// <summary>
-        /// 写一份状态快照——帧号 + 数据区整区文本。
+        /// 写一份状态快照——帧号 + 单元结构段 + 数据区整区文本。
         /// </summary>
         /// <param name="frame_index">取快照时的帧号。</param>
+        /// <param name="units_text">单元结构段全文（含 `#Units` 标题行）。</param>
         /// <param name="pack_text">数据区整区文本。</param>
-        public void Write_Snapshot(int frame_index, string pack_text)
+        public void Write_Snapshot(int frame_index, string units_text, string pack_text)
         {
-            _frame_log.Write_Snapshot(frame_index, pack_text);
+            _frame_log.Write_Snapshot(frame_index, units_text, pack_text);
         }
 
         /// <summary>

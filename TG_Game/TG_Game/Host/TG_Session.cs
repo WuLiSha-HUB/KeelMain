@@ -1,5 +1,6 @@
 ﻿using System;
 using Keel_Main;
+using Keel_Runtime;
 using Keel_Tree;
 
 namespace TG_Game
@@ -40,10 +41,17 @@ namespace TG_Game
         {
             _buffer = new TG_Input_Buffer();
             _pump = new TG_Frame_Pump();
-            TG_State_Boot boot = new TG_State_Boot();
-            _core = new K_Core(true, boot, Core_Start.New_Game("tg_demo"));
+            I_Runtime runtime = new KRT_Runtime(true);
+            KRT_Session session = (KRT_Session)runtime.Open_Session();
+            Register_Unit_Types(session);
+            _session = session;
+            _core = new K_Core(_session, Core_Start.New_Game("tg_demo", TG_State_Boot.Key));
             _core.Start();
         }
+        /// <summary>
+        /// 会话——内核对运行环境的唯一窗口；与内核同生命周期，内核先停、会话后关。
+        /// </summary>
+        private readonly I_Session _session;
 
         /// <summary>
         /// 画面帧——内核输出的纯文本，外观层自行解析与渲染。
@@ -108,6 +116,54 @@ namespace TG_Game
             _disposed = true;
             _pump.Stop();
             _core.Dispose();
+            _session.Dispose();
+        }
+        /// <summary>
+        /// 登记本游戏全部单元类型——装配由代码承载：类型键 → 构造配方。
+        /// </summary>
+        /// <param name="session">会话（登记面不上树，宿主直引运行环境具体类）。</param>
+        internal static void Register_Unit_Types(KRT_Session session)
+        {
+            session.Register_State(TG_State_Boot.Key, Create_Boot);
+            session.Register_State(TG_State_Main_Menu.Key, Create_Main_Menu);
+            session.Register_State(TG_State_Test_List.Key, Create_Test_List);
+            session.Register_Modal(TG_Modal_Info.Key, Create_Info);
+            session.Register_Cats(TG_Cmd_Unit.Key, Create_Cmd);
+        }
+        /// <summary>启动态配方。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Boot(I_Core core)
+        {
+            return new TG_State_Boot(core);
+        }
+        /// <summary>主菜单态配方。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Main_Menu(I_Core core)
+        {
+            return new TG_State_Main_Menu(core);
+        }
+        /// <summary>测试列表态配方。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Test_List(I_Core core)
+        {
+            return new TG_State_Test_List(core);
+        }
+        /// <summary>人员信息模态配方。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Info(I_Core core)
+        {
+            return new TG_Modal_Info(core);
+        }
+        /// <summary>命令装置配方。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Cmd(I_Core core)
+        {
+            return new TG_Cmd_Unit();
         }
 
         /// <summary>

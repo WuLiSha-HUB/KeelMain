@@ -40,6 +40,20 @@ namespace TG_Game
             _handlers[2] = Handle_Back_Main;
             _handlers[3] = Handle_Open_Info;
         }
+        /// <summary>
+        /// 单元类型键——会话注册表与快照结构段的序列化名。
+        /// </summary>
+        public const string Key = "tg.cmd";
+        /// <summary>
+        /// 单元类型键。
+        /// </summary>
+        public override string Unit_Key
+        {
+            get
+            {
+                return Key;
+            }
+        }
 
         /// <summary>
         /// 单元名。

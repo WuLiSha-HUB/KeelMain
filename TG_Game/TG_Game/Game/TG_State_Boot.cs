@@ -4,20 +4,46 @@ namespace TG_Game
 {
     /// <summary>
     /// 启动 state——内核的起点，对应游戏侧的 main()，也是装配层唯一的落脚点。
-    /// 启动阶段完成全部装配（建块 → 建装置 → 拉起首态），随后自身让位（state 只替换、不销毁）。
+    /// 启动帧（第 -1 帧）完成装配（建块 → 建装置 → 拉起首态），随后自身让位（state 只替换、不销毁）。
+    /// 与普通 state 无异：内核入口由会话注册表的工厂注入，不再有构造后回填。
     /// 平台层不得直接调用创建 / 销毁——世界变更只由 Unit 的 Tick 触发。
     /// </summary>
-    public sealed class TG_State_Boot : TG_Unit_Base, I_Boot_State
+    public sealed class TG_State_Boot : TG_Unit_Base, I_State_Unit
     {
         /// <summary>
-        /// 内核入口——先有内核才能有内核，构造顺序上 boot 先于内核存在，故由门面在内核构造后回填。
+        /// 单元类型键——会话注册表与快照结构段的序列化名。
         /// </summary>
-        private I_Core? _core;
+        public const string Key = "tg.state.boot";
+
+        /// <summary>
+        /// 内核入口——工厂注入（结构依赖，不是演进状态）。
+        /// </summary>
+        private readonly I_Core _core;
 
         /// <summary>
         /// 是否已装配——只装配一次。
         /// </summary>
         private bool _assembled;
+
+        /// <summary>
+        /// 构造启动态。
+        /// </summary>
+        /// <param name="core">内核入口。</param>
+        public TG_State_Boot(I_Core core)
+        {
+            _core = core;
+        }
+
+        /// <summary>
+        /// 单元类型键。
+        /// </summary>
+        public override string Unit_Key
+        {
+            get
+            {
+                return Key;
+            }
+        }
 
         /// <summary>
         /// 单元名。
@@ -31,21 +57,12 @@ namespace TG_Game
         }
 
         /// <summary>
-        /// 回填内核入口——门面在内核构造完成后调用一次。
-        /// </summary>
-        /// <param name="core">内核入口。</param>
-        public void Set_Core(I_Core core)
-        {
-            _core = core;
-        }
-
-        /// <summary>
         /// 每帧推进——首帧完成装配并拉起主菜单，此后空转等待替换生效。
         /// </summary>
         /// <param name="span">本帧入参。</param>
         public override void Tick(Frame_Span span)
         {
-            if (_assembled == true || _core == null)
+            if (_assembled == true)
             {
                 return;
             }
@@ -59,9 +76,9 @@ namespace TG_Game
             _core.Data.Add_Block_Int(TG_Data_Ids.Block_Test_List_Ticks, 1, "测试列表驻留帧数");
             _core.Data.Add_Block_Int(TG_Data_Ids.Block_Modal_Frames, 1, "信息模态滚动帧计数");
             // [段2] 建装置——指令处理者随创建自动登记
-            _core.Create(new TG_Cmd_Unit());
+            _core.Create_Cats(TG_Cmd_Unit.Key);
             // [段3] 拉起首态——自身让位
-            _core.Create(new TG_State_Main_Menu(_core));
+            _core.Create_State(TG_State_Main_Menu.Key);
         }
 
         /// <summary>

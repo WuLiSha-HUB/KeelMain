@@ -22,7 +22,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Channel_Should_Answer_Pull_Core()
         {
-            K_Core core = new K_Core(true, new Test_Boot_State(), Core_Start.New_Game("test_seed"), new File_IO_Fake());
+            K_Core core = Test_Core_Factory.New_Core(true, Core_Start.New_Game("test_seed"), new File_IO_Fake());
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             try
             {
@@ -42,7 +42,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Channel_Should_Toggle_Debug()
         {
-            K_Core core = new K_Core(true, new Test_Boot_State(), Core_Start.New_Game("test_seed"), new File_IO_Fake());
+            K_Core core = Test_Core_Factory.New_Core(true, Core_Start.New_Game("test_seed"), new File_IO_Fake());
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             try
             {
@@ -61,7 +61,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Channel_Should_Answer_Pull_Logs()
         {
-            K_Core core = new K_Core(true, new Test_Boot_State(), Core_Start.New_Game("test_seed"), new File_IO_Fake());
+            K_Core core = Test_Core_Factory.New_Core(true, Core_Start.New_Game("test_seed"), new File_IO_Fake());
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             try
             {
@@ -128,7 +128,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Channel_Should_Answer_During_Shutdown_Grace()
         {
-            K_Core core = new K_Core(true, new Test_Boot_State(), Core_Start.New_Game("test_seed"), new File_IO_Fake());
+            K_Core core = Test_Core_Factory.New_Core(true, Core_Start.New_Game("test_seed"), new File_IO_Fake());
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             core.Log.Log_Write(Log_Levels.Log_Level_Info, "Grace_Test", "tail_marker");
             string pipe_name = core.Observation.Registry!.Pipe_Name;
@@ -159,7 +159,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Dispose_Should_Not_Wait_When_Observation_Off()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             Stopwatch watch = Stopwatch.StartNew();
             core.Dispose();

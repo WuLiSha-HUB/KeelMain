@@ -55,14 +55,26 @@ namespace TG_Game
         /// <summary>
         /// 构造信息模态。
         /// </summary>
-        /// <param name="core">内核入口。</param>
-        /// <param name="total_lines">名单总行数。</param>
-        /// <param name="visible_lines">窗口可见行数。</param>
-        public TG_Modal_Info(I_Core core, int total_lines, int visible_lines)
+        /// <param name="core">内核入口；名单行数取编译期常量。</param>
+        public TG_Modal_Info(I_Core core)
         {
             _core = core;
-            _total_lines = total_lines;
-            _visible_lines = visible_lines;
+            _total_lines = TG_Data_Ids.Info_Total_Lines;
+            _visible_lines = TG_Data_Ids.Info_Visible_Lines;
+        }
+        /// <summary>
+        /// 单元类型键——会话注册表与快照结构段的序列化名。
+        /// </summary>
+        public const string Key = "tg.modal.info";
+        /// <summary>
+        /// 单元类型键。
+        /// </summary>
+        public override string Unit_Key
+        {
+            get
+            {
+                return Key;
+            }
         }
 
         /// <summary>

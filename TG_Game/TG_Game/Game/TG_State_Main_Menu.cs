@@ -24,6 +24,20 @@ namespace TG_Game
         {
             _core = core;
         }
+        /// <summary>
+        /// 单元类型键——会话注册表与快照结构段的序列化名。
+        /// </summary>
+        public const string Key = "tg.state.main_menu";
+        /// <summary>
+        /// 单元类型键。
+        /// </summary>
+        public override string Unit_Key
+        {
+            get
+            {
+                return Key;
+            }
+        }
 
         /// <summary>
         /// 单元名。
@@ -46,12 +60,12 @@ namespace TG_Game
             ticks[0] = ticks[0] + 1;
             if (Consume(span, TG_Data_Ids.Intent_Open_List) == true)
             {
-                _core.Create(new TG_State_Test_List(_core, span.Data));
+                _core.Create_State(TG_State_Test_List.Key);
                 return;
             }
             if (Consume(span, TG_Data_Ids.Intent_Open_Info) == true)
             {
-                _core.Create(new TG_Modal_Info(_core, TG_Data_Ids.Info_Total_Lines, TG_Data_Ids.Info_Visible_Lines));
+                _core.Create_Modal(TG_Modal_Info.Key);
             }
         }
 

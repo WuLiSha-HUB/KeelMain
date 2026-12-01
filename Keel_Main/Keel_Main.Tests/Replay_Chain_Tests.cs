@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using Keel_Main;
+using Keel_Runtime;
 using Keel_Tree;
 using Xunit;
 
@@ -26,7 +28,7 @@ namespace Keel_Main.Tests
             Assert.Equal(Frame_Read_Result.Read_OK, reader.Read_Frames(dir, out rows));
             Assert.Equal(16, rows.Length);
 
-            K_Core origin = new K_Core(false, new Counter_Boot_State(), Core_Start.New_Game("seed_chain"));
+            K_Core origin = Test_Core_Factory.New_Core(false, Core_Start.New_Game("seed_chain", Counter_Boot_State.Key), Register_Types);
             string start_pack = origin.Data.Get_Pack();
             origin.Dispose();
 
@@ -50,7 +52,7 @@ namespace Keel_Main.Tests
             Frame_Row[] rows;
             Assert.Equal(Frame_Read_Result.Read_OK, reader.Read_Frames(dir, out rows));
 
-            K_Core origin = new K_Core(false, new Counter_Boot_State(), Core_Start.New_Game("seed_chain"));
+            K_Core origin = Test_Core_Factory.New_Core(false, Core_Start.New_Game("seed_chain", Counter_Boot_State.Key), Register_Types);
             string start_pack = origin.Data.Get_Pack();
             origin.Dispose();
 
@@ -63,6 +65,15 @@ namespace Keel_Main.Tests
             string short_one = Replay_To_End(start_pack, truncated);
             Assert.NotEqual(full, short_one);
         }
+        /// <summary>
+        /// 登记本测试用到的单元类型——首态与计数单元都按键控创建，复原路径据此重建。
+        /// </summary>
+        /// <param name="session">会话（注册表所在）。</param>
+        private static void Register_Types(KRT_Session session)
+        {
+            session.Register_State(Counter_Boot_State.Key, (I_Core core) => new Counter_Boot_State(core));
+            session.Register_Cats(Counter_Cats.Key, (I_Core core) => new Counter_Cats(core.Data));
+        }
 
         /// <summary>
         /// 把一段帧序列喂给由起点快照重建的内核，返回终态包。
@@ -72,7 +83,7 @@ namespace Keel_Main.Tests
         /// <returns>终态包文本。</returns>
         private static string Replay_To_End(string start_pack, Frame_Row[] rows)
         {
-            K_Core core = new K_Core(false, new Counter_Boot_State(), Core_Start.From_Snapshot(Core_Snapshot.Of(-1, start_pack)));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.From_Snapshot(Core_Snapshot.Of(-1, start_pack)), Register_Types);
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             core.Push_Frames(rows);
             for (int i = 0; i < 400; i = i + 1)
@@ -111,20 +122,36 @@ namespace Keel_Main.Tests
         /// <summary>
         /// 计数启动态替身——启动帧建计数块与计数单元。
         /// </summary>
-        private sealed class Counter_Boot_State : I_Boot_State
+        private sealed class Counter_Boot_State : I_State_Unit
         {
             /// <summary>
-            /// 内核入口——启动帧回填。
+            /// 单元类型键——注册表登记的序列化名。
             /// </summary>
-            private I_Core? _core;
+            public const string Key = "test.counter_boot";
 
             /// <summary>
-            /// 接收内核入口。
+            /// 内核入口——由工厂注入（依赖经工厂注入，不再构造后回填）。
+            /// </summary>
+            private readonly I_Core _core;
+
+            /// <summary>
+            /// 构造启动态替身。
             /// </summary>
             /// <param name="core">内核入口。</param>
-            public void Set_Core(I_Core core)
+            public Counter_Boot_State(I_Core core)
             {
                 _core = core;
+            }
+
+            /// <summary>
+            /// 单元类型键。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return Key;
+                }
             }
 
             /// <summary>
@@ -199,7 +226,7 @@ namespace Keel_Main.Tests
                     return;
                 }
                 _core.Data.Add_Block_Int(1000, 1, "计数");
-                _core.Create(new Counter_Cats(_core.Data));
+                _core.Create_Cats(Counter_Cats.Key);
             }
 
             /// <summary>
@@ -226,6 +253,22 @@ namespace Keel_Main.Tests
         /// </summary>
         private sealed class Counter_Cats : I_Cats_Unit
         {
+            /// <summary>
+            /// 单元类型键——注册表登记的序列化名。
+            /// </summary>
+            public const string Key = "test.counter_cats";
+
+            /// <summary>
+            /// 单元类型键。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return Key;
+                }
+            }
+
             /// <summary>
             /// 本单元声明的指令码。
             /// </summary>

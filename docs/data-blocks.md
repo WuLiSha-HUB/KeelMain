@@ -34,8 +34,10 @@
 | ID | 名字 | 类型 | 长度 | 状态 |
 |:--:|:--|:--|:--:|:--|
 | -1 | `Random_State` | long | 1 | ✅ 已落（K32） |
+| -2 | `Unit_Id_Watermark` | int | 1 | ✅ 已落（K37） |
 
 > 说明：随机源状态块——常量单点在合约层 `Kernel_Block_Ids.Random_State`（`Keel_Tree`）；状态住块里，随整区打包搬移，复原后随机序列自该状态接续。
+> 单元实例号水位块——常量单点 `Kernel_Block_Ids.Unit_Id_Watermark`；每次分配 / 复原写回下一个可用号，复原后自该水位续发（K37）。
 
 ### Keel 基建（1 … 999）
 

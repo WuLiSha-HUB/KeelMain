@@ -199,6 +199,11 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 复原期自动建块的台账注释——打包文本只带块 ID 与值，注释信息不随包搬移。
+        /// </summary>
+        private const string Restore_Block_Note = "复原自动建块";
+
+        /// <summary>
         /// 释放块——块可能跨单元共享，故由调用方显式释放，不随单元生命周期回收。
         /// </summary>
         /// <param name="id">块 ID。</param>
@@ -282,35 +287,30 @@ namespace Keel_Main
                 _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 协议不兼容 ｜ pack=" + protocol + " ｜ current=" + KRT_Text.Protocol_Text);
                 return Unpack_Result.Unpack_Fail_Protocol;
             }
-            if (declared_count != _notes.Count)
+            int actual_count = int_raw.Count + long_raw.Count + bool_raw.Count + str_raw.Count;
+            if (declared_count != actual_count)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块数不符 ｜ declared=" + declared_count.ToString() + " ｜ current=" + _notes.Count.ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块数不符 ｜ declared=" + declared_count.ToString() + " ｜ actual=" + actual_count.ToString());
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            Dictionary<int, int[]> int_decoded;
-            Dictionary<int, long[]> long_decoded;
-            Dictionary<int, bool[]> bool_decoded;
-            Dictionary<int, string[]> str_decoded;
-            if (Try_Decode_Block<int>(int_raw, _int_blocks, Format_Keys.Title_Space_Int, out int_decoded) == false)
-            {
-                return Unpack_Result.Unpack_Fail_Block;
-            }
-            if (Try_Decode_Block<long>(long_raw, _long_blocks, Format_Keys.Title_Space_Long, out long_decoded) == false)
+            // 复原输入只有快照——块结构随包开辟，不复用当前块表
+            Clear_All_Blocks();
+            if (Try_Open_Block<int>(int_raw, Format_Keys.Title_Space_Int, _int_blocks) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            if (Try_Decode_Block<bool>(bool_raw, _bool_blocks, Format_Keys.Title_Space_Bool, out bool_decoded) == false)
+            if (Try_Open_Block<long>(long_raw, Format_Keys.Title_Space_Long, _long_blocks) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            if (Try_Decode_Block<string>(str_raw, _str_blocks, Format_Keys.Title_Space_Str, out str_decoded) == false)
+            if (Try_Open_Block<bool>(bool_raw, Format_Keys.Title_Space_Bool, _bool_blocks) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            Write_Block<int>(_int_blocks, int_decoded);
-            Write_Block<long>(_long_blocks, long_decoded);
-            Write_Block<bool>(_bool_blocks, bool_decoded);
-            Write_Block<string>(_str_blocks, str_decoded);
+            if (Try_Open_Block<string>(str_raw, Format_Keys.Title_Space_Str, _str_blocks) == false)
+            {
+                return Unpack_Result.Unpack_Fail_Block;
+            }
             return Unpack_Result.Unpack_OK;
         }
 
@@ -569,40 +569,26 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 反序列化并校验一个类型段——ID 集合双向一致、长度与注册一致，任一不符即出声并失败。
+        /// 按包开辟一个类型段——块 ID 与长度由包内数据决定（长度 = 值个数），逐值解码。
         /// </summary>
         /// <typeparam name="T">块元素类型。</typeparam>
         /// <param name="raw">原始行表。</param>
-        /// <param name="blocks">目标类型块表（当前注册现状）。</param>
         /// <param name="section_name">段落名（出声用）。</param>
-        /// <param name="decoded">解码结果（仅成功时有意义）。</param>
+        /// <param name="blocks">目标类型块表（调用前须已清空）。</param>
         /// <returns>全部通过返回 true。</returns>
-        private bool Try_Decode_Block<T>(Dictionary<int, string> raw, Dictionary<int, T[]> blocks,
-            string section_name, out Dictionary<int, T[]> decoded)
+        private bool Try_Open_Block<T>(Dictionary<int, string> raw, string section_name, Dictionary<int, T[]> blocks)
         {
-            decoded = new Dictionary<int, T[]>();
             foreach (int block_id in raw.Keys)
             {
-                if (blocks.ContainsKey(block_id) == false)
+                if (_notes.ContainsKey(block_id) == true)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块未注册 ｜ section=" + section_name + " ｜ id=" + block_id.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块 ID 重复 ｜ section=" + section_name + " ｜ id=" + block_id.ToString());
                     return false;
                 }
-            }
-            foreach (int block_id in blocks.Keys)
-            {
-                if (raw.ContainsKey(block_id) == false)
-                {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 打包缺少块 ｜ section=" + section_name + " ｜ id=" + block_id.ToString());
-                    return false;
-                }
-            }
-            foreach (int block_id in blocks.Keys)
-            {
                 string[] parts = KRT_Text.Split_Values(raw[block_id]);
-                if (parts.Length != blocks[block_id].Length)
+                if (parts.Length <= 0)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 长度不符 ｜ section=" + section_name + " ｜ id=" + block_id.ToString() + " ｜ expected=" + blocks[block_id].Length.ToString() + " ｜ actual=" + parts.Length.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块长度为空 ｜ section=" + section_name + " ｜ id=" + block_id.ToString());
                     return false;
                 }
                 T[] values = new T[parts.Length];
@@ -616,23 +602,22 @@ namespace Keel_Main
                     }
                     values[i] = parsed;
                 }
-                decoded.Add(block_id, values);
+                _notes.Add(block_id, Restore_Block_Note);
+                blocks.Add(block_id, values);
             }
             return true;
         }
 
         /// <summary>
-        /// 把一个类型段的解码结果整体写入现有块——调用前须已通过全部校验。
+        /// 清空全部块表与台账——复原前调用，块结构完全由包决定。
         /// </summary>
-        /// <typeparam name="T">块元素类型。</typeparam>
-        /// <param name="blocks">目标类型块表。</param>
-        /// <param name="decoded">解码结果。</param>
-        private static void Write_Block<T>(Dictionary<int, T[]> blocks, Dictionary<int, T[]> decoded)
+        private void Clear_All_Blocks()
         {
-            foreach (int block_id in decoded.Keys)
-            {
-                Array.Copy(decoded[block_id], blocks[block_id], decoded[block_id].Length);
-            }
+            _notes.Clear();
+            _int_blocks.Clear();
+            _long_blocks.Clear();
+            _bool_blocks.Clear();
+            _str_blocks.Clear();
         }
 
         /// <summary>

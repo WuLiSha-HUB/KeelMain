@@ -17,6 +17,15 @@ namespace Keel_Tree
         }
 
         /// <summary>
+        /// 单元类型键——注册表登记的序列化名，也是快照 `#Units` 段识别本单元的唯一凭据。
+        /// 实现侧以类型上的 `public const string Key` 为单点，本属性原样返回它。
+        /// </summary>
+        string Unit_Key
+        {
+            get;
+        }
+
+        /// <summary>
         /// 实例号——全局唯一；一次内核实例内单调递增，从 1 起；四类单元共用同一序列。
         /// 由内核创建路径写入，创建后不变；0 表示尚未写入（无效）。
         /// </summary>

@@ -50,6 +50,13 @@ namespace TG_Game
                 return _type_id;
             }
         }
+        /// <summary>
+        /// 单元类型键——快照结构段与按 key 重建的唯一标识；与类型的 <c>Key</c> 常量同值。
+        /// </summary>
+        public abstract string Unit_Key
+        {
+            get;
+        }
 
         /// <summary>
         /// 写入实例身份——内核创建路径专用；只允许写入一次，重复调用即抛异常。

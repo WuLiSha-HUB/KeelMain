@@ -1,4 +1,6 @@
 ﻿using System.Collections.Generic;
+using Keel_Main;
+using Keel_Runtime;
 using Keel_Tree;
 using Xunit;
 
@@ -64,6 +66,14 @@ namespace Keel_Main.Tests
             io.Write_Text(System.IO.Path.Combine(dir, "frames.txt"), "#Keel\nProtocol:9.9\nKind:Frame_Log\n#1\n");
             Assert.Equal(Frame_Read_Result.Read_Fail_Protocol, reader.Read_Frames(dir, out rows));
         }
+        /// <summary>
+        /// 登记本测试用到的单元类型——首态按键控创建，复原路径据此重建。
+        /// </summary>
+        /// <param name="session">会话（注册表所在）。</param>
+        private static void Register_Types(KRT_Session session)
+        {
+            session.Register_State(Block_Boot_State.Key, (I_Core core) => new Block_Boot_State(core));
+        }
 
         /// <summary>
         /// 快照往返:一段推进后的状态写入快照，新内核由此复原，状态逐字节相同。
@@ -71,7 +81,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Snapshot_Should_Roundtrip_State()
         {
-            K_Core source = new K_Core(false, new Block_Boot_State(), Core_Start.New_Game("seed_snap"));
+            K_Core source = Test_Core_Factory.New_Core(false, Core_Start.New_Game("seed_snap", Block_Boot_State.Key), Register_Types);
             Assert.Equal(Core_Start_Result.Start_OK, source.Start());
             Frame_Row[] pushes = new Frame_Row[10];
             source.Push_Frames(pushes);
@@ -81,7 +91,7 @@ namespace Keel_Main.Tests
             source.Dispose();
             Assert.True(frame_index >= 9);
 
-            K_Core target = new K_Core(false, new Block_Boot_State(), Core_Start.From_Snapshot(Core_Snapshot.Of(frame_index, pack)));
+            K_Core target = Test_Core_Factory.New_Core(false, Core_Start.From_Snapshot(Core_Snapshot.Of(frame_index, pack)), Register_Types);
             Assert.Equal(frame_index, target.Frame_Index);
             Assert.Equal(pack, target.Data.Get_Pack());
             target.Dispose();
@@ -93,20 +103,20 @@ namespace Keel_Main.Tests
         [Fact]
         public void Random_Should_Follow_Seed()
         {
-            K_Core first = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("seed_r"));
+            K_Core first = Test_Core_Factory.New_Core(false, Core_Start.New_Game("seed_r"));
             Random_Source random_a = new Random_Source(first.Data);
             long a1 = random_a.Next_Long();
             long a2 = random_a.Next_Long();
             Assert.NotEqual(a1, a2);
             first.Dispose();
 
-            K_Core second = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("seed_r"));
+            K_Core second = Test_Core_Factory.New_Core(false, Core_Start.New_Game("seed_r"));
             Random_Source random_b = new Random_Source(second.Data);
             Assert.Equal(a1, random_b.Next_Long());
             Assert.Equal(a2, random_b.Next_Long());
             second.Dispose();
 
-            K_Core third = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("seed_other"));
+            K_Core third = Test_Core_Factory.New_Core(false, Core_Start.New_Game("seed_other"));
             Random_Source random_c = new Random_Source(third.Data);
             Assert.NotEqual(a1, random_c.Next_Long());
             third.Dispose();
@@ -131,20 +141,36 @@ namespace Keel_Main.Tests
         /// <summary>
         /// 建块的启动态替身——启动帧里注册测试块，供复原告具对齐块清单。
         /// </summary>
-        private sealed class Block_Boot_State : I_Boot_State
+        private sealed class Block_Boot_State : I_State_Unit
         {
             /// <summary>
-            /// 内核入口——启动帧回填。
+            /// 单元类型键——注册表登记的序列化名。
             /// </summary>
-            private I_Core? _core;
+            public const string Key = "test.block_boot";
 
             /// <summary>
-            /// 接收内核入口。
+            /// 内核入口——由工厂注入（依赖经工厂注入，不再构造后回填）。
+            /// </summary>
+            private readonly I_Core _core;
+
+            /// <summary>
+            /// 构造启动态替身。
             /// </summary>
             /// <param name="core">内核入口。</param>
-            public void Set_Core(I_Core core)
+            public Block_Boot_State(I_Core core)
             {
                 _core = core;
+            }
+
+            /// <summary>
+            /// 单元类型键。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return Key;
+                }
             }
 
             /// <summary>

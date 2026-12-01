@@ -16,6 +16,17 @@ namespace Keel_Main.Tests
         private sealed class Stub_State : I_State_Unit
         {
             /// <summary>
+            /// 单元类型键——替身不参与键控创建。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return "test.fake";
+                }
+            }
+
+            /// <summary>
             /// 单元名。
             /// </summary>
             private readonly string _name;
@@ -132,6 +143,17 @@ namespace Keel_Main.Tests
         /// </summary>
         private sealed class Stub_Modal : I_Modal_Unit
         {
+            /// <summary>
+            /// 单元类型键——替身不参与键控创建。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return "test.fake";
+                }
+            }
+
             /// <summary>
             /// 单元名。
             /// </summary>
@@ -250,6 +272,17 @@ namespace Keel_Main.Tests
         private sealed class Stub_Cats : I_Cats_Unit
         {
             /// <summary>
+            /// 单元类型键——替身不参与键控创建。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return "test.fake";
+                }
+            }
+
+            /// <summary>
             /// 单元名。
             /// </summary>
             private readonly string _name;
@@ -367,6 +400,17 @@ namespace Keel_Main.Tests
         private sealed class Throwing_State : I_State_Unit
         {
             /// <summary>
+            /// 单元类型键——替身不参与键控创建。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return "test.fake";
+                }
+            }
+
+            /// <summary>
             /// 单元名。
             /// </summary>
             public string Unit_Name
@@ -465,13 +509,13 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Order_Sections()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             Stub_State state = new Stub_State("state_main");
             Stub_Modal modal = new Stub_Modal("modal_help");
             Stub_Cats cats = new Stub_Cats("cats_counter");
-            Assert.NotNull(core.Create(state));
-            Assert.NotNull(core.Create(modal));
-            Assert.NotNull(core.Create(cats));
+            Assert.NotNull(core.Create_For_Test(state));
+            Assert.NotNull(core.Create_For_Test(modal));
+            Assert.NotNull(core.Create_For_Test(cats));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[2];
@@ -497,13 +541,13 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Keep_Blocked_State_Section()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             Stub_State state = new Stub_State("state_main");
             Stub_Modal modal = new Stub_Modal("modal_help");
             Stub_Cats cats = new Stub_Cats("cats_counter");
-            Assert.NotNull(core.Create(state));
-            Assert.NotNull(core.Create(modal));
-            Assert.NotNull(core.Create(cats));
+            Assert.NotNull(core.Create_For_Test(state));
+            Assert.NotNull(core.Create_For_Test(modal));
+            Assert.NotNull(core.Create_For_Test(cats));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[3];
@@ -525,11 +569,11 @@ namespace Keel_Main.Tests
         [Fact]
         public void Frame_View_Should_Isolate_Throwing_Unit()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             Throwing_State bad = new Throwing_State();
             Stub_Cats cats = new Stub_Cats("cats_counter");
-            Assert.NotNull(core.Create(bad));
-            Assert.NotNull(core.Create(cats));
+            Assert.NotNull(core.Create_For_Test(bad));
+            Assert.NotNull(core.Create_For_Test(cats));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] rows = new Frame_Row[1];

@@ -11,6 +11,11 @@ namespace Keel_Main
     internal sealed class K_Cats_Core_Service : I_Cats_Unit
     {
         /// <summary>
+        /// 单元类型键——内核服务单元的序列化名。
+        /// </summary>
+        public const string Key = "kernel.core_service";
+
+        /// <summary>
         /// 探针账本——本服务转交探针指令的去处。
         /// </summary>
         private readonly K_Probe_Log _probe;
@@ -68,6 +73,17 @@ namespace Keel_Main
             get
             {
                 return "K_Cats_Core_Service";
+            }
+        }
+
+        /// <summary>
+        /// 单元类型键——内核服务单元由内核自建，不经注册表，故键只作快照识别用。
+        /// </summary>
+        public string Unit_Key
+        {
+            get
+            {
+                return Key;
             }
         }
 

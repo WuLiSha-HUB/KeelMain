@@ -399,12 +399,13 @@ namespace Keel_Runtime
             }
         }
         /// <summary>
-        /// 写一份状态快照——帧号 + 数据区整区文本，落运行目录的 snapshot_&lt;帧号&gt;.txt。
+        /// 写一份状态快照——帧号 + 单元结构段 + 数据区整区文本，落运行目录的 snapshot_&lt;帧号&gt;.txt。
         /// 快照即复原输入：文件在即快照在，外部按文件存在与否判定；不随落盘队列批处理，写完即存。
         /// </summary>
         /// <param name="frame_index">取快照时的帧号（已执行到该帧）。</param>
+        /// <param name="units_text">单元结构段全文（含 `#Units` 标题行），原样插入快照。</param>
         /// <param name="pack_text">数据区整区文本（含版本头的完整包文本，复原时原样喂回）。</param>
-        public void Write_Snapshot(int frame_index, string pack_text)
+        public void Write_Snapshot(int frame_index, string units_text, string pack_text)
         {
             if (_enabled == false || _disposed == true)
             {
@@ -416,7 +417,14 @@ namespace Keel_Runtime
                 KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Snapshot);
                 KRT_Text.Append_Title(builder, Format_Keys.Title_Snapshot, string.Empty);
                 KRT_Text.Append_Value(builder, Format_Keys.Frame_Index_Key, frame_index.ToString(CultureInfo.InvariantCulture));
-                KRT_Text.Append_Title(builder, Format_Keys.Title_Units, string.Empty);
+                if (string.IsNullOrEmpty(units_text) == false)
+                {
+                    builder.Append(units_text);
+                    if (units_text[units_text.Length - 1] != Format_Keys.Line_End)
+                    {
+                        builder.Append(Format_Keys.Line_End);
+                    }
+                }
                 string body = pack_text;
                 string pack_title = Format_Keys.Title_Mark + Format_Keys.Title_Pack;
                 int pack_index = pack_text.IndexOf(pack_title, System.StringComparison.Ordinal);

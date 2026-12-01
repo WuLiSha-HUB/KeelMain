@@ -79,34 +79,34 @@ namespace Keel_Tree
         Push_Result Push_Frames(Frame_Row[] rows);
 
         /// <summary>
-        /// 创建 cats 单元——内核随即分配实例身份、提取指令码登记、入表。
+        /// 按类型键创建 cats 单元——内核经会话注册表取构造配方、分配实例身份、提取指令码登记、入表。
         /// 内核未启动（启动阶段）立即生效；运行期入表在帧末 End 阶段生效。
         /// </summary>
-        /// <param name="unit">cats 单元。</param>
-        /// <returns>同一实例；入参为 null 或实例重复创建时返回 null 并出声。</returns>
-        I_Cats_Unit? Create(I_Cats_Unit unit);
+        /// <param name="key">单元类型键（注册表登记的序列化名）。</param>
+        /// <returns>新建实例；键未登记、产物类别不符或产物为空时返回 null 并出声。</returns>
+        I_Cats_Unit? Create_Cats(string key);
 
         /// <summary>
-        /// 创建 dogs 单元——语义同 cats。
+        /// 按类型键创建 dogs 单元——语义同 cats。
         /// </summary>
-        /// <param name="unit">dogs 单元。</param>
-        /// <returns>同一实例；入参为 null 或实例重复创建时返回 null 并出声。</returns>
-        I_Dogs_Unit? Create(I_Dogs_Unit unit);
+        /// <param name="key">单元类型键。</param>
+        /// <returns>新建实例；拒因同 <see cref="Create_Cats"/>。</returns>
+        I_Dogs_Unit? Create_Dogs(string key);
 
         /// <summary>
-        /// 创建 state 单元——语义等同「设当前态」：本帧仍完整执行旧态、帧末换人、下一帧新态接管。
+        /// 按类型键创建 state 单元——语义等同「设当前态」：本帧仍完整执行旧态、帧末换人、下一帧新态接管。
         /// state 不设销毁入口，替换即退出。
         /// </summary>
-        /// <param name="unit">state 单元。</param>
-        /// <returns>同一实例；入参为 null 或实例重复创建时返回 null 并出声。</returns>
-        I_State_Unit? Create(I_State_Unit unit);
+        /// <param name="key">单元类型键。</param>
+        /// <returns>新建实例；拒因同 <see cref="Create_Cats"/>。</returns>
+        I_State_Unit? Create_State(string key);
 
         /// <summary>
-        /// 创建 modal 单元——语义等同「压栈」：本帧仍执行旧栈顶、帧末压入、下一帧新栈顶接管。
+        /// 按类型键创建 modal 单元——语义等同「压栈」：本帧仍执行旧栈顶、帧末压入、下一帧新栈顶接管。
         /// </summary>
-        /// <param name="unit">modal 单元。</param>
-        /// <returns>同一实例；入参为 null 或实例重复创建时返回 null 并出声。</returns>
-        I_Modal_Unit? Create(I_Modal_Unit unit);
+        /// <param name="key">单元类型键。</param>
+        /// <returns>新建实例；拒因同 <see cref="Create_Cats"/>。</returns>
+        I_Modal_Unit? Create_Modal(string key);
 
         /// <summary>
         /// 按实例号销毁单元——cats / dogs 出表；modal 只允许销毁栈顶；state 无销毁入口。

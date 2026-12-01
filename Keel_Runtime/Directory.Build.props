@@ -6,7 +6,7 @@
 
   <PropertyGroup>
     <!-- 运行环境独立演进：宿主可直接升级环境层，不动内核 -->
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 
 </Project>

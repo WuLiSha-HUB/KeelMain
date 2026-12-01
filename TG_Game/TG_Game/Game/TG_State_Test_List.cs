@@ -24,12 +24,25 @@ namespace TG_Game
         /// <summary>
         /// 构造列表态。
         /// </summary>
-        /// <param name="core">内核入口。</param>
-        /// <param name="data">数据区入口。</param>
-        public TG_State_Test_List(I_Core core, I_Data_Space data)
+        /// <param name="core">内核入口；数据区经 <c>core.Data</c> 自取。</param>
+        public TG_State_Test_List(I_Core core)
         {
             _core = core;
-            _data = data;
+            _data = core.Data;
+        }
+        /// <summary>
+        /// 单元类型键——会话注册表与快照结构段的序列化名。
+        /// </summary>
+        public const string Key = "tg.state.test_list";
+        /// <summary>
+        /// 单元类型键。
+        /// </summary>
+        public override string Unit_Key
+        {
+            get
+            {
+                return Key;
+            }
         }
 
         /// <summary>
@@ -56,7 +69,7 @@ namespace TG_Game
                 return;
             }
             span.Data.Get_Int(TG_Data_Ids.Block_Intent_Flags)[TG_Data_Ids.Intent_Back_Main] = 0;
-            _core.Create(new TG_State_Main_Menu(_core));
+            _core.Create_State(TG_State_Main_Menu.Key);
         }
 
         /// <summary>

@@ -1,4 +1,5 @@
 ﻿using Keel_Main;
+using Keel_Runtime;
 using Keel_Tree;
 
 namespace TG_Game
@@ -36,8 +37,10 @@ namespace TG_Game
                 error = "帧序列读取失败 ｜ " + frames_result.ToString();
                 return string.Empty;
             }
-            TG_State_Boot boot = new TG_State_Boot();
-            I_Core core = new K_Core(false, boot, Core_Start.From_Snapshot(Core_Snapshot.Of(-1, start_text)));
+            I_Runtime runtime = new KRT_Runtime(false);
+            KRT_Session session = (KRT_Session)runtime.Open_Session();
+            TG_Session.Register_Unit_Types(session);
+            I_Core core = new K_Core(session, Core_Start.From_Snapshot(Core_Snapshot.Of(-1, start_text)));
             core.Start();
             if (rows.Length > 0)
             {
@@ -47,6 +50,7 @@ namespace TG_Game
             string pack = core.Data.Get_Pack();
             final_frame = core.Frame_Index;
             core.Dispose();
+            session.Dispose();
             return pack;
         }
 

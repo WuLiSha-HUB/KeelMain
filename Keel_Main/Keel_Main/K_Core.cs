@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using System.Threading;
+using Keel_Runtime;
 using Keel_Tree;
 
 namespace Keel_Main
@@ -28,6 +29,26 @@ namespace Keel_Main
         /// 单次回收帧数——触发回收时一次移出内存并交落盘的帧数。
         /// </summary>
         private const int Pool_Reclaim_Count_Value = 400;
+
+        /// <summary>
+        /// 快照 `#Units` 段的状态类键。
+        /// </summary>
+        private const string Unit_Category_State = "State";
+
+        /// <summary>
+        /// 快照 `#Units` 段的模态类键。
+        /// </summary>
+        private const string Unit_Category_Modal = "Modal";
+
+        /// <summary>
+        /// 快照 `#Units` 段的 cats 类键。
+        /// </summary>
+        private const string Unit_Category_Cats = "Cats";
+
+        /// <summary>
+        /// 快照 `#Units` 段的 dogs 类键。
+        /// </summary>
+        private const string Unit_Category_Dogs = "Dogs";
 
         /// <summary>
         /// 空种子映射值——内核不自造随机、不读时钟。
@@ -98,11 +119,6 @@ namespace Keel_Main
         /// 内核自己的 cats 服务单元——系统层探针指令的处理者，启动阶段自建。
         /// </summary>
         private readonly K_Cats_Core_Service _core_service;
-
-        /// <summary>
-        /// 启动态——内核的起点；构造时创建，装配后随替换退出。
-        /// </summary>
-        private readonly I_Boot_State _boot;
 
         /// <summary>
         /// 下一个待分配的实例号——全局单调递增，四类共用；住内核实例内（非静态）。
@@ -204,63 +220,78 @@ namespace Keel_Main
         /// </summary>
         private Keel_Tree.Core_State _state;
         /// <summary>
-        /// 内核日志模块——统一出声出口的实现，兼任日志队列、游标与落盘。
+        /// 会话——内核对运行环境的唯一窗口；日志 / 帧落盘 / 观测 / 运行目录全部经它。
         /// </summary>
-        private KRT_Log _log;
+        private readonly I_Session _session;
+
+        /// <summary>
+        /// 会话是否随内核关闭——仅供测试装配：生产路径由宿主负责会话收尾。
+        /// </summary>
+        private readonly bool _close_session_on_dispose;
+
+        /// <summary>
+        /// 内核日志出口——会话提供，内核经它出声。
+        /// </summary>
+        private readonly I_Log _log;
 
         /// <summary>
         /// 当前正在执行的帧号——帧内写日志时条目带它，帧外为 null。
         /// </summary>
         private int? _log_frame_index;
         /// <summary>
-        /// 观测模块——挂在内核上的附属模块，帧末运行、对内核只读。
+        /// 观测模块——会话持有；内核只缓存引用（Dispose 后仍可读其已采集内容）。
         /// </summary>
-        private KRT_Observation _observation;
-        /// <summary>
-        /// 帧落盘模块——滚动窗口回收帧的稀疏落盘；接入关时不落盘、不写文件。
-        /// </summary>
-        private KRT_Frame_Log _frame_log;
+        private readonly Keel_Runtime.KRT_Observation? _observation;
 
         /// <summary>
-        /// 运行目录管理——本次运行的产物根与索引；接入关时不出目录。
+        /// 观测模块——会话持有；同程序集与测试可读，内核自身不经它做任何决策。
         /// </summary>
-        private readonly KRT_Run_Dir _run_dir;
+        internal Keel_Runtime.KRT_Observation Observation
+        {
+            get
+            {
+                if (_observation == null)
+                {
+                    throw new InvalidOperationException("观测模块未建立——会话未注册内核");
+                }
+                return _observation;
+            }
+        }
 
         /// <summary>
-        /// 构造内核实例——宿主只做三件事：new 内核、给起点、推帧读 View。
-        /// 启动阶段在构造末尾完成：内核服务单元与启动 state 由内核自建，不经宿主之手。
+        /// 构造内核实例——宿主只做三件事：开会话、new 内核（给起点）、推帧读 View。
+        /// 运行环境侧（日志 / 帧落盘 / 观测 / 运行目录）全部由会话提供，内核不再自建。
+        /// 启动阶段在构造末尾完成：内核服务单元自建、首态按 key 构造、启动帧（-1）装配。
         /// </summary>
-        /// <param name="observation">是否接入观测网络——每个 new 点显式声明（接入关 = 零观测开销）。</param>
-        /// <param name="boot">启动态——内核的起点；null 即抛异常。</param>
-        /// <param name="start">启动起点——新局（种子）或复原（快照）。</param>
-        public K_Core(bool observation, I_Boot_State boot, Core_Start start) : this(observation, boot, start, new KRT_File_IO())
+        /// <param name="session">会话——内核对运行环境的唯一窗口；null 即抛异常。</param>
+        /// <param name="start">启动起点——新局（种子 + 首态 key）或复原（快照）。</param>
+        public K_Core(I_Session session, Core_Start start) : this(session, start, false)
         {
         }
 
         /// <summary>
-        /// 构造内核实例（IO 注入版）——测试用：注入内存替身后不写真实用户目录。
+        /// 构造内核实例（测试装配版）——会话生命周期跟随内核：内核 Dispose 时顺带关闭会话。
+        /// 生产路径一律走两参构造：会话归宿主，内核只负责自己。
         /// </summary>
-        /// <param name="observation">是否接入观测网络——每个 new 点显式声明（接入关 = 零观测开销）。</param>
-        /// <param name="boot">启动态——内核的起点；null 即抛异常。</param>
-        /// <param name="start">启动起点——新局（种子）或复原（快照）。</param>
-        /// <param name="file_io">文件 IO——生产走真实实现，测试走内存替身。</param>
-        internal K_Core(bool observation, I_Boot_State boot, Core_Start start, I_File_IO file_io)
+        /// <param name="session">会话——内核对运行环境的唯一窗口；null 即抛异常。</param>
+        /// <param name="start">启动起点——新局（种子 + 首态 key）或复原（快照）。</param>
+        /// <param name="close_session_on_dispose">是否随内核关闭会话（仅测试用）。</param>
+        internal K_Core(I_Session session, Core_Start start, bool close_session_on_dispose)
         {
-            if (boot == null)
+            _close_session_on_dispose = close_session_on_dispose;
+            if (session == null)
             {
-                throw new ArgumentNullException("boot", "启动 state 不可为 null");
+                throw new ArgumentNullException("session", "会话不可为 null");
             }
+            _session = session;
+            _log = session.Log;
             _pool_lock = new object();
             _frame_pool = new List<Frame_Row>();
             _wake = new AutoResetEvent(false);
-            _run_dir = new KRT_Run_Dir(file_io, observation);
             _log_frame_index = null;
-            _log = new KRT_Log(file_io, observation, _run_dir.Run_Dir_Path, Get_Log_Frame_Index);
-            file_io.Set_Log(_log);
-            _frame_log = new KRT_Frame_Log(file_io, _log, observation, _run_dir.Run_Dir_Path);
-            Report_Run_Dir();
             _data = new Data_Space(Is_Frame_Idle, Is_Stopped, _log);
             _data.Add_Block_Long(Kernel_Block_Ids.Random_State, 1, "随机源状态");
+            _data.Add_Block_Int(Kernel_Block_Ids.Unit_Id_Watermark, 1, "单元实例号水位");
             _random = new Random_Source(_data);
             _cats = new K_Tick_Cats();
             _dogs = new K_Tick_Dogs();
@@ -269,7 +300,6 @@ namespace Keel_Main
             _commands = new K_Tick_Command(_log);
             _probe = new K_Probe_Log(this, _log);
             _core_service = new K_Cats_Core_Service(_probe);
-            _boot = boot;
             _next_unit_id = 1;
             _type_counts = new Dictionary<Type, int>();
             _created = new HashSet<I_Tick_Unit>();
@@ -283,17 +313,16 @@ namespace Keel_Main
             _no_accept = false;
             _disposed = false;
             _state = Keel_Tree.Core_State.Stopped;
-            _observation = new KRT_Observation(this, _log, file_io, observation);
-            _observation.Start();
-            // [启动阶段] 内核服务单元与启动 state 自建——内核行为不依赖外部
-            Create(_core_service);
-            Create(_boot);
-            // [启动帧] 第 -1 帧——启动态装配（建块 → 建装置 → 拉起首态），早于帧 0
-            _boot.Set_Core(this);
-            Execute_Boot_Frame();
+            // [会话登记] 内核自注册——会话据此建观测模块并持内核引用
+            _session.Register_Core(this);
+            _observation = Resolve_Observation();
+            // [启动阶段] 内核服务单元自建——内核行为不依赖外部
+            Attach_Unit(_core_service, true);
+            // [起点落实] 新局：按首态 key 构造并跑启动帧（-1）；复原：跳过装配，按快照重建
             Apply_Start(start);
-            // [起点快照] 构造完成即落一份（帧号 = 游标）——复原输入即「帧号 + 状态」
-            _frame_log.Write_Snapshot(_cursor, _data.Get_Pack());
+            // [起点快照] 构造完成即落一份（帧号 = 游标）——复原输入即「帧号 + 结构 + 状态」
+            Flush_Unit_Id_Watermark();
+            _session.Write_Snapshot(_cursor, Build_Units_Text(), _data.Get_Pack());
         }
 
         /// <summary>
@@ -318,25 +347,31 @@ namespace Keel_Main
                 _core_thread = thread;
                 thread.Start();
                 _state = Keel_Tree.Core_State.Running;
-                _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "内核启动 ｜ seed=" + _random_seed + " ｜ step_ms=" + Step_Ms_Value.ToString() + " ｜ watermark=" + _pool_watermark.ToString() + " ｜ observation=" + _observation.Enabled.ToString());
-                _frame_log.Write_Head_Once(_random_seed, Step_Ms_Value, _pool_watermark, Pool_Reclaim_Count_Value);
+                _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "内核启动 ｜ seed=" + _random_seed + " ｜ step_ms=" + Step_Ms_Value.ToString() + " ｜ watermark=" + _pool_watermark.ToString() + " ｜ observation=" + _session.Observation_Enabled.ToString());
+                _session.Write_Frame_Head(_random_seed, Step_Ms_Value, _pool_watermark, Pool_Reclaim_Count_Value);
                 return Core_Start_Result.Start_OK;
             }
         }
 
         /// <summary>
-        /// 执行启动帧（第 -1 帧）——启动态完成装配：建块 → 建装置 → 拉起首态。
-        /// 只跑启动态的 Tick，不走五段：此刻无待派发命令、尚无业务 dogs / cats。
+        /// 执行启动帧（第 -1 帧）——首态完成装配：建块 → 建装置 → 拉起真正的首态。
+        /// 只跑首态的 Tick，不走五段：此刻无待派发命令、尚无业务 dogs / cats。
         /// 装配动作在内核未启动期间立即生效，故装配结果就是内核的初始状态。
         /// </summary>
         private void Execute_Boot_Frame()
         {
+            I_State_Unit? state = _state_table.Current;
+            if (state == null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "启动帧跳过 ｜ 原因=无首态");
+                return;
+            }
             Frame_Span span = new Frame_Span(-1, Step_Ms_Value, default(Frame_Row), _data, _random);
-            _boot.Tick(span);
+            state.Tick(span);
         }
 
         /// <summary>
-        /// 落实启动起点——新局：种子就位，自帧 -1 起推进；复原：整区灌入，自快照帧号之后继续。
+        /// 落实启动起点——新局：首态按 key 构造、种子就位、跑启动帧；复原：跳过装配，块与单元全按快照重建。
         /// </summary>
         /// <param name="start">启动起点。</param>
         private void Apply_Start(Core_Start start)
@@ -345,36 +380,39 @@ namespace Keel_Main
             {
                 _random_seed = Unset_Seed;
                 Unpack_Result result = _data.Set_Unpack(start.Snapshot.Pack_Text);
-                if (result == Unpack_Result.Unpack_OK)
-                {
-                    _cursor = start.Snapshot.Frame_Index;
-                }
-                else
+                if (result != Unpack_Result.Unpack_OK)
                 {
                     _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "复原失败 ｜ 原因=" + result.ToString());
+                    return;
                 }
+                _cursor = start.Snapshot.Frame_Index;
+                Restore_Units(start.Snapshot.Pack_Text);
+                Sync_Commands();
+                Restore_Unit_Id_Watermark();
+                return;
+            }
+            if (string.IsNullOrEmpty(start.Seed) == true)
+            {
+                _random_seed = Unset_Seed;
             }
             else
             {
-                if (string.IsNullOrEmpty(start.Seed) == true)
-                {
-                    _random_seed = Unset_Seed;
-                }
-                else
-                {
-                    _random_seed = start.Seed;
-                }
-                Span<long> random_state = _data.Get_Long(Kernel_Block_Ids.Random_State);
-                random_state[0] = Random_Source.Seed_To_State(_random_seed);
+                _random_seed = start.Seed;
             }
-        }
-        /// <summary>
-        /// 取当前正在执行的帧号——日志模块写条目时回调；帧外返回 null。
-        /// </summary>
-        /// <returns>帧号；帧外为 null。</returns>
-        private int? Get_Log_Frame_Index()
-        {
-            return _log_frame_index;
+            Span<long> random_state = _data.Get_Long(Kernel_Block_Ids.Random_State);
+            random_state[0] = Random_Source.Seed_To_State(_random_seed);
+            if (string.IsNullOrEmpty(start.State_Key) == true)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "启动缺少首态 key ｜ 跳过装配");
+                return;
+            }
+            I_State_Unit? state = Create_State(start.State_Key);
+            if (state == null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Err, "Keel_Core", "首态构造失败 ｜ key=" + start.State_Key);
+                return;
+            }
+            Execute_Boot_Frame();
         }
         /// <summary>
         /// 内核日志出口——全部内核日志经此发出，是内核唯一的日志入口与出口。
@@ -386,17 +424,6 @@ namespace Keel_Main
                 return _log;
             }
         }
-        /// <summary>
-        /// 观测模块——同程序集可见；通道挂载前读它取最近采集。
-        /// </summary>
-        internal KRT_Observation Observation
-        {
-            get
-            {
-                return _observation;
-            }
-        }
-
         /// <summary>
         /// 内核运行状态。
         /// </summary>
@@ -574,109 +601,105 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 创建 cats 单元——内核随即分配实例身份、提取指令码登记、入表。
+        /// 按类型键创建 cats 单元——内核经会话注册表取配方、分配身份、提取指令码登记、入表。
         /// 启动阶段立即生效；运行期入表与指令登记在帧末 End 阶段生效。
         /// </summary>
-        /// <param name="unit">cats 单元。</param>
-        /// <returns>同一实例；入参为空、实例重复创建或指令码冲突时返回 null 并出声。</returns>
-        public I_Cats_Unit? Create(I_Cats_Unit unit)
+        /// <param name="key">单元类型键。</param>
+        /// <returns>新建实例；键未登记、产物类别不符或产物为空时返回 null 并出声。</returns>
+        public I_Cats_Unit? Create_Cats(string key)
         {
-            if (Prepare_Create(unit) == false)
+            I_Tick_Unit? unit = Build_Unit(key, "cats", _session.Find_Cats);
+            if (unit == null)
             {
                 return null;
             }
-            if (Is_Disposed() == true)
+            I_Cats_Unit? typed = unit as I_Cats_Unit;
+            if (typed == null)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=实例已释放 ｜ unit=" + unit.Unit_Name);
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=产物类别不符 ｜ kind=cats ｜ key=" + key);
                 return null;
             }
-            bool immediate = Is_Assembly_Phase();
-            _cats.Add(unit, immediate);
-            Write_Create_Log("cats", unit, immediate);
-            if (immediate == true)
+            if (Attach_Unit(typed, Is_Assembly_Phase()) == false)
             {
-                Sync_Commands();
+                return null;
             }
-            return unit;
+            return typed;
         }
 
         /// <summary>
-        /// 创建 dogs 单元——语义同 cats。
+        /// 按类型键创建 dogs 单元——语义同 cats。
         /// </summary>
-        /// <param name="unit">dogs 单元。</param>
-        /// <returns>同一实例；入参为空、实例重复创建或指令码冲突时返回 null 并出声。</returns>
-        public I_Dogs_Unit? Create(I_Dogs_Unit unit)
+        /// <param name="key">单元类型键。</param>
+        /// <returns>新建实例；拒因同 <see cref="Create_Cats"/>。</returns>
+        public I_Dogs_Unit? Create_Dogs(string key)
         {
-            if (Prepare_Create(unit) == false)
+            I_Tick_Unit? unit = Build_Unit(key, "dogs", _session.Find_Dogs);
+            if (unit == null)
             {
                 return null;
             }
-            if (Is_Disposed() == true)
+            I_Dogs_Unit? typed = unit as I_Dogs_Unit;
+            if (typed == null)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=实例已释放 ｜ unit=" + unit.Unit_Name);
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=产物类别不符 ｜ kind=dogs ｜ key=" + key);
                 return null;
             }
-            bool immediate = Is_Assembly_Phase();
-            _dogs.Add(unit, immediate);
-            Write_Create_Log("dogs", unit, immediate);
-            if (immediate == true)
+            if (Attach_Unit(typed, Is_Assembly_Phase()) == false)
             {
-                Sync_Commands();
+                return null;
             }
-            return unit;
+            return typed;
         }
 
         /// <summary>
-        /// 创建 state 单元——语义等同「设当前态」：本帧仍完整执行旧态、帧末换人、下一帧新态接管。
+        /// 按类型键创建 state 单元——语义等同「设当前态」：本帧仍完整执行旧态、帧末换人、下一帧新态接管。
         /// state 没有销毁入口，替换即退出。
         /// </summary>
-        /// <param name="unit">state 单元。</param>
-        /// <returns>同一实例；入参为空、实例重复创建或指令码冲突时返回 null 并出声。</returns>
-        public I_State_Unit? Create(I_State_Unit unit)
+        /// <param name="key">单元类型键。</param>
+        /// <returns>新建实例；拒因同 <see cref="Create_Cats"/>。</returns>
+        public I_State_Unit? Create_State(string key)
         {
-            if (Prepare_Create(unit) == false)
+            I_Tick_Unit? unit = Build_Unit(key, "state", _session.Find_State);
+            if (unit == null)
             {
                 return null;
             }
-            if (Is_Disposed() == true)
+            I_State_Unit? typed = unit as I_State_Unit;
+            if (typed == null)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=实例已释放 ｜ unit=" + unit.Unit_Name);
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=产物类别不符 ｜ kind=state ｜ key=" + key);
                 return null;
             }
-            bool immediate = Is_Assembly_Phase();
-            _state_table.Set(unit, immediate);
-            Write_Create_Log("state", unit, immediate);
-            if (immediate == true)
+            if (Attach_Unit(typed, Is_Assembly_Phase()) == false)
             {
-                Sync_Commands();
+                return null;
             }
-            return unit;
+            return typed;
         }
 
         /// <summary>
-        /// 创建 modal 单元——语义等同「压栈」：本帧仍执行旧栈顶、帧末压入、下一帧新栈顶接管。
+        /// 按类型键创建 modal 单元——语义等同「压栈」：本帧仍执行旧栈顶、帧末压入、下一帧新栈顶接管。
         /// </summary>
-        /// <param name="unit">modal 单元。</param>
-        /// <returns>同一实例；入参为空、实例重复创建或指令码冲突时返回 null 并出声。</returns>
-        public I_Modal_Unit? Create(I_Modal_Unit unit)
+        /// <param name="key">单元类型键。</param>
+        /// <returns>新建实例；拒因同 <see cref="Create_Cats"/>。</returns>
+        public I_Modal_Unit? Create_Modal(string key)
         {
-            if (Prepare_Create(unit) == false)
+            I_Tick_Unit? unit = Build_Unit(key, "modal", _session.Find_Modal);
+            if (unit == null)
             {
                 return null;
             }
-            if (Is_Disposed() == true)
+            I_Modal_Unit? typed = unit as I_Modal_Unit;
+            if (typed == null)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=实例已释放 ｜ unit=" + unit.Unit_Name);
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=产物类别不符 ｜ kind=modal ｜ key=" + key);
                 return null;
             }
-            bool immediate = Is_Assembly_Phase();
-            _modal.Push(unit, immediate);
-            Write_Create_Log("modal", unit, immediate);
-            if (immediate == true)
+            if (Attach_Unit(typed, Is_Assembly_Phase()) == false)
             {
-                Sync_Commands();
+                return null;
             }
-            return unit;
+            return typed;
         }
 
         /// <summary>
@@ -762,6 +785,369 @@ namespace Keel_Main
             }
             return _dogs.Get_By_Id(unit_id);
         }
+        /// <summary>
+        /// 接入现成单元实例——仅供测试装配替身（生产路径一律按键控创建，实例由内核构造）。
+        /// </summary>
+        /// <typeparam name="T">单元类型。</typeparam>
+        /// <param name="unit">单元实例。</param>
+        /// <returns>同一实例；被拒返回 null 并出声。</returns>
+        internal T? Create_For_Test<T>(T unit) where T : class, I_Tick_Unit
+        {
+            if (unit == null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=单元为空");
+                return null;
+            }
+            if (Attach_Unit(unit, Is_Assembly_Phase()) == false)
+            {
+                return null;
+            }
+            return unit;
+        }
+        /// <summary>
+        /// 从会话解析观测模块——会话不是运行环境实现（测试替身）时返回 null。
+        /// </summary>
+        /// <returns>观测模块；不可解析为 null。</returns>
+        private KRT_Observation? Resolve_Observation()
+        {
+            KRT_Session? session = _session as KRT_Session;
+            if (session == null)
+            {
+                return null;
+            }
+            return session.Observation;
+        }
+
+        /// <summary>
+        /// 按类型键取配方并产出实例——键为空 / 未登记 / 工厂返回空三类一律出声拒绝。
+        /// </summary>
+        /// <param name="key">单元类型键。</param>
+        /// <param name="kind">类别名（出声用）。</param>
+        /// <param name="find">会话侧的配方查找入口。</param>
+        /// <returns>新实例；拒因命中返回 null。</returns>
+        private I_Tick_Unit? Build_Unit(string key, string kind, System.Func<string, Unit_Factory?> find)
+        {
+            if (string.IsNullOrEmpty(key) == true)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=类型键为空 ｜ kind=" + kind);
+                return null;
+            }
+            Unit_Factory? factory = find.Invoke(key);
+            if (factory == null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=类型键未登记 ｜ kind=" + kind + " ｜ key=" + key);
+                return null;
+            }
+            I_Tick_Unit? unit = factory.Invoke(this);
+            if (unit == null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=工厂产物为空 ｜ kind=" + kind + " ｜ key=" + key);
+                return null;
+            }
+            return unit;
+        }
+
+        /// <summary>
+        /// 把已就绪的单元接入内核——身份分配、按类别入表、指令注册表同步；启动阶段立即生效。
+        /// </summary>
+        /// <param name="unit">单元实例。</param>
+        /// <param name="immediate">是否立即生效。</param>
+        /// <returns>接入成功返回 true。</returns>
+        internal bool Attach_Unit(I_Tick_Unit unit, bool immediate)
+        {
+            I_Cats_Unit? cats = unit as I_Cats_Unit;
+            I_Dogs_Unit? dogs = unit as I_Dogs_Unit;
+            I_State_Unit? state = unit as I_State_Unit;
+            I_Modal_Unit? modal = unit as I_Modal_Unit;
+            if (cats == null && dogs == null && state == null && modal == null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=单元未实现四类契约 ｜ unit=" + unit.Unit_Name);
+                return false;
+            }
+            if (Prepare_Create(unit) == false)
+            {
+                return false;
+            }
+            if (Is_Disposed() == true)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "创建被拒 ｜ 原因=实例已释放 ｜ unit=" + unit.Unit_Name);
+                return false;
+            }
+            if (cats != null)
+            {
+                _cats.Add(cats, immediate);
+                Write_Create_Log("cats", unit, immediate);
+            }
+            else if (dogs != null)
+            {
+                _dogs.Add(dogs, immediate);
+                Write_Create_Log("dogs", unit, immediate);
+            }
+            else if (state != null)
+            {
+                _state_table.Set(state, immediate);
+                Write_Create_Log("state", unit, immediate);
+            }
+            else if (modal != null)
+            {
+                _modal.Push(modal, immediate);
+                Write_Create_Log("modal", unit, immediate);
+            }
+            if (immediate == true)
+            {
+                Sync_Commands();
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 按快照的 `#Units` 段重建单元——类别 + 类型键 + 原实例号，结构与身份一并复原。
+        /// </summary>
+        /// <param name="snapshot_text">快照全文。</param>
+        private void Restore_Units(string snapshot_text)
+        {
+            string[] lines = snapshot_text.Split(Format_Keys.Line_End);
+            bool in_units = false;
+            int restored = 0;
+            for (int i = 0; i < lines.Length; i = i + 1)
+            {
+                string line = lines[i].TrimEnd('\r');
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+                string title;
+                if (KRT_Text.Try_Parse_Title(line, out title) == true)
+                {
+                    in_units = string.Equals(title, Format_Keys.Title_Units, System.StringComparison.Ordinal);
+                    continue;
+                }
+                if (in_units == false)
+                {
+                    continue;
+                }
+                string category;
+                string value;
+                if (KRT_Text.Try_Split_Key_Value(line, out category, out value) == false)
+                {
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "复原单元跳过 ｜ 原因=行无键值分隔");
+                    continue;
+                }
+                string[] parts = KRT_Text.Split_Values(value);
+                if (parts.Length < 3)
+                {
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "复原单元跳过 ｜ 原因=字段不足 ｜ category=" + category);
+                    continue;
+                }
+                int unit_id;
+                int type_id;
+                bool parsed = int.TryParse(parts[1], out unit_id);
+                if (parsed == false)
+                {
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "复原单元跳过 ｜ 原因=实例号不可解析 ｜ category=" + category);
+                    continue;
+                }
+                parsed = int.TryParse(parts[2], out type_id);
+                if (parsed == false)
+                {
+                    _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "复原单元跳过 ｜ 原因=类型号不可解析 ｜ category=" + category);
+                    continue;
+                }
+                if (Restore_Unit(category, parts[0], unit_id, type_id) == true)
+                {
+                    restored = restored + 1;
+                }
+            }
+            _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "复原单元 ｜ 数量=" + restored.ToString());
+        }
+
+        /// <summary>
+        /// 重建单个单元——按类别取配方、写回原身份、按类别入表；任何一步失败即出声跳过。
+        /// </summary>
+        /// <param name="category">类别名（快照 `#Units` 段的键）。</param>
+        /// <param name="unit_key">单元类型键。</param>
+        /// <param name="unit_id">原实例号。</param>
+        /// <param name="type_id">原类型号。</param>
+        /// <returns>重建成功返回 true。</returns>
+        private bool Restore_Unit(string category, string unit_key, int unit_id, int type_id)
+        {
+            Unit_Factory? factory;
+            if (string.Equals(category, Unit_Category_State, System.StringComparison.Ordinal) == true)
+            {
+                factory = _session.Find_State(unit_key);
+            }
+            else if (string.Equals(category, Unit_Category_Modal, System.StringComparison.Ordinal) == true)
+            {
+                factory = _session.Find_Modal(unit_key);
+            }
+            else if (string.Equals(category, Unit_Category_Cats, System.StringComparison.Ordinal) == true)
+            {
+                factory = _session.Find_Cats(unit_key);
+            }
+            else if (string.Equals(category, Unit_Category_Dogs, System.StringComparison.Ordinal) == true)
+            {
+                factory = _session.Find_Dogs(unit_key);
+            }
+            else
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "复原单元跳过 ｜ 原因=类别未知 ｜ category=" + category);
+                return false;
+            }
+            if (factory == null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "复原单元跳过 ｜ 原因=类型键未登记 ｜ category=" + category + " ｜ key=" + unit_key);
+                return false;
+            }
+            I_Tick_Unit? unit = factory.Invoke(this);
+            if (unit == null)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "复原单元跳过 ｜ 原因=工厂产物为空 ｜ key=" + unit_key);
+                return false;
+            }
+            if (Restore_Identity(unit, unit_id, type_id) == false)
+            {
+                return false;
+            }
+            I_State_Unit? state = unit as I_State_Unit;
+            if (state != null)
+            {
+                _state_table.Set(state, true);
+                return true;
+            }
+            I_Modal_Unit? modal = unit as I_Modal_Unit;
+            if (modal != null)
+            {
+                _modal.Push(modal, true);
+                return true;
+            }
+            I_Cats_Unit? cats = unit as I_Cats_Unit;
+            if (cats != null)
+            {
+                _cats.Add(cats, true);
+                return true;
+            }
+            I_Dogs_Unit? dogs = unit as I_Dogs_Unit;
+            if (dogs != null)
+            {
+                _dogs.Add(dogs, true);
+                return true;
+            }
+            _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "复原单元跳过 ｜ 原因=产物类别不符 ｜ category=" + category);
+            return false;
+        }
+
+        /// <summary>
+        /// 写回原身份——快照里的实例号与类型号原样恢复；实例号水位与类型计数只升不降。
+        /// </summary>
+        /// <param name="unit">单元实例。</param>
+        /// <param name="unit_id">原实例号。</param>
+        /// <param name="type_id">原类型号。</param>
+        /// <returns>写回成功返回 true。</returns>
+        private bool Restore_Identity(I_Tick_Unit unit, int unit_id, int type_id)
+        {
+            if (unit_id <= 0 || type_id <= 0)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "复原单元跳过 ｜ 原因=身份号无效 ｜ unit=" + unit.Unit_Name);
+                return false;
+            }
+            if (_created.Contains(unit) == true)
+            {
+                return false;
+            }
+            unit.Init_ID(unit_id, type_id);
+            _created.Add(unit);
+            if (unit_id >= _next_unit_id)
+            {
+                _next_unit_id = unit_id + 1;
+            }
+            Type type = unit.GetType();
+            int current;
+            if (_type_counts.TryGetValue(type, out current) == false)
+            {
+                current = 0;
+            }
+            if (type_id > current)
+            {
+                _type_counts[type] = type_id;
+            }
+            // 复原同样即时落块——回放期新分配的号也进水位，终态包才与录制一致
+            Flush_Unit_Id_Watermark();
+            return true;
+        }
+        /// <summary>
+        /// 复原后校正实例号水位——块内水位是写快照时的下一个可用号；旧快照不含该块时出声沿用现推值。
+        /// </summary>
+        private void Restore_Unit_Id_Watermark()
+        {
+            Span<int> watermark;
+            try
+            {
+                watermark = _data.Get_Int(Kernel_Block_Ids.Unit_Id_Watermark);
+            }
+            catch (KeyNotFoundException)
+            {
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "复原水位 ｜ 原因=快照不含实例号水位块 ｜ 沿用现推水位=" + _next_unit_id.ToString());
+                return;
+            }
+            if (watermark[0] > _next_unit_id)
+            {
+                _next_unit_id = watermark[0];
+            }
+        }
+        /// <summary>
+        /// 刷新单元实例号水位——写快照前把下一个可用实例号写进水位块，复原后自该水位续发。
+        /// </summary>
+        private void Flush_Unit_Id_Watermark()
+        {
+            Span<int> watermark = _data.Get_Int(Kernel_Block_Ids.Unit_Id_Watermark);
+            watermark[0] = _next_unit_id;
+        }
+
+        /// <summary>
+        /// 生成单元结构段——快照 `#Units` 段全文：类别 + 类型键 + 实例号 + 类型号，顺序 state → modal 自底向顶 → dogs → cats。
+        /// </summary>
+        /// <returns>含标题行的段文本。</returns>
+        private string Build_Units_Text()
+        {
+            StringBuilder builder = new StringBuilder();
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Units, string.Empty);
+            I_State_Unit? state = _state_table.Current;
+            if (state != null)
+            {
+                Append_Unit_Row(builder, Unit_Category_State, state);
+            }
+            IReadOnlyList<I_Modal_Unit> modals = _modal.Units;
+            for (int i = 0; i < modals.Count; i = i + 1)
+            {
+                Append_Unit_Row(builder, Unit_Category_Modal, modals[i]);
+            }
+            IReadOnlyList<I_Dogs_Unit> dogs = _dogs.Units;
+            for (int i = 0; i < dogs.Count; i = i + 1)
+            {
+                Append_Unit_Row(builder, Unit_Category_Dogs, dogs[i]);
+            }
+            IReadOnlyList<I_Cats_Unit> cats = _cats.Units;
+            for (int i = 0; i < cats.Count; i = i + 1)
+            {
+                Append_Unit_Row(builder, Unit_Category_Cats, cats[i]);
+            }
+            return builder.ToString();
+        }
+
+        /// <summary>
+        /// 追加一条单元结构行——值形态「类型键 | 实例号 | 类型号」。
+        /// </summary>
+        /// <param name="builder">目标缓冲。</param>
+        /// <param name="category">类别名（行的键）。</param>
+        /// <param name="unit">单元实例。</param>
+        private void Append_Unit_Row(StringBuilder builder, string category, I_Tick_Unit unit)
+        {
+            string[] parts = new string[3];
+            parts[0] = unit.Unit_Key;
+            parts[1] = unit.Unit_ID.ToString();
+            parts[2] = unit.Type_ID.ToString();
+            KRT_Text.Append_Safe_Values(builder, category, parts, _log, "Keel_Core");
+        }
 
         /// <summary>
         /// 创建前置校验——空入参、重复创建、指令码冲突三类一律拒绝并出声。
@@ -808,6 +1194,8 @@ namespace Keel_Main
             type_id = type_id + 1;
             _type_counts[type] = type_id;
             unit.Init_ID(unit_id, type_id);
+            // 水位随分配即时落块——快照里的水位因此覆盖整段运行期的消耗，回放终态才可比对
+            Flush_Unit_Id_Watermark();
         }
 
         /// <summary>
@@ -849,26 +1237,6 @@ namespace Keel_Main
         private void Write_Create_Log(string kind, I_Tick_Unit unit, bool immediate)
         {
             _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "创建 " + kind + " 单元 ｜ unit_id=" + unit.Unit_ID.ToString() + " ｜ type_id=" + unit.Type_ID.ToString() + " ｜ unit=" + unit.Unit_Name + " ｜ immediate=" + immediate.ToString());
-        }
-
-        /// <summary>
-        /// 出声运行目录的索引与清理结果——清理是常态机制，只报一次汇总。
-        /// </summary>
-        private void Report_Run_Dir()
-        {
-            if (_run_dir.Error.Length > 0)
-            {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "Keel_Core", "运行目录 ｜ " + _run_dir.Error);
-            }
-            if (_run_dir.Clean_Deleted_Count > 0 || _run_dir.Clean_Skipped_Count > 0)
-            {
-                int level = Log_Levels.Log_Level_Info;
-                if (_run_dir.Clean_Skipped_Count > 0)
-                {
-                    level = Log_Levels.Log_Level_Warn;
-                }
-                _log.Log_Write(level, "Keel_Core", "清理运行目录 ｜ 删除=" + _run_dir.Clean_Deleted_Count.ToString() + " ｜ 跳过=" + _run_dir.Clean_Skipped_Count.ToString());
-            }
         }
 
         /// <summary>重要参数快照——单段 Core，九字段固定顺序。</summary>
@@ -1007,8 +1375,8 @@ namespace Keel_Main
                 _state = Keel_Tree.Core_State.Stopped;
                 _core_thread = null;
             }
-            // [段3] 退场宽限期——通道与实例卡仍存活，给 console 一个拉取窗口
-            if (_observation.Enabled == true)
+            // [段3] 退场宽限期——接入观测时通道与实例卡仍存活，给 console 一个拉取窗口
+            if (_session.Observation_Enabled == true)
             {
                 Thread.Sleep(Shutdown_Grace_Ms);
             }
@@ -1018,16 +1386,18 @@ namespace Keel_Main
                 int count = _frame_pool.Count;
                 for (int i = 0; i < count; i = i + 1)
                 {
-                    _frame_log.Append(_pool_first + i, _frame_pool[i]);
+                    _session.Append_Frame(_pool_first + i, _frame_pool[i]);
                 }
             }
-            // [段4b] 终态快照——最后一帧的状态，与帧序列同目录（外部按文件存在与否判定）
-            _frame_log.Write_Snapshot(_cursor, _data.Get_Pack());
-            // [段5] 停观察面、帧落盘与日志——日志在此做最后一次全量落盘
-            _observation.Dispose();
-            _frame_log.Dispose();
-            _log.Dispose();
+            // [段4b] 终态快照——最后一帧的结构与状态，与帧序列同目录（外部按文件存在与否判定）
+            Flush_Unit_Id_Watermark();
+            _session.Write_Snapshot(_cursor, Build_Units_Text(), _data.Get_Pack());
+            // [段5] 内核只管自己——会话的收尾归宿主；测试装配版随内核关闭会话
             _wake.Dispose();
+            if (_close_session_on_dispose == true)
+            {
+                _session.Dispose();
+            }
         }
 
         /// <summary>
@@ -1099,7 +1469,7 @@ namespace Keel_Main
                 }
                 for (int i = 0; i < count; i = i + 1)
                 {
-                    _frame_log.Append(_pool_first + i, _frame_pool[i]);
+                    _session.Append_Frame(_pool_first + i, _frame_pool[i]);
                 }
                 _frame_pool.RemoveRange(0, count);
                 _pool_first = _pool_first + count;
@@ -1116,6 +1486,7 @@ namespace Keel_Main
             long start_ticks = Stopwatch.GetTimestamp();
             Frame_Span span = new Frame_Span(frame_index, Step_Ms_Value, row, _data, _random);
             _log_frame_index = frame_index;
+            _session.Set_Log_Frame(frame_index);
             try
             {
                 try
@@ -1175,11 +1546,12 @@ namespace Keel_Main
                     _probe.Flush(frame_index);
                 }
                 // [观测帧] 内核逻辑已定，帧末推进观测——耗时分开计
-                _observation.On_Frame_End();
+                _session.On_Frame_End();
             }
             finally
             {
                 _log_frame_index = null;
+                _session.Set_Log_Frame(null);
             }
         }
         /// <summary>
@@ -1302,7 +1674,8 @@ namespace Keel_Main
                 return;
             }
             string pack = _data.Get_Pack();
-            _frame_log.Write_Snapshot(frame_index, pack);
+            Flush_Unit_Id_Watermark();
+            _session.Write_Snapshot(frame_index, Build_Units_Text(), pack);
         }
     }
 }

@@ -13,23 +13,26 @@
 | **离散可组装** | 内核一份 + 一组可选装的通用系统，被多个游戏项目按需组合 |
 | **硬确定性** | 同输入 + 同帧序 = 同结果；内核运行数据只用 `bool` / `int` / `long` / `string`，浮点以 `long` 定点替代（缩放 1000、舍入截断） |
 | **交付形态** | 编译为 dll 组落 `public/<批次>/`，消费项目以路径直引——目录带版本、文件名不带版本 |
+| **运行环境层** | 进程级 `I_Runtime`（会话工厂）+ 每内核一个 `I_Session`——日志 / 帧落盘 / 观测 / 运行目录 / IO / 类型注册表全在会话，内核只吃一个接口；内核构造 `K_Core(session, Core_Start)` |
+| **键控创建与自持复原** | 单元由**类型键**创建（`Create_Cats(key)` 一族，经会话注册表取工厂）；复原输入只有快照——`#Units` 结构段按 key 重建、ID 水位块续发，块表随 `#Pack` 重建 |
 | **唯一序列化格式** | 全体系一种格式——`#` 标题行 + `Key:Value`（半角冒号）+ `\|` 多值 + `#Keel` 版本头；内核只做规范输出，解析归 `Keel_Console` |
 | **观测面** | 内核输出三类规范串（Core Info / Space Info / 画面帧）与探针账本；console 扫观测目录发现实例、经命名管道拉取——内核不引任何呈现逻辑 |
 
 ## 仓库结构
 
 ```
-Keel_Tree/        内核契约（接口 / 契约数据 / 枚举）——零实现、零第三方依赖
+Keel_Tree/        生态契约（接口 / 契约数据 / 枚举）——零实现、零第三方依赖
+Keel_Runtime/     运行环境层（进程级 Runtime + 每内核一个 Session：日志 / 帧落盘 / 观测 / 运行目录 / IO / 类型注册表）
 Keel_Main/        内核实现 + Keel_Main.Tests
 Keel_Console/     独立观测工具（WinForms GUI + CLI；纯消费者，零 Keel 工程引用）
-TG_Game/          TestGame 逻辑层（纯 C#；游戏本体 + 宿主基础 + 门面协议，引 Keel_Tree / Keel_Main）
+TG_Game/          TestGame 逻辑层（纯 C#；游戏本体 + 宿主基础 + 门面协议，引 Keel_Tree / Keel_Main / Keel_Runtime）
 TG_View/          TestGame 外观层（Godot 工程；全仓唯一引 GodotSharp 者，对 Keel 零依赖）
 docs/             装配配置登记表（成员 / 指令号 / 数据块）
 tools/            仓库脚本（console 发布脚本）
 public/           产物区（按批次分目录 · 不入库；`Keel_Console` 发布产物在 `public/console/`）
 ```
 
-依赖方向：`Keel_Tree` 是全部工程的唯一上游；`Keel_<系统>/` 成员与 `Keel_Main` 平级，只引 Tree、零互相引用。`Keel_Console` **零 Keel 工程引用**（纯消费者）；`TG_Game` 引 Tree + Main，`TG_View` 只引 `TG_Game`（对 Keel 零依赖）。
+依赖方向：`Keel_Tree` 是全部工程的唯一上游；`Keel_Runtime` 与 `Keel_Main` 平级（`Tree ← Runtime ← Main`，Runtime 不得引 Main）。`Keel_<系统>/` 成员与 `Keel_Main` 平级，只引 Tree、零互相引用。`Keel_Console` **零 Keel 工程引用**（纯消费者）；`TG_Game` 引 Tree + Runtime + Main，`TG_View` 只引 `TG_Game`（对 Keel 零依赖）。
 
 ## 环境要求
 
@@ -43,6 +46,7 @@ public/           产物区（按批次分目录 · 不入库；`Keel_Console` �
 
 ```powershell
 dotnet build Keel_Tree/Keel_Tree.sln -c Release
+dotnet build Keel_Runtime/Keel_Runtime.sln -c Release
 dotnet build Keel_Main/Keel_Main.sln -c Release
 dotnet build Keel_Console/Keel_Console.sln -c Release
 dotnet build TG_Game/TG_Game.sln -c Release
@@ -56,6 +60,8 @@ dotnet test  Keel_Console/Keel_Console.Tests/Keel_Console.Tests.csproj
 ```powershell
 # Godot 4.7-stable .NET 控制台可执行，仓库根执行
 <godot-console-exe> --headless --path TG_View --tg-smoke
+# 回放一次运行目录，打印终态包（与录制快照逐字节比对）
+<godot-console-exe> --headless --path TG_View --tg-replay <运行目录绝对路径>
 ```
 
 `Keel_Console` 发布到产物区（Release，每次清空重发）：
@@ -74,6 +80,7 @@ powershell tools/publish-console.ps1
 |:--|:--|
 | `Keel_Tree`（协议版本） | Tree 程序集常量 + 文档头——兼容新增 MINOR、破坏性变更 MAJOR |
 | `Keel_Main` | 项目 `Directory.Build.props` 的 `Version`——内部各模块同版本 |
+| `Keel_Runtime` | 项目 `Version`——运行环境层独立演进（不得引 Keel_Main） |
 | 各通用系统成员 | 成员项目 `Version` + 其契约程序集版本——与 Tree 协议解耦 |
 | `Keel_Console` / `TG_Game` / `TG_View` | 各自 `Version`——独立演进 |
 

@@ -64,7 +64,7 @@ namespace Keel_Main.Tests
         public void Core_With_Observation_Should_Publish_Card()
         {
             File_IO_Fake io = new File_IO_Fake();
-            K_Core core = new K_Core(true, new Test_Boot_State(), Core_Start.New_Game("test_seed"), io);
+            K_Core core = Test_Core_Factory.New_Core(true, Core_Start.New_Game("test_seed"), io);
             KRT_Obs_Registry? registry = core.Observation.Registry;
             Assert.NotNull(registry);
             Assert.Contains("keel_obs", registry!.Card_Path);
@@ -80,7 +80,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Core_Without_Observation_Should_Not_Publish_Card()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             Assert.Null(core.Observation.Registry);
             core.Dispose();
         }

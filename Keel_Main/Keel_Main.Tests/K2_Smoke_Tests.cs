@@ -17,6 +17,17 @@ namespace Keel_Main.Tests
         private sealed class Fake_State_Unit : I_State_Unit
         {
             /// <summary>
+            /// 单元类型键——替身不参与键控创建。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return "test.fake";
+                }
+            }
+
+            /// <summary>
             /// 被调用时的帧号记录（跨线程访问，自带锁）。
             /// </summary>
             private readonly List<int> _frames;
@@ -143,6 +154,17 @@ namespace Keel_Main.Tests
         private sealed class Fake_Modal_Unit : I_Modal_Unit
         {
             /// <summary>
+            /// 单元类型键——替身不参与键控创建。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return "test.fake";
+                }
+            }
+
+            /// <summary>
             /// 被调用时的帧号记录（跨线程访问，自带锁）。
             /// </summary>
             private readonly List<int> _frames;
@@ -260,6 +282,17 @@ namespace Keel_Main.Tests
         /// </summary>
         private sealed class Fake_Dogs_Unit : I_Dogs_Unit
         {
+            /// <summary>
+            /// 单元类型键——替身不参与键控创建。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return "test.fake";
+                }
+            }
+
             /// <summary>
             /// 被调用时的帧号记录（跨线程访问，自带锁）。
             /// </summary>
@@ -380,6 +413,17 @@ namespace Keel_Main.Tests
         private sealed class Fake_Cats_Unit : I_Cats_Unit
         {
             /// <summary>
+            /// 单元类型键——替身不参与键控创建。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return "test.fake";
+                }
+            }
+
+            /// <summary>
             /// 被调用时的帧号记录（跨线程访问，自带锁）。
             /// </summary>
             private readonly List<int> _frames;
@@ -499,27 +543,27 @@ namespace Keel_Main.Tests
         [Fact]
         public void Control_Plane_Should_Log_Create_And_Destroy()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             KRT_Log log = (KRT_Log)core.Log;
 
             // 空入参——四类创建一律拒绝
             I_State_Unit null_state = null!;
             I_Modal_Unit null_modal = null!;
             I_Cats_Unit null_cats = null!;
-            Assert.Null(core.Create(null_state));
-            Assert.Null(core.Create(null_modal));
-            Assert.Null(core.Create(null_cats));
+            Assert.Null(core.Create_For_Test(null_state));
+            Assert.Null(core.Create_For_Test(null_modal));
+            Assert.Null(core.Create_For_Test(null_cats));
 
             Fake_State_Unit state = new Fake_State_Unit("State_A");
             Fake_Modal_Unit modal = new Fake_Modal_Unit("Modal_A");
-            Assert.NotNull(core.Create(state));
-            Assert.NotNull(core.Create(modal));
+            Assert.NotNull(core.Create_For_Test(state));
+            Assert.NotNull(core.Create_For_Test(modal));
 
             // 先 dogs 后 cats——身份号按创建序单调递增
             Fake_Dogs_Unit dogs = new Fake_Dogs_Unit();
             Fake_Cats_Unit cats = new Fake_Cats_Unit();
-            Assert.NotNull(core.Create(dogs));
-            Assert.NotNull(core.Create(cats));
+            Assert.NotNull(core.Create_For_Test(dogs));
+            Assert.NotNull(core.Create_For_Test(cats));
 
             Assert.Equal(Control_Result.Control_OK, core.Destroy(modal.Unit_ID));
             Assert.Equal(Control_Result.Control_OK, core.Destroy(dogs.Unit_ID));
@@ -553,7 +597,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Pack_Should_Roundtrip_All_Block_Types()
         {
-            K_Core source = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core source = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             source.Data.Add_Block_Int(1000, 3, "单位序号");
             source.Data.Add_Block_Long(2000, 2, "单位坐标");
             source.Data.Add_Block_Bool(3000, 2, "单位存活");
@@ -568,7 +612,7 @@ namespace Keel_Main.Tests
             string pack = source.Data.Get_Pack();
             Assert.Contains("#Pack", pack);
             Assert.Contains("Protocol:", pack);
-            Assert.Contains("Block_Count:5", pack);
+            Assert.Contains("Block_Count:6", pack);
             Assert.Contains("#Int", pack);
             Assert.Contains("1000:7|0|9", pack);
             Assert.Contains("2000:0|12345", pack);
@@ -576,7 +620,7 @@ namespace Keel_Main.Tests
             Assert.Contains("4000:位置|速度", pack);
             source.Dispose();
 
-            K_Core target = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core target = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             target.Data.Add_Block_Int(1000, 3, "单位序号");
             target.Data.Add_Block_Long(2000, 2, "单位坐标");
             target.Data.Add_Block_Bool(3000, 2, "单位存活");
@@ -593,28 +637,30 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 打包门禁:协议主版本不符 / 块数不符 / 长度不符 / 格式非法，各自返回对应码且不写入。
+        /// 打包门禁:协议主版本不符 / 块数不符 / 格式非法，各自返回对应码且不写入；块结构与长度随包开辟。
         /// </summary>
         [Fact]
         public void Set_Unpack_Should_Reject_Bad_Payloads()
         {
-            K_Core source = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core source = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             source.Data.Add_Block_Int(1000, 2, "单位序号");
             source.Data.Get_Int(1000)[0] = 5;
             string pack = source.Data.Get_Pack();
             source.Dispose();
 
-            K_Core target = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core target = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             target.Data.Add_Block_Int(1000, 2, "单位序号");
 
             Assert.Equal(Unpack_Result.Unpack_Fail_Format, target.Data.Set_Unpack(""));
             Assert.Equal(Unpack_Result.Unpack_Fail_Protocol, target.Data.Set_Unpack(Replace_Once(pack, Get_Protocol_Line(pack), "Protocol:9.3")));
-            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "Block_Count:2", "Block_Count:3")));
-            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000:5|0", "1000:5")));
-            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000:5|0", "1001:5|0")));
+            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "Block_Count:3", "Block_Count:99")));
 
-            // 全部失败路径都不得部分写入
+            // 失败路径整体不写入——块值仍是初值
             Assert.Equal(0, target.Data.Get_Int_Read(1000)[0]);
+
+            // 开辟式复原:块结构与长度随包重建（长度由值个数决定）
+            Assert.Equal(Unpack_Result.Unpack_OK, target.Data.Set_Unpack(Replace_Once(pack, "1000:5|0", "1000:5")));
+            Assert.Equal(1, target.Data.Get_Int_Read(1000).Length);
 
             Assert.Equal(Unpack_Result.Unpack_OK, target.Data.Set_Unpack(pack));
             Assert.Equal(5, target.Data.Get_Int_Read(1000)[0]);
@@ -627,10 +673,10 @@ namespace Keel_Main.Tests
         [Fact]
         public void State_Set_Should_Switch_At_Frame_End()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             Fake_State_Unit first = new Fake_State_Unit("First");
             Fake_State_Unit second = new Fake_State_Unit("Second");
-            Assert.NotNull(core.Create(first));
+            Assert.NotNull(core.Create_For_Test(first));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] head = new Frame_Row[3];
@@ -638,7 +684,7 @@ namespace Keel_Main.Tests
             Assert.True(Wait_For_Drain(core, 3000));
             Assert.Equal(3, first.Get_Frames().Count);
 
-            Assert.NotNull(core.Create(second));
+            Assert.NotNull(core.Create_For_Test(second));
             Frame_Row[] tail = new Frame_Row[3];
             Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(tail));
             Assert.True(Wait_For_Drain(core, 3000));
@@ -660,16 +706,16 @@ namespace Keel_Main.Tests
         [Fact]
         public void Modal_Should_Block_State_And_Dogs()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             Fake_State_Unit state = new Fake_State_Unit("Main");
             Fake_Modal_Unit modal = new Fake_Modal_Unit("Pause");
             Fake_Dogs_Unit dogs = new Fake_Dogs_Unit();
             Fake_Cats_Unit cats = new Fake_Cats_Unit();
 
-            Assert.NotNull(core.Create(state));
-            Assert.NotNull(core.Create(dogs));
-            Assert.NotNull(core.Create(cats));
-            Assert.NotNull(core.Create(modal));
+            Assert.NotNull(core.Create_For_Test(state));
+            Assert.NotNull(core.Create_For_Test(dogs));
+            Assert.NotNull(core.Create_For_Test(cats));
+            Assert.NotNull(core.Create_For_Test(modal));
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
 
             Frame_Row[] blocked = new Frame_Row[5];
@@ -704,11 +750,11 @@ namespace Keel_Main.Tests
         [Fact]
         public void Control_Result_Should_Report_Invalid()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
-            Assert.Null(core.Create((I_State_Unit)null!));
-            Assert.Null(core.Create((I_Modal_Unit)null!));
-            Assert.Null(core.Create((I_Cats_Unit)null!));
-            Assert.Null(core.Create((I_Dogs_Unit)null!));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
+            Assert.Null(core.Create_For_Test((I_State_Unit)null!));
+            Assert.Null(core.Create_For_Test((I_Modal_Unit)null!));
+            Assert.Null(core.Create_For_Test((I_Cats_Unit)null!));
+            Assert.Null(core.Create_For_Test((I_Dogs_Unit)null!));
             Assert.Equal(Control_Result.Control_Fail_Invalid, core.Destroy(0));
             Assert.Equal(Control_Result.Control_Fail_Invalid, core.Destroy(9999));
             Assert.Null(core.Get_Unit_By_Id(0));
@@ -722,7 +768,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Unpack_Should_Be_Rejected_While_Running()
         {
-            K_Core core = new K_Core(false, new Test_Boot_State(), Core_Start.New_Game("test_seed"));
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
             core.Data.Add_Block_Int(1000, 1, "单位序号");
             Assert.Contains("#Pack", core.Data.Get_Pack());
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
