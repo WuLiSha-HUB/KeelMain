@@ -1,7 +1,7 @@
 ﻿using System;
 using System.IO;
 using Keel_Main;
-using Keel_Tree;
+using Keel_Main;
 using Xunit;
 
 namespace Keel_Main.Tests
@@ -17,7 +17,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Registry_Should_Publish_Then_Remove_Card()
         {
-            Keel_Tree.I_Log log = new Log_Fake();
+            I_Log log = new Log_Fake();
             File_IO_Fake io = new File_IO_Fake();
             KRT_Obs_Registry registry = new KRT_Obs_Registry(log, io);
             string path = registry.Card_Path;
@@ -43,7 +43,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Registry_Should_Overwrite_Existing_Card()
         {
-            Keel_Tree.I_Log log = new Log_Fake();
+            I_Log log = new Log_Fake();
             File_IO_Fake io = new File_IO_Fake();
             KRT_Obs_Registry registry = new KRT_Obs_Registry(log, io);
             string path = registry.Card_Path;

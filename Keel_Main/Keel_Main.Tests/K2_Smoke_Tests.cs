@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Threading;
 using Keel_Main;
-using Keel_Tree;
+using Keel_Main;
 using Xunit;
 
 namespace Keel_Main.Tests
@@ -211,7 +211,7 @@ namespace Keel_Main.Tests
             /// </summary>
             /// <param name="op">指令码。</param>
             /// <returns>null。</returns>
-            public Keel_Tree.Unit_Command_Delegate? Get_Command_Delegate(int op)
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
             {
                 return null;
             }
@@ -340,7 +340,7 @@ namespace Keel_Main.Tests
             /// </summary>
             /// <param name="op">指令码。</param>
             /// <returns>null。</returns>
-            public Keel_Tree.Unit_Command_Delegate? Get_Command_Delegate(int op)
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
             {
                 return null;
             }
@@ -470,7 +470,7 @@ namespace Keel_Main.Tests
             /// </summary>
             /// <param name="op">指令码。</param>
             /// <returns>null。</returns>
-            public Keel_Tree.Unit_Command_Delegate? Get_Command_Delegate(int op)
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
             {
                 return null;
             }

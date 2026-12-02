@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using System.Threading;
-using Keel_Runtime;
-using Keel_Tree;
+using Keel_Main;
+
 
 namespace Keel_Main
 {
@@ -218,7 +218,7 @@ namespace Keel_Main
         /// <summary>
         /// 运行状态——字段名避开与枚举同名（类型引用一律全限定）。
         /// </summary>
-        private Keel_Tree.Core_State _state;
+        private Core_State _state;
         /// <summary>
         /// 会话——内核对运行环境的唯一窗口；日志 / 帧落盘 / 观测 / 运行目录全部经它。
         /// </summary>
@@ -241,12 +241,12 @@ namespace Keel_Main
         /// <summary>
         /// 观测模块——会话持有；内核只缓存引用（Dispose 后仍可读其已采集内容）。
         /// </summary>
-        private readonly Keel_Runtime.KRT_Observation? _observation;
+        private readonly KRT_Observation? _observation;
 
         /// <summary>
         /// 观测模块——会话持有；同程序集与测试可读，内核自身不经它做任何决策。
         /// </summary>
-        internal Keel_Runtime.KRT_Observation Observation
+        internal KRT_Observation Observation
         {
             get
             {
@@ -312,7 +312,7 @@ namespace Keel_Main
             _random_seed = Unset_Seed;
             _no_accept = false;
             _disposed = false;
-            _state = Keel_Tree.Core_State.Stopped;
+            _state = Core_State.Stopped;
             // [会话登记] 内核自注册——会话据此建观测模块并持内核引用
             _session.Register_Core(this);
             _observation = Resolve_Observation();
@@ -337,7 +337,7 @@ namespace Keel_Main
                 {
                     return Core_Start_Result.Start_FAIL;
                 }
-                if (_state == Keel_Tree.Core_State.Running)
+                if (_state == Core_State.Running)
                 {
                     return Core_Start_Result.Start_ALREADY;
                 }
@@ -346,7 +346,7 @@ namespace Keel_Main
                 thread.Name = "Keel_Core";
                 _core_thread = thread;
                 thread.Start();
-                _state = Keel_Tree.Core_State.Running;
+                _state = Core_State.Running;
                 _log.Log_Write(Log_Levels.Log_Level_Info, "Keel_Core", "内核启动 ｜ seed=" + _random_seed + " ｜ step_ms=" + Step_Ms_Value.ToString() + " ｜ watermark=" + _pool_watermark.ToString() + " ｜ observation=" + _session.Observation_Enabled.ToString());
                 _session.Write_Frame_Head(_random_seed, Step_Ms_Value, _pool_watermark, Pool_Reclaim_Count_Value);
                 return Core_Start_Result.Start_OK;
@@ -438,7 +438,7 @@ namespace Keel_Main
         /// <summary>
         /// 内核运行状态。
         /// </summary>
-        public Keel_Tree.Core_State Core_State
+        public Core_State Core_State
         {
             get
             {
@@ -574,7 +574,7 @@ namespace Keel_Main
         {
             lock (_pool_lock)
             {
-                if (_no_accept == true || _state == Keel_Tree.Core_State.Stopped)
+                if (_no_accept == true || _state == Core_State.Stopped)
                 {
                     return Push_Result.Push_Rejected_Stopped;
                 }
@@ -597,7 +597,7 @@ namespace Keel_Main
             }
             lock (_pool_lock)
             {
-                if (_no_accept == true || _state == Keel_Tree.Core_State.Stopped)
+                if (_no_accept == true || _state == Core_State.Stopped)
                 {
                     return Push_Result.Push_Rejected_Stopped;
                 }
@@ -1403,7 +1403,7 @@ namespace Keel_Main
             }
             lock (_pool_lock)
             {
-                _state = Keel_Tree.Core_State.Stopped;
+                _state = Core_State.Stopped;
                 _core_thread = null;
             }
             // [段3] 退场宽限期——接入观测时通道与实例卡仍存活，给 console 一个拉取窗口
@@ -1657,7 +1657,7 @@ namespace Keel_Main
         {
             lock (_pool_lock)
             {
-                return _state == Keel_Tree.Core_State.Stopped;
+                return _state == Core_State.Stopped;
             }
         }
 
@@ -1669,7 +1669,7 @@ namespace Keel_Main
         {
             lock (_pool_lock)
             {
-                return _state == Keel_Tree.Core_State.Stopped && _disposed == false;
+                return _state == Core_State.Stopped && _disposed == false;
             }
         }
 

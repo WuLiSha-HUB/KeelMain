@@ -5,8 +5,8 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
   <PropertyGroup>
-    <!-- 内部各模块同版本：一起发布、一起验收 -->
-    <Version>0.25.0</Version>
+    <!-- 内核 + 运行环境 + 全部系统模块同版本：一起发布、一起验收 -->
+    <Version>0.26.0</Version>
   </PropertyGroup>
 
 </Project>

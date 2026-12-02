@@ -7,10 +7,6 @@
     <AssemblyName>Keel_Main</AssemblyName>
   </PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\..\Keel_Tree\Keel_Tree\Keel_Tree.csproj" />
-    <ProjectReference Include="..\..\Keel_Runtime\Keel_Runtime\Keel_Runtime.csproj" />
-  </ItemGroup>
 
   <!-- 测试访问内核内部成员（观测模块 / 日志端口为 internal） -->
   <ItemGroup>
