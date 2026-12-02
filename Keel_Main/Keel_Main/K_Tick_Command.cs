@@ -83,7 +83,7 @@ namespace Keel_Main
                         int code = codes[j];
                         if (_owners.ContainsKey(code) == true)
                         {
-                            _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "指令码冲突 ｜ op=" + code.ToString() + " ｜ unit=" + unit.Unit_Name);
+                            _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "指令码冲突 ｜ op=" + Format_Op(code) + " ｜ unit=" + unit.Unit_Name);
                             continue;
                         }
                         _owners.Add(code, unit);
@@ -132,7 +132,7 @@ namespace Keel_Main
             // [段2] 记录玩家来源指令——Owner >= 0 即来源为玩家
             if (slot.Owner >= 0)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Info, "K_Tick_Command", "玩家指令 ｜ frame=" + span.Frame_Index.ToString() + " ｜ owner=" + slot.Owner.ToString() + " ｜ system=" + (slot.Op >> 16).ToString() + " ｜ cmd=" + (slot.Op & 0xFFFF).ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Info, "K_Tick_Command", "玩家指令 ｜ frame=" + span.Frame_Index.ToString() + " ｜ owner=" + slot.Owner.ToString() + " ｜ op=" + Format_Op(slot.Op));
             }
             // [段3] 按指令码查归属单元
             I_Tick_Unit? owner;
@@ -146,14 +146,14 @@ namespace Keel_Main
             }
             if (owner == null)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "未登记的指令码 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString());
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "未登记的指令码 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + Format_Op(slot.Op));
                 return;
             }
             // [段4] 取该单元的委托——未实现该码即出声跳过
             Unit_Command_Delegate? handler = owner.Get_Command_Delegate(slot.Op);
             if (handler == null)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "单元未提供该指令码的委托 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString() + " ｜ unit=" + owner.Unit_Name);
+                _log.Log_Write(Log_Levels.Log_Level_Warn, "K_Tick_Command", "单元未提供该指令码的委托 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + Format_Op(slot.Op) + " ｜ unit=" + owner.Unit_Name);
                 return;
             }
             // [段5] 单槽调用——异常只废掉本槽，同帧其余槽照常派发
@@ -163,8 +163,36 @@ namespace Keel_Main
             }
             catch (Exception ex)
             {
-                _log.Log_Write(Log_Levels.Log_Level_Err, "K_Tick_Command", "指令处理异常 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + slot.Op.ToString() + " ｜ unit=" + owner.Unit_Name + " ｜ " + ex.GetType().Name + ": " + ex.Message);
+                _log.Log_Write(Log_Levels.Log_Level_Err, "K_Tick_Command", "指令处理异常 ｜ frame=" + span.Frame_Index.ToString() + " ｜ op=" + Format_Op(slot.Op) + " ｜ unit=" + owner.Unit_Name + " ｜ " + ex.GetType().Name + ": " + ex.Message);
             }
+        }
+        /// <summary>
+        /// 取注册表快照——按指令码升序，供观测输出对账。
+        /// 取表本身的事实归属，不从各单元的声明码重算。
+        /// </summary>
+        /// <returns>指令码到单元的快照列表；指令码升序。</returns>
+        public List<KeyValuePair<int, I_Tick_Unit>> Get_Entries()
+        {
+            List<KeyValuePair<int, I_Tick_Unit>> entries = new List<KeyValuePair<int, I_Tick_Unit>>();
+            lock (_lock)
+            {
+                List<int> ops = new List<int>(_owners.Keys);
+                ops.Sort();
+                for (int i = 0; i < ops.Count; i = i + 1)
+                {
+                    entries.Add(new KeyValuePair<int, I_Tick_Unit>(ops[i], _owners[ops[i]]));
+                }
+            }
+            return entries;
+        }
+        /// <summary>
+        /// 指令码的规范文本——十六进制八位零填充（如 0x00010001），日志与观测输出共用。
+        /// </summary>
+        /// <param name="op">指令码。</param>
+        /// <returns>规范文本。</returns>
+        public static string Format_Op(int op)
+        {
+            return "0x" + op.ToString("X8");
         }
     }
 }

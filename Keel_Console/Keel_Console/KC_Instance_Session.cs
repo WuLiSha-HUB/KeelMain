@@ -45,6 +45,7 @@ namespace Keel_Console
             Connected = false;
             Last_Error = string.Empty;
             Core_Text = string.Empty;
+            Frame_Text = string.Empty;
             Lost_Log_Count = 0;
             Updated_Ms = 0;
         }
@@ -92,6 +93,11 @@ namespace Keel_Console
         /// 最近一次拉到的 Core Info 串。
         /// </summary>
         public string Core_Text { get; private set; }
+
+        /// <summary>
+        /// 最近一次拉到的画面帧串。
+        /// </summary>
+        public string Frame_Text { get; private set; }
 
         /// <summary>
         /// 最近一次成功请求的时刻（Unix 毫秒）；从未成功为 0。
@@ -176,6 +182,31 @@ namespace Keel_Console
         /// <param name="error">失败原因。</param>
         /// <param name="now_ms">当前时刻（Unix 毫秒）。</param>
         public void Set_Core_Fail(string error, long now_ms)
+        {
+            Connected = false;
+            Last_Error = error;
+            Updated_Ms = now_ms;
+        }
+
+        /// <summary>
+        /// 记录一次成功的画面帧拉取。
+        /// </summary>
+        /// <param name="text">画面帧串。</param>
+        /// <param name="now_ms">当前时刻（Unix 毫秒）。</param>
+        public void Set_Frame_OK(string text, long now_ms)
+        {
+            Frame_Text = text;
+            Connected = true;
+            Last_Error = string.Empty;
+            Updated_Ms = now_ms;
+        }
+
+        /// <summary>
+        /// 记录一次失败的画面帧拉取——保留上次内容，只记账。
+        /// </summary>
+        /// <param name="error">失败原因。</param>
+        /// <param name="now_ms">当前时刻（Unix 毫秒）。</param>
+        public void Set_Frame_Fail(string error, long now_ms)
         {
             Connected = false;
             Last_Error = error;

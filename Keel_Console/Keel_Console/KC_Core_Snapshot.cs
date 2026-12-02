@@ -71,6 +71,11 @@ namespace Keel_Console
         public List<KC_Unit_Row> Dogs = new List<KC_Unit_Row>();
 
         /// <summary>
+        /// 指令寄存表——保持数据源顺序（指令码升序）。
+        /// </summary>
+        public List<KC_Command_Row> Commands = new List<KC_Command_Row>();
+
+        /// <summary>
         /// 解析 Core Info 规范串——逐行按所属段落分派；不识别的行跳过。
         /// </summary>
         /// <param name="text">Core Info 规范串。</param>
@@ -114,6 +119,10 @@ namespace Keel_Console
                 {
                     Apply_Units(snapshot, key, value);
                 }
+                else if (section == Section_Commands)
+                {
+                    Apply_Commands(snapshot, key, value);
+                }
             }
             return snapshot;
         }
@@ -139,6 +148,11 @@ namespace Keel_Console
         private const int Section_Units = 3;
 
         /// <summary>
+        /// Commands 段。
+        /// </summary>
+        private const int Section_Commands = 4;
+
+        /// <summary>
         /// 标题名解析为段落标记。
         /// </summary>
         /// <param name="name">标题名。</param>
@@ -156,6 +170,10 @@ namespace Keel_Console
             if (string.Equals(name, "Units", StringComparison.Ordinal) == true)
             {
                 return Section_Units;
+            }
+            if (string.Equals(name, KC_Text.Title_Commands, StringComparison.Ordinal) == true)
+            {
+                return Section_Commands;
             }
             return Section_None;
         }
@@ -226,6 +244,72 @@ namespace Keel_Console
                     snapshot.Dogs.Add(row);
                 }
             }
+        }
+        /// <summary>
+        /// Commands 段键值分派——条目行逐行追加；计数行只作全集自证，不进列表。
+        /// </summary>
+        /// <param name="snapshot">目标快照。</param>
+        /// <param name="key">键名。</param>
+        /// <param name="value">值。</param>
+        private static void Apply_Commands(KC_Core_Snapshot snapshot, string key, string value)
+        {
+            if (string.Equals(key, KC_Text.Cmd_Key, StringComparison.Ordinal) == false)
+            {
+                return;
+            }
+            KC_Command_Row row;
+            if (Try_Parse_Command(value, out row) == true)
+            {
+                snapshot.Commands.Add(row);
+            }
+        }
+        /// <summary>
+        /// 解析指令寄存行「Op|Unit_ID|Unit_Name」——Op 为十六进制文本；段数不足或 Op 非法即失败。
+        /// </summary>
+        /// <param name="value">值文本。</param>
+        /// <param name="row">解析结果。</param>
+        /// <returns>解析成功返回 true。</returns>
+        private static bool Try_Parse_Command(string value, out KC_Command_Row row)
+        {
+            row = new KC_Command_Row();
+            if (string.IsNullOrEmpty(value) == true)
+            {
+                return false;
+            }
+            string[] parts = value.Split(KC_Text.Value_Separator);
+            if (parts.Length < 3)
+            {
+                return false;
+            }
+            int op;
+            if (Try_Parse_Hex(parts[0], out op) == false)
+            {
+                return false;
+            }
+            row.Op = op;
+            row.Unit_Id = Parse_Int(parts[1]);
+            row.Name = parts[2];
+            return true;
+        }
+        /// <summary>
+        /// 解析十六进制指令码——允许 0x 前缀，不区分大小写。
+        /// </summary>
+        /// <param name="text">原文本。</param>
+        /// <param name="result">解析结果。</param>
+        /// <returns>解析成功返回 true。</returns>
+        private static bool Try_Parse_Hex(string text, out int result)
+        {
+            result = 0;
+            if (string.IsNullOrEmpty(text) == true)
+            {
+                return false;
+            }
+            string body = text;
+            if (body.StartsWith("0x", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                body = body.Substring(2);
+            }
+            return int.TryParse(body, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out result);
         }
 
         /// <summary>

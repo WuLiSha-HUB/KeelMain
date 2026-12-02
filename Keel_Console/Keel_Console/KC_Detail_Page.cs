@@ -38,6 +38,16 @@ namespace Keel_Console
         private readonly KC_Unit_List_View _unit_view;
 
         /// <summary>
+        /// 指令寄存表。
+        /// </summary>
+        private readonly KC_Command_List_View _command_view;
+
+        /// <summary>
+        /// 画面帧表格。
+        /// </summary>
+        private readonly KC_Frame_List_View _frame_view;
+
+        /// <summary>
         /// Log 表格。
         /// </summary>
         private readonly KC_Log_List_View _log_view;
@@ -116,10 +126,30 @@ namespace Keel_Console
 
             _unit_view = new KC_Unit_List_View();
             _unit_view.Dock = DockStyle.Fill;
+
+            _command_view = new KC_Command_List_View();
+            _command_view.Dock = DockStyle.Fill;
+
+            _frame_view = new KC_Frame_List_View();
+            _frame_view.Dock = DockStyle.Fill;
+
+            TabPage unit_tab = new TabPage("Unit");
+            unit_tab.Controls.Add(_unit_view);
+            TabPage command_tab = new TabPage("Cmd");
+            command_tab.Controls.Add(_command_view);
+            TabPage frame_tab = new TabPage("View");
+            frame_tab.Controls.Add(_frame_view);
+
+            TabControl unit_tabs = new TabControl();
+            unit_tabs.Dock = DockStyle.Fill;
+            unit_tabs.TabPages.Add(unit_tab);
+            unit_tabs.TabPages.Add(command_tab);
+            unit_tabs.TabPages.Add(frame_tab);
+
             GroupBox unit_group = new GroupBox();
-            unit_group.Text = "Unit 列表";
+            unit_group.Text = "单元与帧面";
             unit_group.Dock = DockStyle.Fill;
-            unit_group.Controls.Add(_unit_view);
+            unit_group.Controls.Add(unit_tabs);
 
             _log_view = new KC_Log_List_View();
             _log_view.Dock = DockStyle.Fill;
@@ -270,9 +300,7 @@ namespace Keel_Console
             _debug_off_button.Enabled = session.Debug_On == true;
         }
 
-        /// <summary>
-        /// 渲染一个会话——null 表示无选中；三段各按内容增量更新。
-        /// </summary>
+        /// <summary>渲染一个会话——null 表示无选中；Core / 单元与帧面 / Log 各按内容增量更新。</summary>
         /// <param name="session">会话；无选中为 null。</param>
         public void Render(KC_Instance_Session? session)
         {
@@ -281,12 +309,16 @@ namespace Keel_Console
             {
                 _core_panel.Fill(null);
                 _unit_view.Fill(-1, null);
+                _command_view.Fill(-1, null);
+                _frame_view.Fill(string.Empty);
                 _log_view.Fill(-1, string.Empty);
                 return;
             }
             KC_Core_Snapshot? snapshot = KC_Core_Snapshot.Parse(session.Core_Text);
             _core_panel.Fill(snapshot);
             _unit_view.Fill(session.Instance_Id, snapshot);
+            _command_view.Fill(session.Instance_Id, snapshot);
+            _frame_view.Fill(session.Frame_Text);
             _log_view.Fill(session.Instance_Id, session.Log_Text);
         }
 

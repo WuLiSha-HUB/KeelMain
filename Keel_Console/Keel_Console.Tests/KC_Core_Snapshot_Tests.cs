@@ -88,5 +88,33 @@ namespace Keel_Console.Tests
         {
             Assert.Null(KC_Core_Snapshot.Parse(string.Empty));
         }
+
+        /// <summary>
+        /// Commands 段——逐条解析指令码 / 实例号 / 单元名；系统段与指令号由指令码派生（系统层 -1 编为 0xFFFF 高半段）。
+        /// </summary>
+        [Fact]
+        public void Parse_Should_Split_Commands()
+        {
+            string text =
+                "#Keel\n" +
+                "Protocol:0.20\n" +
+                "Kind:Core_Info\n" +
+                "#Commands\n" +
+                "Cmd_Count:2\n" +
+                "Cmd:0xFFFF0001|1|K_Cats_Core_Service\n" +
+                "Cmd:0x00020005|7|TG_Cats_Cmd\n";
+            KC_Core_Snapshot? snapshot = KC_Core_Snapshot.Parse(text);
+            Assert.NotNull(snapshot);
+            Assert.Equal(2, snapshot!.Commands.Count);
+            Assert.Equal(-1, snapshot.Commands[0].System_Id);
+            Assert.Equal(1, snapshot.Commands[0].Command_Id);
+            Assert.Equal(1, snapshot.Commands[0].Unit_Id);
+            Assert.Equal("K_Cats_Core_Service", snapshot.Commands[0].Name);
+            Assert.Equal("0xFFFF0001", snapshot.Commands[0].Op_Text);
+            Assert.Equal(2, snapshot.Commands[1].System_Id);
+            Assert.Equal(5, snapshot.Commands[1].Command_Id);
+            Assert.Equal(7, snapshot.Commands[1].Unit_Id);
+            Assert.Equal("TG_Cats_Cmd", snapshot.Commands[1].Name);
+        }
     }
 }

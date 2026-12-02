@@ -1286,6 +1286,7 @@ namespace Keel_Main
             KRT_Text.Append_Safe_Value(builder, "Frame_Cost_Max_Ns", frame_cost_max_ns.ToString(), _log, "Keel_Core");
             KRT_Text.Append_Safe_Value(builder, "Random_Seed", random_seed, _log, "Keel_Core");
             Append_Units_Section(builder);
+            Append_Commands_Section(builder);
             return builder.ToString();
         }
         /// <summary>
@@ -1294,7 +1295,7 @@ namespace Keel_Main
         /// <param name="builder">目标缓冲。</param>
         private void Append_Units_Section(StringBuilder builder)
         {
-            KRT_Text.Append_Title(builder, "Units", string.Empty);
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Units, string.Empty);
             Append_Unit_Line(builder, "State", _state_table.Current);
             KRT_Text.Append_Safe_Value(builder, "Modal_Count", _modal.Count.ToString(), _log, "Keel_Core");
             Append_Unit_Line(builder, "Modal_Top", _modal.Top);
@@ -1309,6 +1310,25 @@ namespace Keel_Main
             for (int i = 0; i < dogs.Count; i = i + 1)
             {
                 Append_Unit_Line(builder, "Dogs", dogs[i]);
+            }
+        }
+        /// <summary>
+        /// 追加指令注册表段——每个已登记指令码一行，值形态「Op | Unit_ID | Unit_Name」，按指令码升序。
+        /// 取注册表快照本身（事实归属），不从各单元的声明码重算。
+        /// </summary>
+        /// <param name="builder">目标缓冲。</param>
+        private void Append_Commands_Section(StringBuilder builder)
+        {
+            List<KeyValuePair<int, I_Tick_Unit>> entries = _commands.Get_Entries();
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Commands, string.Empty);
+            KRT_Text.Append_Safe_Value(builder, Format_Keys.Cmd_Count_Key, entries.Count.ToString(), _log, "Keel_Core");
+            for (int i = 0; i < entries.Count; i = i + 1)
+            {
+                string[] parts = new string[3];
+                parts[0] = K_Tick_Command.Format_Op(entries[i].Key);
+                parts[1] = entries[i].Value.Unit_ID.ToString();
+                parts[2] = entries[i].Value.Unit_Name;
+                KRT_Text.Append_Safe_Values(builder, Format_Keys.Cmd_Key, parts, _log, "Keel_Core");
             }
         }
         /// <summary>

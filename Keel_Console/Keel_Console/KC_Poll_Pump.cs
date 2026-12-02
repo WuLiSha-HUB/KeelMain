@@ -133,6 +133,7 @@ namespace Keel_Console
                     Send_Quietly(session.Pipe_Name, KC_Channel_Client.Command_Debug_On);
                 }
                 Pull_Core(session);
+                Pull_Frame(session);
                 Pull_Logs(session);
                 Pull_Status(session);
             }
@@ -157,6 +158,27 @@ namespace Keel_Console
             catch (TimeoutException ex)
             {
                 session.Set_Core_Fail("连接超时：" + ex.Message, now_ms);
+            }
+        }
+        /// <summary>
+        /// 拉一次画面帧并写入会话。
+        /// </summary>
+        /// <param name="session">目标会话。</param>
+        private void Pull_Frame(KC_Instance_Session session)
+        {
+            long now_ms = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            try
+            {
+                string text = KC_Channel_Client.Send(session.Pipe_Name, KC_Channel_Client.Command_Pull_Frame, Request_Timeout_Ms);
+                session.Set_Frame_OK(text, now_ms);
+            }
+            catch (IOException ex)
+            {
+                session.Set_Frame_Fail("连接失败：" + ex.Message, now_ms);
+            }
+            catch (TimeoutException ex)
+            {
+                session.Set_Frame_Fail("连接超时：" + ex.Message, now_ms);
             }
         }
 

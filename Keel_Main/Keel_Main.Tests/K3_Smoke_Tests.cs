@@ -517,7 +517,7 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 来源为玩家的指令派发时出声一条——含帧号、来源与解出的系统段 / 指令号；来源为内核的不出声。
+        /// 来源为玩家的指令派发时出声一条——含帧号、来源与指令码（十六进制）；来源为内核的不出声。
         /// </summary>
         [Fact]
         public void Dispatch_Should_Log_Player_Sourced_Command()
@@ -536,8 +536,42 @@ namespace Keel_Main.Tests
             int count;
             string pulled = log.Pull_Logs(out count);
 
-            Assert.Contains("玩家指令 ｜ frame=0 ｜ owner=0 ｜ system=1 ｜ cmd=1", pulled);
+            Assert.Contains("玩家指令 ｜ frame=0 ｜ owner=0 ｜ op=0x00010001", pulled);
             Assert.Equal(2, pulled.Split("玩家指令").Length);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// Core Info 的 Cmds 段——登记表事实归属：每个已登记指令码一行，Op 为十六进制八位；空表也出段。
+        /// </summary>
+        [Fact]
+        public void Core_Info_Should_List_Registered_Commands()
+        {
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
+            Fake_Unit unit = new Fake_Unit(new int[] { (1 << 16) | 1, (2 << 16) | 5 });
+            Assert.NotNull(core.Create_For_Test(unit));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
+
+            string info = core.Get_Core_Info();
+            Assert.Contains("#Commands", info);
+            Assert.True(info.Contains("Cmd_Count:"), info);
+            Assert.True(info.Contains("Cmd:0x00010001|2|Fake_Unit"), info);
+            Assert.True(info.Contains("Cmd:0x00020005|2|Fake_Unit"), info);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 空装配期的 Cmds 段——只有内核服务单元自带的系统层码；系统段 -1 编为 0xFFFF 高半段。
+        /// </summary>
+        [Fact]
+        public void Core_Info_Should_Report_Kernel_Commands_Only()
+        {
+            K_Core core = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
+
+            string info = core.Get_Core_Info();
+            Assert.Contains("#Commands", info);
+            Assert.True(info.Contains("Cmd_Count:"), info);
+            Assert.True(info.Contains("Cmd:0xFFFF0001|1|K_Cats_Core_Service"), info);
             core.Dispose();
         }
 

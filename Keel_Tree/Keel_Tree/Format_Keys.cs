@@ -290,6 +290,21 @@
         public const string Title_Units = "Units";
 
         /// <summary>
+        /// 标题名：指令注册表段——`Get_Core_Info` 的第三段（每个已登记指令码一行）。
+        /// </summary>
+        public const string Title_Commands = "Commands";
+
+        /// <summary>
+        /// 键名：指令注册表条目数（`#Commands` 段，全集自证）。
+        /// </summary>
+        public const string Cmd_Count_Key = "Cmd_Count";
+
+        /// <summary>
+        /// 键名：指令注册表条目行（`#Commands` 段——`Op|Unit_ID|Unit_Name`）。
+        /// </summary>
+        public const string Cmd_Key = "Cmd";
+
+        /// <summary>
         /// 键名：单元行（快照 `#Units` 段——`key|Unit_ID|Type_ID|类别`）。
         /// </summary>
         public const string Unit_Key = "Unit";

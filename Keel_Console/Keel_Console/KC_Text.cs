@@ -40,7 +40,7 @@ namespace Keel_Console
         /// <summary>
         /// 协议版本值——console 侧复述（不引 Keel 工程）；**Tree 协议升版时须同步本值**。
         /// </summary>
-        public const string Protocol_Value = "0.15";
+        public const string Protocol_Value = "0.20";
         /// <summary>
         /// 载体种类：console 配置。
         /// </summary>
@@ -59,6 +59,31 @@ namespace Keel_Console
         /// 标题名：日志段。
         /// </summary>
         public const string Title_Log = "Log";
+
+        /// <summary>
+        /// 标题名：指令注册表段（Core Info 第三段）。
+        /// </summary>
+        public const string Title_Commands = "Commands";
+
+        /// <summary>
+        /// 键名：指令注册表条目数。
+        /// </summary>
+        public const string Cmd_Count_Key = "Cmd_Count";
+
+        /// <summary>
+        /// 键名：指令注册表条目行（`Op|Unit_ID|Unit_Name`）。
+        /// </summary>
+        public const string Cmd_Key = "Cmd";
+
+        /// <summary>
+        /// 标题名：画面帧头段。
+        /// </summary>
+        public const string Title_Frame = "Frame";
+
+        /// <summary>
+        /// 键名：画面帧头段的帧号。
+        /// </summary>
+        public const string Frame_Index_Key = "Frame_Index";
 
         /// <summary>
         /// 标题名：状态段。

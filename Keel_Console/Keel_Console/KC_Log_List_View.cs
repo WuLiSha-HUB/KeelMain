@@ -52,8 +52,8 @@ namespace Keel_Console
             _list.GridLines = true;
             _list.MultiSelect = true;
             _list.Columns.Add("Type", 60);
-            _list.Columns.Add("Frame", 60);
-            _list.Columns.Add("Time", 110);
+            _list.Columns.Add("Frame", 100);
+            _list.Columns.Add("Time", 140);
             _list.Columns.Add("From", 160);
             _list.Columns.Add("Context", 640);
             Controls.Add(_list);
