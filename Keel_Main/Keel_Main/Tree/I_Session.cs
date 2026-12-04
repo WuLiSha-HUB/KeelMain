@@ -8,6 +8,14 @@
     public interface I_Session : System.IDisposable
     {
         /// <summary>
+        /// 数据集查询面——进程级共享的只读静态数据；未加载任何包时为空集。
+        /// </summary>
+        I_Data_Set Data_Set
+        {
+            get;
+        }
+
+        /// <summary>
         /// 内核统一出声出口。
         /// </summary>
         I_Log Log

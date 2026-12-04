@@ -35,6 +35,11 @@ namespace Keel_Main
         private readonly bool _observation_enabled;
 
         /// <summary>
+        /// 数据集——进程级共享；未由运行环境传入时本会话自建空集。
+        /// </summary>
+        private readonly I_Data_Set _data_set;
+
+        /// <summary>
         /// cats 注册表。
         /// </summary>
         private readonly KRT_Registry _reg_cats;
@@ -79,13 +84,27 @@ namespace Keel_Main
         /// </summary>
         /// <param name="file_io">文件 IO。</param>
         /// <param name="observation">是否接入观测网络。</param>
-        public KRT_Session(I_File_IO file_io, bool observation)
+        /// <param name="data_set">数据集（进程级共享）；为 null 时本会话自建空集。</param>
+        public KRT_Session(I_File_IO file_io, bool observation, I_Data_Set? data_set = null)
         {
             _file_io = file_io;
             _observation_enabled = observation;
             _run_dir = new KRT_Run_Dir(file_io, observation);
             _log = new KRT_Log(file_io, observation, _run_dir.Run_Dir_Path, Get_Log_Frame);
             file_io.Set_Log(_log);
+            if (data_set == null)
+            {
+                _data_set = new KRT_Data_Set(file_io, _log);
+            }
+            else
+            {
+                _data_set = data_set;
+                KRT_Data_Set? concrete = data_set as KRT_Data_Set;
+                if (concrete != null)
+                {
+                    concrete.Bind_Log(_log);
+                }
+            }
             _frame_log = new KRT_Frame_Log(file_io, _log, observation, _run_dir.Run_Dir_Path);
             _reg_cats = new KRT_Registry(_log, "cats");
             _reg_dogs = new KRT_Registry(_log, "dogs");
@@ -158,6 +177,17 @@ namespace Keel_Main
         public void Register_Modal(string key, Unit_Factory factory)
         {
             _reg_modal.Add(key, factory);
+        }
+
+        /// <summary>
+        /// 数据集查询面——进程级共享，未加载任何包时为空集。
+        /// </summary>
+        public I_Data_Set Data_Set
+        {
+            get
+            {
+                return _data_set;
+            }
         }
 
         /// <summary>

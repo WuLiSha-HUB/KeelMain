@@ -9,7 +9,7 @@ namespace Keel_Main
 {
     /// <summary>
     /// 观测发现层——把本内核实例登记进观测目录，供 console 跨进程发现。
-    /// 启动写一次实例卡 `<pid>_<序号>.card`，Dispose 删卡；卡只是发现信息（去哪连），
+    /// 启动写一次实例卡 `&lt;pid&gt;_&lt;序号&gt;.card`，Dispose 删卡；卡只是发现信息（去哪连），
     /// 活性由消费侧按本机进程表判定（同机同用户，不做远端假设）。
     /// </summary>
     public sealed class KRT_Obs_Registry : IDisposable

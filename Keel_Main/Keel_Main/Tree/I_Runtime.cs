@@ -12,5 +12,21 @@
         /// </summary>
         /// <returns>会话。</returns>
         I_Session Open_Session();
+
+        /// <summary>
+        /// 加载一个数据集文件——可多次调用实现多包叠加；后加载的包覆盖先包同名项（冲突出声）。
+        /// 任一校验失败即整包不加载并出声，已加载的其他包不受影响。
+        /// </summary>
+        /// <param name="path">数据集文件绝对路径。</param>
+        /// <returns>加载成功返回 true。</returns>
+        bool Load_Data_Set(string path);
+
+        /// <summary>
+        /// 数据集查询面——始终可用（未加载任何包时为空集）。
+        /// </summary>
+        I_Data_Set Data_Set
+        {
+            get;
+        }
     }
 }

@@ -288,6 +288,26 @@
         /// 标题名：单元清单段——快照内的单元面（每个存活单元一行，键为 <see cref="Unit_Key"/>）。
         /// </summary>
         public const string Title_Units = "Units";
+        /// <summary>
+        /// 标题名：块规格段——整区包内每个块的「类别 | 登记长度」，复原按它建块补齐。
+        /// </summary>
+        public const string Title_Blocks = "Blocks";
+        /// <summary>
+        /// 块类别字符：int。
+        /// </summary>
+        public const string Block_Kind_Int = "i";
+        /// <summary>
+        /// 块类别字符：long。
+        /// </summary>
+        public const string Block_Kind_Long = "l";
+        /// <summary>
+        /// 块类别字符：bool。
+        /// </summary>
+        public const string Block_Kind_Bool = "b";
+        /// <summary>
+        /// 块类别字符：string。
+        /// </summary>
+        public const string Block_Kind_Str = "s";
 
         /// <summary>
         /// 标题名：指令注册表段——`Get_Core_Info` 的第三段（每个已登记指令码一行）。
@@ -308,5 +328,29 @@
         /// 键名：单元行（快照 `#Units` 段——`key|Unit_ID|Type_ID|类别`）。
         /// </summary>
         public const string Unit_Key = "Unit";
+        /// <summary>
+        /// 载体种类：数据集。
+        /// </summary>
+        public const string Kind_Data_Set = "Data_Set";
+        /// <summary>
+        /// 标题名：数据集头段。
+        /// </summary>
+        public const string Title_Data_Set = "DataSet";
+        /// <summary>
+        /// 标题名：数据集类型段。
+        /// </summary>
+        public const string Title_Types = "Types";
+        /// <summary>
+        /// 标题名：数据集参数段。
+        /// </summary>
+        public const string Title_Params = "Params";
+        /// <summary>
+        /// 键名：数据集指纹（快照头，校验数据集版本）。
+        /// </summary>
+        public const string Data_Set_Hash_Key = "Data_Set_Hash";
+        /// <summary>
+        /// 键名：数据集名称（数据集头段）。
+        /// </summary>
+        public const string Name_Key = "Name";
     }
 }

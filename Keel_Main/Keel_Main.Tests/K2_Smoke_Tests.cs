@@ -616,7 +616,8 @@ namespace Keel_Main.Tests
             Assert.Contains("#Int", pack);
             Assert.Contains("1000:7|0|9", pack);
             Assert.Contains("2000:0|12345", pack);
-            Assert.Contains("3000:true|false", pack);
+            // 尾部默认值不入包——bool 块 [true,false] 修剪为单值，长度由规格段承载
+            Assert.Contains("3000:true", pack);
             Assert.Contains("4000:位置|速度", pack);
             source.Dispose();
 
@@ -630,7 +631,9 @@ namespace Keel_Main.Tests
             Assert.Equal(7, target.Data.Get_Int_Read(1000)[0]);
             Assert.Equal(9, target.Data.Get_Int_Read(1000)[2]);
             Assert.Equal(12345L, target.Data.Get_Long_Read(2000)[1]);
+            Assert.Equal(2, target.Data.Get_Bool_Read(3000).Length);
             Assert.True(target.Data.Get_Bool_Read(3000)[0]);
+            Assert.False(target.Data.Get_Bool_Read(3000)[1]);
             Assert.Equal("位置", target.Data.Get_Str_Read(4000)[0]);
             Assert.Equal("速度", target.Data.Get_Str_Read(4000)[1]);
             target.Dispose();
@@ -658,12 +661,14 @@ namespace Keel_Main.Tests
             // 失败路径整体不写入——块值仍是初值
             Assert.Equal(0, target.Data.Get_Int_Read(1000)[0]);
 
-            // 开辟式复原:块结构与长度随包重建（长度由值个数决定）
-            Assert.Equal(Unpack_Result.Unpack_OK, target.Data.Set_Unpack(Replace_Once(pack, "1000:5|0", "1000:5")));
-            Assert.Equal(1, target.Data.Get_Int_Read(1000).Length);
-
+            // 规格补齐:值段只带有效前缀（尾部默认值不入包），复原按登记长度建满
+            Assert.Contains("1000:5", pack);
             Assert.Equal(Unpack_Result.Unpack_OK, target.Data.Set_Unpack(pack));
+            Assert.Equal(2, target.Data.Get_Int_Read(1000).Length);
             Assert.Equal(5, target.Data.Get_Int_Read(1000)[0]);
+
+            // 值个数超出登记长度 → 拒绝
+            Assert.Equal(Unpack_Result.Unpack_Fail_Block, target.Data.Set_Unpack(Replace_Once(pack, "1000:5", "1000:5|1|2")));
             target.Dispose();
         }
 
@@ -841,6 +846,83 @@ namespace Keel_Main.Tests
                 waited = waited + 10;
             }
             return false;
+        }
+        /// <summary>
+        /// 稀疏打包——块级稀疏后全默认块在值段不写行，规格段仍声明登记长度，复原补齐为全默认。
+        /// </summary>
+        [Fact]
+        public void Sparse_Pack_Should_Carry_Block_Specs()
+        {
+            K_Core source = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
+            source.Data.Add_Block_Int(1100, 5, "空闲块");
+            string pack = source.Data.Get_Pack();
+            Assert.Contains("#Blocks", pack);
+            Assert.Contains("1100:i|5", pack);
+            source.Dispose();
+
+            Data_Space target = new Data_Space(Always_True, Always_True, new Log_Fake());
+            Assert.Equal(Unpack_Result.Unpack_OK, target.Set_Unpack(pack));
+            Assert.Equal(5, target.Get_Int_Read(1100).Length);
+            Assert.Equal(0, target.Get_Int_Read(1100)[0]);
+        }
+        /// <summary>
+        /// 旧包兼容——不含规格段的历史快照按值个数建块，仍可复原。
+        /// </summary>
+        [Fact]
+        public void Legacy_Pack_Without_Specs_Should_Unpack()
+        {
+            Data_Space target = new Data_Space(Always_True, Always_True, new Log_Fake());
+            string pack = "#Keel\nProtocol:" + KRT_Text.Protocol_Text + "\nKind:Data_Pack\n#Pack\nBlock_Count:1\n#Int\n1000:3|4\n";
+            Assert.Equal(Unpack_Result.Unpack_OK, target.Set_Unpack(pack));
+            Assert.Equal(2, target.Get_Int_Read(1000).Length);
+            Assert.Equal(4, target.Get_Int_Read(1000)[1]);
+        }
+        /// <summary>
+        /// 尾部修剪——只写出有效前缀，复原按规格补齐，未用位回默认值。
+        /// </summary>
+        [Fact]
+        public void Trim_Should_Write_Only_Used_Prefix()
+        {
+            K_Core source = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
+            source.Data.Add_Block_Int(1200, 8, "尾修剪");
+            System.Span<int> values = source.Data.Get_Int(1200);
+            values[0] = 7;
+            values[1] = 9;
+            string pack = source.Data.Get_Pack();
+            Assert.Contains("1200:7|9\n", pack);
+            source.Dispose();
+
+            Data_Space target = new Data_Space(Always_True, Always_True, new Log_Fake());
+            Assert.Equal(Unpack_Result.Unpack_OK, target.Set_Unpack(pack));
+            Assert.Equal(8, target.Get_Int_Read(1200).Length);
+            Assert.Equal(7, target.Get_Int_Read(1200)[0]);
+            Assert.Equal(9, target.Get_Int_Read(1200)[1]);
+            Assert.Equal(0, target.Get_Int_Read(1200)[7]);
+        }
+        /// <summary>
+        /// 空串同默认——字符串块尾部空串按默认值修剪，不写出占位分隔符。
+        /// </summary>
+        [Fact]
+        public void Empty_String_Should_Trim_As_Default()
+        {
+            K_Core source = Test_Core_Factory.New_Core(false, Core_Start.New_Game("test_seed"));
+            source.Data.Add_Block_Str(1201, 4, "空串修剪");
+            System.Span<string> values = source.Data.Get_Str(1201);
+            values[0] = "甲";
+            values[1] = string.Empty;
+            values[2] = string.Empty;
+            string pack = source.Data.Get_Pack();
+            Assert.Contains("1201:甲\n", pack);
+            Assert.DoesNotContain("1201:甲|", pack);
+            source.Dispose();
+        }
+        /// <summary>
+        /// 门禁放行桩——数据区用例不经内核，恒允许打包与复原。
+        /// </summary>
+        /// <returns>恒 true。</returns>
+        private static bool Always_True()
+        {
+            return true;
         }
     }
 }

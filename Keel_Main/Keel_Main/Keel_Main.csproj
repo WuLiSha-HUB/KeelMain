@@ -5,6 +5,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Keel_Main</RootNamespace>
     <AssemblyName>Keel_Main</AssemblyName>
+    <!-- 契约正文即 XML 注释——生成文档文件，供契约面与系统模块 public 面阅读 -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
 

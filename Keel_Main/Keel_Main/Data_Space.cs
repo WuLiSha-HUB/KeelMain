@@ -69,10 +69,20 @@ namespace Keel_Main
             _bool_blocks = new Dictionary<int, bool[]>();
             _str_blocks = new Dictionary<int, string[]>();
             _notes = new Dictionary<int, string>();
+            _spec_kinds = new Dictionary<int, string>();
+            _spec_lengths = new Dictionary<int, int>();
             _pack_gate = pack_gate;
             _unpack_gate = unpack_gate;
             _log = log;
         }
+        /// <summary>
+        /// 块规格表——块 ID → 类别字符（i / l / b / s）。
+        /// </summary>
+        private readonly Dictionary<int, string> _spec_kinds;
+        /// <summary>
+        /// 块规格表——块 ID → 登记长度（峰值容量）；序列化按有效长度，复原按登记长度补齐。
+        /// </summary>
+        private readonly Dictionary<int, int> _spec_lengths;
 
         /// <summary>
         /// 注册 int 块。
@@ -233,6 +243,43 @@ namespace Keel_Main
             Append_Section<string>(builder, Format_Keys.Title_Space_Str, _str_blocks);
             return builder.ToString();
         }
+        /// <summary>
+        /// 统计某类别下「有效长度大于零」的块数——整区包的块数声明（稀疏后 = 实际写出的行数）。
+        /// </summary>
+        /// <typeparam name="T">块元素类型。</typeparam>
+        /// <param name="blocks">目标类型块表。</param>
+        /// <returns>行数。</returns>
+        private static int Count_Pack_Rows<T>(Dictionary<int, T[]> blocks)
+        {
+            int count = 0;
+            foreach (int block_id in blocks.Keys)
+            {
+                if (Trim_Count<T>(blocks[block_id]) > 0)
+                {
+                    count = count + 1;
+                }
+            }
+            return count;
+        }
+        /// <summary>
+        /// 输出块规格段——每个已注册块一行「类别字符 | 登记长度」，复原按它建块补齐。
+        /// 规格段与值段分离：值段只写有效前缀，全默认块在值段整行不出现，长度信息仍完整。
+        /// </summary>
+        /// <param name="builder">目标缓冲。</param>
+        private void Append_Block_Specs(StringBuilder builder)
+        {
+            KRT_Text.Append_Title(builder, Format_Keys.Title_Blocks, string.Empty);
+            List<int> keys = new List<int>(_spec_lengths.Keys);
+            keys.Sort();
+            for (int i = 0; i < keys.Count; i = i + 1)
+            {
+                int block_id = keys[i];
+                string[] texts = new string[2];
+                texts[0] = _spec_kinds[block_id];
+                texts[1] = _spec_lengths[block_id].ToString(CultureInfo.InvariantCulture);
+                KRT_Text.Append_Safe_Values(builder, block_id.ToString(), texts, _log, "Data_Space");
+            }
+        }
 
         /// <summary>
         /// 整区打包——全部已注册块的值按固定顺序落成文本（段内按块 ID 升序）。
@@ -244,10 +291,15 @@ namespace Keel_Main
             {
                 throw new InvalidOperationException("整区打包只在帧外允许（有帧正在执行）");
             }
+            int block_rows = Count_Pack_Rows<int>(_int_blocks)
+                + Count_Pack_Rows<long>(_long_blocks)
+                + Count_Pack_Rows<bool>(_bool_blocks)
+                + Count_Pack_Rows<string>(_str_blocks);
             StringBuilder builder = new StringBuilder();
             KRT_Text.Append_Version_Head(builder, Format_Keys.Kind_Data_Pack);
             KRT_Text.Append_Title(builder, Format_Keys.Title_Pack, string.Empty);
-            KRT_Text.Append_Value(builder, Format_Keys.Block_Count_Key, _notes.Count.ToString());
+            KRT_Text.Append_Value(builder, Format_Keys.Block_Count_Key, block_rows.ToString());
+            Append_Block_Specs(builder);
             Append_Pack_Section<int>(builder, Format_Keys.Title_Space_Int, _int_blocks);
             Append_Pack_Section<long>(builder, Format_Keys.Title_Space_Long, _long_blocks);
             Append_Pack_Section<bool>(builder, Format_Keys.Title_Space_Bool, _bool_blocks);
@@ -273,11 +325,12 @@ namespace Keel_Main
             }
             string protocol;
             int declared_count;
+            Dictionary<int, string> spec_raw;
             Dictionary<int, string> int_raw;
             Dictionary<int, string> long_raw;
             Dictionary<int, string> bool_raw;
             Dictionary<int, string> str_raw;
-            Unpack_Result parse_result = Parse_Pack(pack, out protocol, out declared_count, out int_raw, out long_raw, out bool_raw, out str_raw);
+            Unpack_Result parse_result = Parse_Pack(pack, out protocol, out declared_count, out spec_raw, out int_raw, out long_raw, out bool_raw, out str_raw);
             if (parse_result != Unpack_Result.Unpack_OK)
             {
                 return parse_result;
@@ -293,21 +346,21 @@ namespace Keel_Main
                 _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块数不符 ｜ declared=" + declared_count.ToString() + " ｜ actual=" + actual_count.ToString());
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            // 复原输入只有快照——块结构随包开辟，不复用当前块表
+            // 复原输入只有快照——块结构按规格段重建（旧包无规格段时按值个数重建），值段只覆盖有效前缀
             Clear_All_Blocks();
-            if (Try_Open_Block<int>(int_raw, Format_Keys.Title_Space_Int, _int_blocks) == false)
+            if (Try_Open_Block<int>(int_raw, spec_raw, Format_Keys.Title_Space_Int, _int_blocks) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            if (Try_Open_Block<long>(long_raw, Format_Keys.Title_Space_Long, _long_blocks) == false)
+            if (Try_Open_Block<long>(long_raw, spec_raw, Format_Keys.Title_Space_Long, _long_blocks) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            if (Try_Open_Block<bool>(bool_raw, Format_Keys.Title_Space_Bool, _bool_blocks) == false)
+            if (Try_Open_Block<bool>(bool_raw, spec_raw, Format_Keys.Title_Space_Bool, _bool_blocks) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
-            if (Try_Open_Block<string>(str_raw, Format_Keys.Title_Space_Str, _str_blocks) == false)
+            if (Try_Open_Block<string>(str_raw, spec_raw, Format_Keys.Title_Space_Str, _str_blocks) == false)
             {
                 return Unpack_Result.Unpack_Fail_Block;
             }
@@ -329,7 +382,11 @@ namespace Keel_Main
             for (int i = 0; i < keys.Count; i = i + 1)
             {
                 T[] values = blocks[keys[i]];
-                int count = values.Length;
+                int count = Trim_Count<T>(values);
+                if (count <= 0)
+                {
+                    continue;
+                }
                 string[] texts = new string[count];
                 for (int j = 0; j < count; j = j + 1)
                 {
@@ -436,12 +493,15 @@ namespace Keel_Main
         /// <param name="bool_raw">bool 段原始行。</param>
         /// <param name="str_raw">string 段原始行。</param>
         /// <returns>解析结论；格式非法即返回失败并出声。</returns>
+        /// <param name="spec_raw">规格段原始行（块 ID → `类别字符|登记长度`）。</param>
         private Unpack_Result Parse_Pack(string pack, out string protocol, out int declared_count,
-            out Dictionary<int, string> int_raw, out Dictionary<int, string> long_raw,
-            out Dictionary<int, string> bool_raw, out Dictionary<int, string> str_raw)
+            out Dictionary<int, string> spec_raw, out Dictionary<int, string> int_raw,
+            out Dictionary<int, string> long_raw, out Dictionary<int, string> bool_raw,
+            out Dictionary<int, string> str_raw)
         {
             protocol = "";
             declared_count = -1;
+            spec_raw = new Dictionary<int, string>();
             int_raw = new Dictionary<int, string>();
             long_raw = new Dictionary<int, string>();
             bool_raw = new Dictionary<int, string>();
@@ -497,6 +557,22 @@ namespace Keel_Main
                     }
                     _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 打包头未知键 ｜ key=" + key);
                     return Unpack_Result.Unpack_Fail_Format;
+                }
+                if (string.Equals(section, Format_Keys.Title_Blocks, StringComparison.Ordinal) == true)
+                {
+                    int spec_id;
+                    if (int.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out spec_id) == false)
+                    {
+                        _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 规格块 ID 不可解析 ｜ key=" + key);
+                        return Unpack_Result.Unpack_Fail_Format;
+                    }
+                    if (spec_raw.ContainsKey(spec_id) == true)
+                    {
+                        _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 规格块 ID 重复 ｜ id=" + spec_id.ToString());
+                        return Unpack_Result.Unpack_Fail_Format;
+                    }
+                    spec_raw.Add(spec_id, value);
+                    continue;
                 }
                 Dictionary<int, string>? target = Pick_Raw_Section(section, int_raw, long_raw, bool_raw, str_raw);
                 if (target == null)
@@ -568,30 +644,76 @@ namespace Keel_Main
             return null;
         }
 
-        /// <summary>
-        /// 按包开辟一个类型段——块 ID 与长度由包内数据决定（长度 = 值个数），逐值解码。
-        /// </summary>
+        /// <summary>按包开辟一个类型段——先按规格段建满登记长度（旧包无规格段时按值个数），再用值段覆盖有效前缀。</summary>
         /// <typeparam name="T">块元素类型。</typeparam>
         /// <param name="raw">原始行表。</param>
+        /// <param name="spec_raw">规格段原始行——按它建满登记长度，值段只覆盖有效前缀。</param>
         /// <param name="section_name">段落名（出声用）。</param>
         /// <param name="blocks">目标类型块表（调用前须已清空）。</param>
         /// <returns>全部通过返回 true。</returns>
-        private bool Try_Open_Block<T>(Dictionary<int, string> raw, string section_name, Dictionary<int, T[]> blocks)
+        private bool Try_Open_Block<T>(Dictionary<int, string> raw, Dictionary<int, string> spec_raw, string section_name, Dictionary<int, T[]> blocks)
         {
-            foreach (int block_id in raw.Keys)
+            string expect_kind = Kind_Of<T>();
+            foreach (int spec_id in spec_raw.Keys)
             {
-                if (_notes.ContainsKey(block_id) == true)
+                string[] spec_parts = KRT_Text.Split_Values(spec_raw[spec_id]);
+                if (spec_parts.Length != 2)
                 {
-                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块 ID 重复 ｜ section=" + section_name + " ｜ id=" + block_id.ToString());
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 规格行形态非法 ｜ section=" + section_name + " ｜ id=" + spec_id.ToString());
                     return false;
                 }
+                if (string.Equals(spec_parts[0], expect_kind, StringComparison.Ordinal) == false)
+                {
+                    continue;
+                }
+                int length;
+                if (int.TryParse(spec_parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out length) == false || length <= 0)
+                {
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 规格长度不可解析 ｜ section=" + section_name + " ｜ id=" + spec_id.ToString());
+                    return false;
+                }
+                if (_notes.ContainsKey(spec_id) == true)
+                {
+                    _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块 ID 重复 ｜ section=" + section_name + " ｜ id=" + spec_id.ToString());
+                    return false;
+                }
+                _notes.Add(spec_id, Restore_Block_Note);
+                _spec_kinds.Add(spec_id, expect_kind);
+                _spec_lengths.Add(spec_id, length);
+                blocks.Add(spec_id, new T[length]);
+            }
+            foreach (int block_id in raw.Keys)
+            {
                 string[] parts = KRT_Text.Split_Values(raw[block_id]);
                 if (parts.Length <= 0)
                 {
                     _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块长度为空 ｜ section=" + section_name + " ｜ id=" + block_id.ToString());
                     return false;
                 }
-                T[] values = new T[parts.Length];
+                T[] values = new T[0];
+                T[]? found;
+                if (blocks.TryGetValue(block_id, out found) == false)
+                {
+                    if (_notes.ContainsKey(block_id) == true)
+                    {
+                        _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 块 ID 重复 ｜ section=" + section_name + " ｜ id=" + block_id.ToString());
+                        return false;
+                    }
+                    values = new T[parts.Length];
+                    _notes.Add(block_id, Restore_Block_Note);
+                    _spec_kinds.Add(block_id, expect_kind);
+                    _spec_lengths.Add(block_id, parts.Length);
+                    blocks.Add(block_id, values);
+                }
+                else
+                {
+                    values = found ?? new T[0];
+                    if (parts.Length > values.Length)
+                    {
+                        _log.Log_Write(Log_Levels.Log_Level_Err, "Data_Space", "整区恢复失败 ｜ 值个数超出登记长度 ｜ section=" + section_name + " ｜ id=" + block_id.ToString() + " ｜ values=" + parts.Length.ToString() + " ｜ length=" + values.Length.ToString());
+                        return false;
+                    }
+                }
                 for (int i = 0; i < parts.Length; i = i + 1)
                 {
                     T parsed;
@@ -602,8 +724,6 @@ namespace Keel_Main
                     }
                     values[i] = parsed;
                 }
-                _notes.Add(block_id, Restore_Block_Note);
-                blocks.Add(block_id, values);
             }
             return true;
         }
@@ -618,6 +738,62 @@ namespace Keel_Main
             _long_blocks.Clear();
             _bool_blocks.Clear();
             _str_blocks.Clear();
+            _spec_kinds.Clear();
+            _spec_lengths.Clear();
+        }
+        /// <summary>
+        /// 块元素类型对应的类别字符——规格段与复原建块共用一份判定。
+        /// </summary>
+        /// <typeparam name="T">块元素类型。</typeparam>
+        /// <returns>类别字符（i / l / b / s）。</returns>
+        private static string Kind_Of<T>()
+        {
+            if (typeof(T) == typeof(int))
+            {
+                return Format_Keys.Block_Kind_Int;
+            }
+            if (typeof(T) == typeof(long))
+            {
+                return Format_Keys.Block_Kind_Long;
+            }
+            if (typeof(T) == typeof(bool))
+            {
+                return Format_Keys.Block_Kind_Bool;
+            }
+            return Format_Keys.Block_Kind_Str;
+        }
+        /// <summary>
+        /// 判定一个块元素是否为类型默认值——稀疏序列化的修剪判据。
+        /// </summary>
+        /// <typeparam name="T">块元素类型。</typeparam>
+        /// <param name="value">元素值。</param>
+        /// <returns>是默认值返回 true。</returns>
+        private static bool Is_Default<T>(T value)
+        {
+            if (typeof(T) == typeof(string))
+            {
+                object? boxed = value;
+                return string.IsNullOrEmpty(boxed as string);
+            }
+            T fallback = default(T)!;
+            return EqualityComparer<T>.Default.Equals(value, fallback);
+        }
+        /// <summary>
+        /// 计算块的有效长度——从尾部剥掉连续默认值；全默认返回 0（块级稀疏：整行不写）。
+        /// </summary>
+        /// <typeparam name="T">块元素类型。</typeparam>
+        /// <param name="values">块数组（登记长度的完整数组）。</param>
+        /// <returns>有效长度。</returns>
+        private static int Trim_Count<T>(T[] values)
+        {
+            for (int i = values.Length - 1; i >= 0; i = i - 1)
+            {
+                if (Is_Default<T>(values[i]) == false)
+                {
+                    return i + 1;
+                }
+            }
+            return 0;
         }
 
         /// <summary>
@@ -643,6 +819,8 @@ namespace Keel_Main
                 throw new ArgumentNullException("note", "块注释必填——它是台账的 Value");
             }
             _notes.Add(id, note);
+            _spec_kinds.Add(id, Kind_Of<T>());
+            _spec_lengths.Add(id, length);
             blocks.Add(id, new T[length]);
         }
 
