@@ -125,12 +125,15 @@ namespace TG_Game
         /// <param name="entity_id">新实体槽号。</param>
         private void Place(Frame_Span span, int entity_id)
         {
-            long extent = _space.Get_World_Extent();
+            long extent_x = _space.Get_World_Extent_X();
+            long extent_y = _space.Get_World_Extent_Y();
             int radius = _space.Get_Radius(entity_id);
-            int min = radius;
-            int max = (int)(extent - radius);
-            long x = span.Random.Next_Int(min, max);
-            long y = span.Random.Next_Int(min, max);
+            int min_x = radius;
+            int max_x = (int)(extent_x - radius);
+            int min_y = radius;
+            int max_y = (int)(extent_y - radius);
+            long x = span.Random.Next_Int(min_x, max_x);
+            long y = span.Random.Next_Int(min_y, max_y);
             KSM_Point placed = KSM_Point.Zero;
             KSM_Slot_Result result = _space.Place(entity_id, new KSM_Point(x, y, 0), out placed);
             if (result == KSM_Slot_Result.Slot_OK)

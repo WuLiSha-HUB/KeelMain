@@ -224,8 +224,9 @@ namespace TG_View
             {
                 _auto_quit = true;
             }
-            _session = new TG_Session();
             _world3d = GetNode<TG_View_World3D>("World3D");
+            _session = new TG_Session();
+            _world3d.Configure();
             Resolve_Nodes();
         }
 

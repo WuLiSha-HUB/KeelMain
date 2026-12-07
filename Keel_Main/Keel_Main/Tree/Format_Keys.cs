@@ -352,5 +352,53 @@
         /// 键名：数据集名称（数据集头段）。
         /// </summary>
         public const string Name_Key = "Name";
+        /// <summary>
+        /// 载体种类：地图文件。
+        /// </summary>
+        public const string Kind_Map = "Map";
+        /// <summary>
+        /// 标题名：地图头段（名称与尺寸参数）。
+        /// </summary>
+        public const string Title_Map = "Map";
+        /// <summary>
+        /// 标题名：地形属性段（每行一种地形）。
+        /// </summary>
+        public const string Title_Terrain = "Terrain";
+        /// <summary>
+        /// 标题名：二进制数据段——该行之后为格点数据体，不含文本行尾语义。
+        /// </summary>
+        public const string Title_Binary = "Binary";
+        /// <summary>
+        /// 键名：地图横向格数。
+        /// </summary>
+        public const string Size_X_Key = "Size_X";
+        /// <summary>
+        /// 键名：地图纵向格数。
+        /// </summary>
+        public const string Size_Y_Key = "Size_Y";
+        /// <summary>
+        /// 键名：格距（千分位定点）。
+        /// </summary>
+        public const string Cell_Size_Key = "Cell_Size";
+        /// <summary>
+        /// 键名：地图指纹（快照头，校验地图版本）。
+        /// </summary>
+        public const string Map_Hash_Key = "Map_Hash";
+        /// <summary>
+        /// 顶点高度的存储单位——文件内 int16 一格 = 250 千分位定点（四分之一格）。
+        /// </summary>
+        public const int Height_Store_Unit = 250;
+        /// <summary>
+        /// 载体种类：装饰物集合（仅外观层消费）。
+        /// </summary>
+        public const string Kind_Deco_Set = "Deco_Set";
+        /// <summary>
+        /// 标题名：装饰物头段（名称）。
+        /// </summary>
+        public const string Title_Deco = "Deco";
+        /// <summary>
+        /// 标题名：装饰物类型段（每行一种类型）。
+        /// </summary>
+        public const string Title_Deco_Types = "Deco_Types";
     }
 }

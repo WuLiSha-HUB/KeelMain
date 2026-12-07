@@ -19,6 +19,10 @@ namespace Keel_Main.Tests
         /// 内存目录集合。
         /// </summary>
         private readonly HashSet<string> _dirs;
+        /// <summary>
+        /// 原始字节表——二进制落盘面（地图）用，保证字节保真。
+        /// </summary>
+        private readonly Dictionary<string, byte[]> _raw;
 
         /// <summary>
         /// 构造空文件系统替身。
@@ -27,6 +31,7 @@ namespace Keel_Main.Tests
         {
             _files = new Dictionary<string, string>();
             _dirs = new HashSet<string>();
+            _raw = new Dictionary<string, byte[]>();
         }
 
         /// <summary>
@@ -116,6 +121,7 @@ namespace Keel_Main.Tests
         /// <param name="bytes">文件内容。</param>
         public void Write_Durable(string path, byte[] bytes)
         {
+            _raw[path] = bytes;
             _files[path] = System.Text.Encoding.UTF8.GetString(bytes);
         }
 
@@ -157,6 +163,7 @@ namespace Keel_Main.Tests
         public void Write_Text(string path, string content)
         {
             _files[path] = content;
+            _raw[path] = System.Text.Encoding.UTF8.GetBytes(content);
         }
 
         /// <summary>
@@ -172,6 +179,22 @@ namespace Keel_Main.Tests
                 throw new FileNotFoundException("替身文件不存在：" + path);
             }
             return found;
+        }
+        /// <summary>
+        /// 读取原始字节——二进制落盘面用；字节保真，不做编码转换。
+        /// </summary>
+        /// <param name="path">文件路径。</param>
+        /// <returns>文件全部字节。</returns>
+        public byte[] Read_Bytes(string path)
+        {
+            byte[]? found;
+            if (_raw.TryGetValue(path, out found) == false || found == null)
+            {
+                throw new FileNotFoundException("替身文件不存在：" + path);
+            }
+            byte[] copy = new byte[found.Length];
+            Array.Copy(found, copy, found.Length);
+            return copy;
         }
 
         /// <summary>

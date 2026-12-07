@@ -16,6 +16,14 @@
         }
 
         /// <summary>
+        /// 地图查询面——进程级共享的只读静态底图；未装载时为空图（尺寸 0）。
+        /// </summary>
+        I_Map Map
+        {
+            get;
+        }
+
+        /// <summary>
         /// 内核统一出声出口。
         /// </summary>
         I_Log Log

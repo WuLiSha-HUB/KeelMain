@@ -1,10 +1,11 @@
-﻿using Keel_Main;
+﻿using System;
+using Keel_Main;
 
 namespace Keel_Main
 {
     /// <summary>
     /// 运行环境——进程级服务宿主（<see cref="I_Runtime"/> 实现）。宿主拉起、与宿主同寿。
-    /// 职责：会话工厂 · 文件 IO 的实现持有 · 数据集加载与查询（进程级共享）。
+    /// 职责：会话工厂 · 文件 IO 的实现持有 · 数据集加载与查询（进程级共享）· 地图装载（进程级共享）。
     /// </summary>
     public sealed class KRT_Runtime : I_Runtime
     {
@@ -24,6 +25,16 @@ namespace Keel_Main
         private readonly KRT_Data_Set _data_set;
 
         /// <summary>
+        /// 地图——进程级共享的静态底图；宿主启动时装载一次，未装载时为空图（尺寸 0）。
+        /// </summary>
+        private KRT_Map _map;
+
+        /// <summary>
+        /// 最近一次地图加载的失败原因——成功时为空串。
+        /// </summary>
+        private string _map_error;
+
+        /// <summary>
         /// 构造运行环境——取真实文件 IO。
         /// </summary>
         /// <param name="observation">会话默认是否接入观测网络。</param>
@@ -41,6 +52,8 @@ namespace Keel_Main
             _file_io = file_io;
             _observation = observation;
             _data_set = new KRT_Data_Set(file_io, null);
+            _map = KRT_Map.Create_Empty(0, 0, 1);
+            _map_error = string.Empty;
         }
 
         /// <summary>
@@ -50,8 +63,9 @@ namespace Keel_Main
         /// <returns>会话。</returns>
         public I_Session Open_Session()
         {
-            KRT_Session session = new KRT_Session(_file_io, _observation, _data_set);
+            KRT_Session session = new KRT_Session(_file_io, _observation, _data_set, _map);
             _data_set.Bind_Log(session.Log);
+            _map.Bind_Log(session.Log);
             return session;
         }
 
@@ -74,6 +88,68 @@ namespace Keel_Main
             get
             {
                 return _data_set;
+            }
+        }
+
+        /// <summary>
+        /// 加载一张地图——宿主启动时调用；再次调用替换当前地图，失败时保留原图。
+        /// 校验失败即出声并记 `Map_Last_Error`。
+        /// </summary>
+        /// <param name="path">地图文件绝对路径。</param>
+        /// <returns>加载成功返回 true。</returns>
+        public bool Load_Map(string path)
+        {
+            if (string.IsNullOrEmpty(path) == true)
+            {
+                _map_error = "地图加载失败 ｜ 路径为空";
+                return false;
+            }
+            if (_file_io.Exists(path) == false)
+            {
+                _map_error = "地图加载失败 ｜ 文件不存在 ｜ path=" + path;
+                return false;
+            }
+            byte[] data;
+            try
+            {
+                data = _file_io.Read_Bytes(path);
+            }
+            catch (Exception ex)
+            {
+                _map_error = "地图加载失败 ｜ 读取异常 ｜ path=" + path + " ｜ " + ex.Message;
+                return false;
+            }
+            string error;
+            KRT_Map? loaded = KRT_Map.Load(data, path, null, out error);
+            if (loaded == null)
+            {
+                _map_error = error;
+                return false;
+            }
+            _map = loaded;
+            _map_error = string.Empty;
+            return true;
+        }
+
+        /// <summary>
+        /// 地图查询面——始终可用（未加载时为空图）。
+        /// </summary>
+        public I_Map Map
+        {
+            get
+            {
+                return _map;
+            }
+        }
+
+        /// <summary>
+        /// 最近一次地图加载的失败原因。
+        /// </summary>
+        public string Map_Last_Error
+        {
+            get
+            {
+                return _map_error;
             }
         }
     }

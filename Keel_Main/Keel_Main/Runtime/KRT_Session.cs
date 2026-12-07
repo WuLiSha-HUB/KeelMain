@@ -40,6 +40,11 @@ namespace Keel_Main
         private readonly I_Data_Set _data_set;
 
         /// <summary>
+        /// 地图——进程级共享；未由运行环境传入时本会话自建空图（尺寸 0）。
+        /// </summary>
+        private readonly I_Map _map;
+
+        /// <summary>
         /// cats 注册表。
         /// </summary>
         private readonly KRT_Registry _reg_cats;
@@ -85,7 +90,8 @@ namespace Keel_Main
         /// <param name="file_io">文件 IO。</param>
         /// <param name="observation">是否接入观测网络。</param>
         /// <param name="data_set">数据集（进程级共享）；为 null 时本会话自建空集。</param>
-        public KRT_Session(I_File_IO file_io, bool observation, I_Data_Set? data_set = null)
+        /// <param name="map">地图（进程级共享）；为 null 时本会话自建空图。</param>
+        public KRT_Session(I_File_IO file_io, bool observation, I_Data_Set? data_set = null, I_Map? map = null)
         {
             _file_io = file_io;
             _observation_enabled = observation;
@@ -104,6 +110,14 @@ namespace Keel_Main
                 {
                     concrete.Bind_Log(_log);
                 }
+            }
+            if (map == null)
+            {
+                _map = KRT_Map.Create_Empty(0, 0, 1);
+            }
+            else
+            {
+                _map = map;
             }
             _frame_log = new KRT_Frame_Log(file_io, _log, observation, _run_dir.Run_Dir_Path);
             _reg_cats = new KRT_Registry(_log, "cats");
@@ -187,6 +201,17 @@ namespace Keel_Main
             get
             {
                 return _data_set;
+            }
+        }
+
+        /// <summary>
+        /// 地图查询面——进程级共享，未装载时为空图（尺寸 0）。
+        /// </summary>
+        public I_Map Map
+        {
+            get
+            {
+                return _map;
             }
         }
 

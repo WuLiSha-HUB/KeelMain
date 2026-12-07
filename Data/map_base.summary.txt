@@ -1,0 +1,15 @@
+#Keel
+Protocol:0.30
+Kind:Map_Summary
+#Summary
+Name:map_base
+Size_X:1024
+Size_Y:1024
+Cell_Size:32000
+File_Bytes:2756771
+Solid_Cells:65710
+Height_Min:0
+Height_Max:200000
+Terrain_1:grass|0|1000|982069
+Terrain_2:rock|1|0|65710
+Terrain_3:sand|2|1200|797

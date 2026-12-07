@@ -26,12 +26,13 @@ namespace Keel_Main
                 throw new ArgumentOutOfRangeException("radius", "半径不可为负");
             }
             long cell = map.Cell_Size;
-            long extent = map.World_Extent;
+            long extent_x = map.World_Extent_X;
+            long extent_y = map.World_Extent_Y;
             if (center.X - radius < 0 || center.Y - radius < 0)
             {
                 return false;
             }
-            if (center.X + radius > extent || center.Y + radius > extent)
+            if (center.X + radius > extent_x || center.Y + radius > extent_y)
             {
                 return false;
             }
@@ -39,13 +40,13 @@ namespace Keel_Main
             int gx1 = (int)((center.X + radius) / cell);
             int gy0 = (int)((center.Y - radius) / cell);
             int gy1 = (int)((center.Y + radius) / cell);
-            if (gx1 >= map.Size)
+            if (gx1 >= map.Size_X)
             {
-                gx1 = map.Size - 1;
+                gx1 = map.Size_X - 1;
             }
-            if (gy1 >= map.Size)
+            if (gy1 >= map.Size_Y)
             {
-                gy1 = map.Size - 1;
+                gy1 = map.Size_Y - 1;
             }
             for (int gy = gy0; gy <= gy1; gy = gy + 1)
             {

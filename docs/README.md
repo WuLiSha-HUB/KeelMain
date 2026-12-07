@@ -7,5 +7,6 @@
 | `members.md` | 成员登记册——清单 + 准入判据 + 兼容的 Tree 协议区间 |
 | `command-codes.md` | 指令号段登记表——`Frame_Slot.Op` 的唯一解码表（系统 ID / 指令 ID / arity） |
 | `data-blocks.md` | 数据块 ID 登记表——区间归属 · 类型与长度 · 永不重用 |
+| `map-file.md` | 地图与装饰物文件格式——`Kind:Map` / `Kind:Deco_Set`（二进制例外，满铺格点数据） |
 
 设计正文（总纲 / Tick / 联机 / 内核 / 帧与指令 / 数据区 / 单元 / 输出格式）不随仓库分发，在项目档案侧维护；各成员的设计文档落 `docs/members/<系统>.md`（按需增补）。

@@ -1,13 +1,15 @@
-﻿using Godot;
+﻿using System;
+using Godot;
 using TG_Game;
 
 namespace TG_View
 {
     /// <summary>
-    /// 测试世界外观——3D 空间 + 摄像机 + 棋盘地面 + 实体圆片。
+    /// 测试世界外观——3D 空间 + 摄像机 + 地形地面 + 装饰物虚影 + 实体圆片。
     /// 节点树由 Main.tscn 声明；本脚本只配资源（Mesh / Material / MultiMesh）与每帧属性，
     /// 不建树、不改节点名——符合「UI 结构先落 .tscn，运行时零建树」。
-    /// 数据只来自画面帧（实体位置与半径）与门面给出的地图网格。
+    /// 数据只来自画面帧（实体位置与半径）与门面给出的地图三层数据（通行 / 地形 / 顶点高度）；
+    /// 装饰物是纯外观数据，由本层自持读取，逻辑层不认识它。
     /// </summary>
     public partial class TG_View_World3D : Node3D
     {
@@ -15,6 +17,12 @@ namespace TG_View
         /// 世界单位到引擎单位的换算——100 世界单位 = 1 米，故 100000 千分位定点 = 1 引擎单位。
         /// </summary>
         public const float Fixed_Per_Unit = 100000.0f;
+
+        /// <summary>
+        /// 高度的可视放大系数——地形起伏按逻辑单位换算后不足百分之一格宽，渲染时放大便于肉眼验收。
+        /// 只影响呈现，不参与任何判定。
+        /// </summary>
+        public const float Height_Visual_Scale = 8.0f;
 
         /// <summary>
         /// 实体圆片高度（引擎单位）——只作可视厚度，不参与任何判定。
@@ -27,19 +35,39 @@ namespace TG_View
         public const int Entity_Pool_Size = 64;
 
         /// <summary>
-        /// 世界边长（引擎单位）。
+        /// 地面网格的显示分辨率（长边格数）——地形色与高度按显示格聚合，不为每逻辑格建面片。
         /// </summary>
-        private float _world_size;
+        public const int Ground_Display_Size = 128;
 
         /// <summary>
-        /// 半边长（引擎单位）——逻辑原点是左下角，渲染以中心为原点。
+        /// 世界横向宽度（引擎单位）。
         /// </summary>
-        private float _half_size;
+        private float _world_x;
+
+        /// <summary>
+        /// 世界纵向宽度（引擎单位）。
+        /// </summary>
+        private float _world_y;
+
+        /// <summary>
+        /// 横向半宽（引擎单位）——逻辑原点是左下角，渲染以中心为原点。
+        /// </summary>
+        private float _half_x;
+
+        /// <summary>
+        /// 纵向半宽（引擎单位）。
+        /// </summary>
+        private float _half_y;
 
         /// <summary>
         /// 实体实例网格——一次绘制全部圆片，避免逐实体建节点。
         /// </summary>
         private MultiMesh _entity_mesh = null!;
+
+        /// <summary>
+        /// 装饰物实例网格——一次绘制全部装饰物虚影。
+        /// </summary>
+        private MultiMesh _deco_mesh = null!;
 
         /// <summary>
         /// 摄像机。
@@ -57,20 +85,37 @@ namespace TG_View
         private MultiMeshInstance3D _entities = null!;
 
         /// <summary>
+        /// 装饰物多实例节点。
+        /// </summary>
+        private MultiMeshInstance3D _decos = null!;
+
+        /// <summary>
         /// 进入场景树：取节点、配资源、摆相机。
         /// </summary>
         public override void _Ready()
         {
-            int map_size = TG_World_Data.Get_Map_Size();
-            int cell_size = TG_World_Data.Get_Cell_Size();
-            _world_size = (float)map_size * (float)cell_size / Fixed_Per_Unit;
-            _half_size = _world_size * 0.5f;
             _camera = GetNode<Camera3D>("World_Camera");
             _ground = GetNode<MeshInstance3D>("World_Ground");
             _entities = GetNode<MultiMeshInstance3D>("World_Entities");
+            _decos = GetNode<MultiMeshInstance3D>("World_Decos");
+        }
+        /// <summary>
+        /// 按已装载的地图配置世界——须在宿主门面建立之后调用（地图与装饰物此前方可用）。
+        /// 节点引用由 _Ready 取好；本方法只按数据建资源，不建树。
+        /// </summary>
+        public void Configure()
+        {
+            int size_x = TG_World_Data.Get_Map_Size_X();
+            int size_y = TG_World_Data.Get_Map_Size_Y();
+            int cell_size = TG_World_Data.Get_Cell_Size();
+            _world_x = (float)size_x * (float)cell_size / Fixed_Per_Unit;
+            _world_y = (float)size_y * (float)cell_size / Fixed_Per_Unit;
+            _half_x = _world_x * 0.5f;
+            _half_y = _world_y * 0.5f;
             Build_Camera();
             Build_Ground();
             Build_Entities();
+            Build_Decos();
         }
 
         /// <summary>
@@ -135,12 +180,17 @@ namespace TG_View
         }
 
         /// <summary>
-        /// 镜头单次平移步长——世界边长的百分之五。
+        /// 镜头单次平移步长——世界长边的百分之五。
         /// </summary>
         /// <returns>步长（引擎单位）。</returns>
         public float Get_Pan_Step()
         {
-            return _world_size * 0.05f;
+            float longest = _world_x;
+            if (_world_y > longest)
+            {
+                longest = _world_y;
+            }
+            return longest * 0.05f;
         }
 
         /// <summary>
@@ -166,89 +216,172 @@ namespace TG_View
         }
 
         /// <summary>
-        /// 摆摄像机——俯视全景，位置与视角均为固定值（节点已入树，可用 LookAt）。
+        /// 摆摄像机——俯视全景，位置与视角按世界尺寸取固定比例（节点已入树，可用 LookAt）。
         /// </summary>
         private void Build_Camera()
         {
-            _camera.Position = new Vector3(0.0f, _world_size * 0.62f, _world_size * 0.72f);
-            _camera.LookAt(new Vector3(0.0f, 0.0f, _world_size * 0.05f), Vector3.Up);
+            float longest = _world_x;
+            if (_world_y > longest)
+            {
+                longest = _world_y;
+            }
+            _camera.Position = new Vector3(0.0f, longest * 0.62f, longest * 0.72f);
+            _camera.LookAt(new Vector3(0.0f, 0.0f, longest * 0.05f), Vector3.Up);
             _camera.Current = true;
         }
 
         /// <summary>
-        /// 配地面——一张平面铺一张按格生成的棋盘纹理，不为每格建面片。
+        /// 配地面——按显示格聚合出一张网格：顶点高度取自地图顶点阵列，颜色取自地形编号。
+        /// 地形色走纹理（一格一像素），高度走顶点位移——两者都不为每逻辑格建面片。
         /// </summary>
         private void Build_Ground()
         {
-            byte[] grid = TG_World_Data.Get_Grid_Copy();
-            int map_size = TG_World_Data.Get_Map_Size();
-            ImageTexture texture = Build_Ground_Texture(grid, map_size);
-            PlaneMesh mesh = new PlaneMesh();
-            mesh.Size = new Vector2(_world_size, _world_size);
+            int size_x = TG_World_Data.Get_Map_Size_X();
+            int size_y = TG_World_Data.Get_Map_Size_Y();
+            int[] terrain = TG_World_Data.Get_Terrain_Grid();
+            int[] height = TG_World_Data.Get_Height_Grid();
+            int display_x = Ground_Display_Size;
+            int display_y = Ground_Display_Size * size_y / size_x;
+            if (display_y < 1)
+            {
+                display_y = 1;
+            }
+            ArrayMesh mesh = Build_Ground_Mesh(terrain, height, size_x, size_y, display_x, display_y);
+            ImageTexture texture = Build_Ground_Texture(terrain, size_x, size_y, display_x, display_y);
             StandardMaterial3D material = new StandardMaterial3D();
             material.AlbedoTexture = texture;
             material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
             _ground.Mesh = mesh;
             _ground.MaterialOverride = material;
             _ground.Position = new Vector3(0.0f, 0.0f, 0.0f);
         }
 
         /// <summary>
-        /// 棋盘纹理——按显示格聚合：一个显示格覆盖 step×step 个逻辑格，
-        /// 实心逻辑格过半才判为障碍。用「任一实心即障碍」会让 8% 密度的随机障碍把整图染深
-        /// （64 格中至少一个实心的概率 ≈ 99.5%），画出全深画面。
+        /// 建地面网格——顶点数 (display_x + 1) × (display_y + 1)，高度按顶点阵列采样。
         /// </summary>
-        /// <param name="grid">网格字节。</param>
-        /// <param name="map_size">逻辑边长（格数）。</param>
-        /// <returns>纹理。</returns>
-        private static ImageTexture Build_Ground_Texture(byte[] grid, int map_size)
+        /// <param name="terrain">地形编号网格。</param>
+        /// <param name="height">顶点高度网格。</param>
+        /// <param name="size_x">逻辑横向格数。</param>
+        /// <param name="size_y">逻辑纵向格数。</param>
+        /// <param name="display_x">显示横向格数。</param>
+        /// <param name="display_y">显示纵向格数。</param>
+        /// <returns>地面网格。</returns>
+        private ArrayMesh Build_Ground_Mesh(int[] terrain, int[] height, int size_x, int size_y, int display_x, int display_y)
         {
-            int display = 128;
-            int step = map_size / display;
-            if (step < 1)
+            int vertex_x = display_x + 1;
+            int vertex_y = display_y + 1;
+            Vector3[] vertices = new Vector3[vertex_x * vertex_y];
+            Vector3[] normals = new Vector3[vertex_x * vertex_y];
+            Vector2[] uvs = new Vector2[vertex_x * vertex_y];
+            int height_width = size_x + 1;
+            for (int vy = 0; vy < vertex_y; vy = vy + 1)
             {
-                step = 1;
-            }
-            int half = (step * step) / 2;
-            if (half < 1)
-            {
-                half = 1;
-            }
-            Image image = Image.CreateEmpty(display, display, false, Image.Format.Rgba8);
-            Color open = new Color(0.78f, 0.80f, 0.74f);
-            Color solid = new Color(0.20f, 0.22f, 0.26f);
-            for (int dy = 0; dy < display; dy = dy + 1)
-            {
-                for (int dx = 0; dx < display; dx = dx + 1)
+                for (int vx = 0; vx < vertex_x; vx = vx + 1)
                 {
-                    int blocked = 0;
-                    for (int sy = 0; sy < step; sy = sy + 1)
+                    int index = vy * vertex_x + vx;
+                    float u = (float)vx / (float)display_x;
+                    float v = (float)vy / (float)display_y;
+                    int gx = vx * size_x / display_x;
+                    int gy = vy * size_y / display_y;
+                    if (gx > size_x)
                     {
-                        for (int sx = 0; sx < step; sx = sx + 1)
-                        {
-                            int gx = dx * step + sx;
-                            int gy = dy * step + sy;
-                            if (gx >= map_size || gy >= map_size)
-                            {
-                                continue;
-                            }
-                            if (grid[gy * map_size + gx] != 0)
-                            {
-                                blocked = blocked + 1;
-                            }
-                        }
+                        gx = size_x;
                     }
-                    if (blocked * 4 >= step * step)
+                    if (gy > size_y)
                     {
-                        image.SetPixel(dx, display - 1 - dy, solid);
+                        gy = size_y;
                     }
-                    else
+                    float ground_y = (float)height[gy * height_width + gx] / Fixed_Per_Unit * Height_Visual_Scale;
+                    vertices[index] = new Vector3(u * _world_x - _half_x, ground_y, (v * _world_y - _half_y));
+                    normals[index] = new Vector3(0.0f, 1.0f, 0.0f);
+                    uvs[index] = new Vector2(u, 1.0f - v);
+                }
+            }
+            int[] indices = new int[display_x * display_y * 6];
+            int cursor = 0;
+            for (int vy = 0; vy < display_y; vy = vy + 1)
+            {
+                for (int vx = 0; vx < display_x; vx = vx + 1)
+                {
+                    int base_index = vy * vertex_x + vx;
+                    indices[cursor] = base_index;
+                    indices[cursor + 1] = base_index + vertex_x;
+                    indices[cursor + 2] = base_index + 1;
+                    indices[cursor + 3] = base_index + 1;
+                    indices[cursor + 4] = base_index + vertex_x;
+                    indices[cursor + 5] = base_index + vertex_x + 1;
+                    cursor = cursor + 6;
+                }
+            }
+            Godot.Collections.Array arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+            arrays[(int)Mesh.ArrayType.Normal] = normals;
+            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+            arrays[(int)Mesh.ArrayType.Index] = indices;
+            ArrayMesh mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            return mesh;
+        }
+
+        /// <summary>
+        /// 地形纹理——一个显示格取该格覆盖区域内出现最多的地形编号，映射成颜色。
+        /// </summary>
+        /// <param name="terrain">地形编号网格。</param>
+        /// <param name="size_x">逻辑横向格数。</param>
+        /// <param name="size_y">逻辑纵向格数。</param>
+        /// <param name="display_x">显示横向格数。</param>
+        /// <param name="display_y">显示纵向格数。</param>
+        /// <returns>纹理。</returns>
+        private static ImageTexture Build_Ground_Texture(int[] terrain, int size_x, int size_y, int display_x, int display_y)
+        {
+            Image image = Image.CreateEmpty(display_x, display_y, false, Image.Format.Rgba8);
+            for (int dy = 0; dy < display_y; dy = dy + 1)
+            {
+                for (int dx = 0; dx < display_x; dx = dx + 1)
+                {
+                    int gx = dx * size_x / display_x;
+                    int gy = dy * size_y / display_y;
+                    if (gx >= size_x)
                     {
-                        image.SetPixel(dx, display - 1 - dy, open);
+                        gx = size_x - 1;
                     }
+                    if (gy >= size_y)
+                    {
+                        gy = size_y - 1;
+                    }
+                    int terrain_id = terrain[gy * size_x + gx];
+                    image.SetPixel(dx, display_y - 1 - dy, Terrain_Color(terrain_id));
                 }
             }
             return ImageTexture.CreateFromImage(image);
+        }
+
+        /// <summary>
+        /// 地形编号到占位色——真实贴图接入前的地形区分方式。
+        /// </summary>
+        /// <param name="terrain_id">地形编号。</param>
+        /// <returns>颜色。</returns>
+        private static Color Terrain_Color(int terrain_id)
+        {
+            if (terrain_id == 1)
+            {
+                return new Color(0.42f, 0.58f, 0.34f);
+            }
+            if (terrain_id == 2)
+            {
+                return new Color(0.46f, 0.46f, 0.48f);
+            }
+            if (terrain_id == 3)
+            {
+                return new Color(0.76f, 0.68f, 0.45f);
+            }
+            if (terrain_id == 0)
+            {
+                return new Color(0.30f, 0.30f, 0.34f);
+            }
+            return new Color(0.55f, 0.42f, 0.60f);
         }
 
         /// <summary>
@@ -270,9 +403,94 @@ namespace TG_View
             _entity_mesh.InstanceCount = Entity_Pool_Size;
             _entity_mesh.Mesh = cylinder;
             _entity_mesh.VisibleInstanceCount = 0;
-            Aabb bounds = new Aabb(new Vector3(-_half_size, -1.0f, -_half_size), new Vector3(_world_size, 4.0f, _world_size));
-            _entity_mesh.CustomAabb = bounds;
+            _entity_mesh.CustomAabb = Build_Bounds();
             _entities.Multimesh = _entity_mesh;
+        }
+
+        /// <summary>
+        /// 配装饰物实例网格——一个 MultiMesh 承载全部虚影圆柱；按类型给半径与高度，按配色编号给颜色。
+        /// 资产键本期不加载：一律虚影占位，真实美术接入时替换 Mesh 即可。
+        /// </summary>
+        private void Build_Decos()
+        {
+            CylinderMesh cylinder = new CylinderMesh();
+            cylinder.TopRadius = 1.0f;
+            cylinder.BottomRadius = 1.0f;
+            cylinder.Height = 1.0f;
+            StandardMaterial3D material = new StandardMaterial3D();
+            material.AlbedoColor = new Color(1.0f, 1.0f, 1.0f, 0.35f);
+            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+            material.VertexColorUseAsAlbedo = true;
+            material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            cylinder.Material = material;
+            _deco_mesh = new MultiMesh();
+            _deco_mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
+            TG_View_Deco_Set set = TG_View_Deco_Reader.Load_Default();
+            _deco_mesh.UseColors = true;
+            _deco_mesh.InstanceCount = set.Instances.Count;
+            _deco_mesh.Mesh = cylinder;
+            _deco_mesh.CustomAabb = Build_Bounds();
+            for (int i = 0; i < set.Instances.Count; i = i + 1)
+            {
+                TG_View_Deco_Instance instance = set.Instances[i];
+                TG_View_Deco_Type? type = set.Find_Type(instance.Type_Id);
+                int radius = 400;
+                int height = 800;
+                int color_id = 0;
+                if (type != null)
+                {
+                    radius = type.Radius;
+                    height = type.Height;
+                    color_id = type.Color_Id;
+                }
+                float engine_radius = (float)radius / Fixed_Per_Unit;
+                float engine_height = (float)height / Fixed_Per_Unit;
+                float scale = (float)instance.Scale / 1000.0f;
+                float center_x = (float)instance.X / Fixed_Per_Unit - _half_x;
+                float center_z = (float)instance.Y / Fixed_Per_Unit - _half_y;
+                float ground_y = (float)instance.Z / Fixed_Per_Unit * Height_Visual_Scale;
+                Basis basis = Basis.Identity;
+                basis = basis.Rotated(Vector3.Up, (float)instance.Yaw / 1000.0f);
+                basis = basis.Scaled(new Vector3(engine_radius * scale, engine_height * scale, engine_radius * scale));
+                Vector3 origin = new Vector3(center_x, ground_y + engine_height * scale * 0.5f, center_z);
+                _deco_mesh.SetInstanceTransform(i, new Transform3D(basis, origin));
+                _deco_mesh.SetInstanceColor(i, Deco_Color(color_id));
+            }
+            _deco_mesh.VisibleInstanceCount = set.Instances.Count;
+            _decos.Multimesh = _deco_mesh;
+        }
+
+        /// <summary>
+        /// 装饰物占位色——按配色编号区分树种 / 岩石 / 灌木。
+        /// </summary>
+        /// <param name="color_id">配色编号。</param>
+        /// <returns>颜色（半透明由材质统一给）。</returns>
+        private static Color Deco_Color(int color_id)
+        {
+            if (color_id == 1)
+            {
+                return new Color(0.30f, 0.55f, 0.30f);
+            }
+            if (color_id == 2)
+            {
+                return new Color(0.55f, 0.55f, 0.58f);
+            }
+            if (color_id == 3)
+            {
+                return new Color(0.45f, 0.60f, 0.25f);
+            }
+            return new Color(0.70f, 0.70f, 0.75f);
+        }
+
+        /// <summary>
+        /// 世界包围盒——MultiMesh 剔除用，按世界尺寸加高度余量。
+        /// </summary>
+        /// <returns>包围盒。</returns>
+        private Aabb Build_Bounds()
+        {
+            float top = 8.0f;
+            return new Aabb(new Vector3(-_half_x, -top, -_half_y), new Vector3(_world_x, top * 2.0f, _world_y));
         }
 
         /// <summary>
@@ -290,8 +508,8 @@ namespace TG_View
             long world_x = Parse_Long(parts[1]);
             long world_y = Parse_Long(parts[2]);
             long world_radius = Parse_Long(parts[4]);
-            float engine_x = (float)world_x / Fixed_Per_Unit - _half_size;
-            float engine_z = (float)world_y / Fixed_Per_Unit - _half_size;
+            float engine_x = (float)world_x / Fixed_Per_Unit - _half_x;
+            float engine_z = (float)world_y / Fixed_Per_Unit - _half_y;
             float radius = (float)world_radius / Fixed_Per_Unit;
             float shown = radius * 30.0f;
             if (shown < 5.0f)

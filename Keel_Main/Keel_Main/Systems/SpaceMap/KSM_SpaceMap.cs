@@ -477,12 +477,21 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 地图世界边长（千分位定点）——坐标域为 [0, 世界边长)。
+        /// 地图世界宽度（千分位定点）——X 坐标域为 [0, 世界宽度)。
         /// </summary>
-        /// <returns>世界边长。</returns>
-        public long Get_World_Extent()
+        /// <returns>世界宽度。</returns>
+        public long Get_World_Extent_X()
         {
-            return _map.World_Extent;
+            return _map.World_Extent_X;
+        }
+
+        /// <summary>
+        /// 地图世界高度（千分位定点）——Y 坐标域为 [0, 世界高度)。
+        /// </summary>
+        /// <returns>世界高度。</returns>
+        public long Get_World_Extent_Y()
+        {
+            return _map.World_Extent_Y;
         }
 
         /// <summary>

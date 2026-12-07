@@ -35,8 +35,8 @@ namespace Keel_Main
                 throw new ArgumentOutOfRangeException("radius", "半径不可为负");
             }
             bool clamped = false;
-            long x = Clamp_Axis(wanted.X, radius, map.World_Extent, ref clamped);
-            long y = Clamp_Axis(wanted.Y, radius, map.World_Extent, ref clamped);
+            long x = Clamp_Axis(wanted.X, radius, map.World_Extent_X, ref clamped);
+            long y = Clamp_Axis(wanted.Y, radius, map.World_Extent_Y, ref clamped);
             KSM_Point start = new KSM_Point(x, y, wanted.Z);
             if (Is_Usable(map, start, radius, occupancy, true) == true)
             {
@@ -84,7 +84,7 @@ namespace Keel_Main
             long cell = map.Cell_Size;
             int origin_x = (int)(start.X / cell);
             int origin_y = (int)(start.Y / cell);
-            for (int ring = 1; ring <= map.Size; ring = ring + 1)
+            for (int ring = 1; ring <= Map_Ring_Limit(map); ring = ring + 1)
             {
                 for (int ox = origin_x - ring; ox <= origin_x + ring; ox = ox + 1)
                 {
@@ -216,6 +216,19 @@ namespace Keel_Main
                 return max;
             }
             return value;
+        }
+        /// <summary>
+        /// 环形搜索的圈数上限——矩形地图取两向的长边，保证全图都能被扫到。
+        /// </summary>
+        /// <param name="map">地图数据集。</param>
+        /// <returns>圈数上限。</returns>
+        private static int Map_Ring_Limit(KSM_Map_Data map)
+        {
+            if (map.Size_X >= map.Size_Y)
+            {
+                return map.Size_X;
+            }
+            return map.Size_Y;
         }
     }
 }

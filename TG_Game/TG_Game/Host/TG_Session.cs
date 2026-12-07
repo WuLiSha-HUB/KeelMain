@@ -39,7 +39,25 @@ namespace TG_Game
         {
             _buffer = new TG_Input_Buffer();
             _pump = new TG_Frame_Pump();
-            I_Runtime runtime = new KRT_Runtime(true);
+            I_File_IO file_io = new KRT_File_IO();
+            I_Runtime runtime = new KRT_Runtime(file_io, true);
+            file_io.Create_Directory(TG_Map_Paths.Resolve_Data_Dir(file_io));
+            string map_path = TG_Map_Paths.Get_Map_File(file_io);
+            if (file_io.Exists(map_path) == false)
+            {
+                KSM_Map_Local generated = TG_Map_Gen.Gen(TG_Map_Gen.Default_Seed);
+                TG_Map_Export.Write(generated, file_io, map_path, TG_Map_Paths.Get_Map_Summary(file_io));
+            }
+            if (runtime.Load_Map(map_path) == false)
+            {
+                throw new System.InvalidOperationException("地图装载失败 ｜ path=" + map_path + " ｜ " + runtime.Map_Last_Error);
+            }
+            string deco_path = TG_Map_Paths.Get_Deco_File(file_io);
+            if (file_io.Exists(deco_path) == false)
+            {
+                TG_Deco_Set deco = TG_Deco_Gen.Gen(runtime.Map);
+                TG_Deco_Export.Write(deco, file_io, deco_path, TG_Map_Paths.Get_Deco_Summary(file_io));
+            }
             KRT_Session session = (KRT_Session)runtime.Open_Session();
             TG_Assembly_Refs refs = new TG_Assembly_Refs();
             Register_Unit_Types(session, refs);
@@ -144,7 +162,8 @@ namespace TG_Game
             session.Register_State(TG_State_Test_List.Key, Create_Test_List);
             session.Register_Modal(TG_Modal_Info.Key, Create_Info);
             session.Register_Cats(TG_Cats_Cmd.Key, Create_Cmd);
-            KSM_Map_Data map = TG_Map_Gen.Gen(TG_Map_Gen.Default_Seed);
+            KSM_Map_Data map = new KSM_Map_Data(session.Map);
+            TG_World_Data.Attach(session.Map);
             session.Register_Dogs(KSM_SpaceMap.Key, (I_Core core) =>
             {
                 KSM_SpaceMap created = new KSM_SpaceMap(map);

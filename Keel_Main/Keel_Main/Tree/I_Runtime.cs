@@ -28,5 +28,28 @@
         {
             get;
         }
+
+        /// <summary>
+        /// 加载一张地图——宿主启动时调用；再次调用替换当前地图，失败时保留原图。
+        /// </summary>
+        /// <param name="path">地图文件绝对路径。</param>
+        /// <returns>加载成功返回 true。</returns>
+        bool Load_Map(string path);
+
+        /// <summary>
+        /// 地图查询面——始终可用（未加载时为空图，尺寸为 0）。
+        /// </summary>
+        I_Map Map
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 最近一次地图加载的失败原因——成功时为空串。
+        /// </summary>
+        string Map_Last_Error
+        {
+            get;
+        }
     }
 }

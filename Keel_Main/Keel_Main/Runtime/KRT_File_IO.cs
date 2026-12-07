@@ -216,6 +216,16 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 读取原始字节——二进制落盘面的读入口，不做编码转换。
+        /// </summary>
+        /// <param name="path">文件路径。</param>
+        /// <returns>文件全部字节；读取失败即抛异常。</returns>
+        public byte[] Read_Bytes(string path)
+        {
+            return File.ReadAllBytes(path);
+        }
+
+        /// <summary>
         /// 读取文本并验证——验证失败时隔离坏原文并回退最后一致副本。
         /// </summary>
         /// <param name="path">文件路径。</param>
