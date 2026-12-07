@@ -6,23 +6,23 @@
     public enum KSM_Slot_Result
     {
         /// <summary>
-        /// 分配成功——实体已落位并写入槽。
+        /// 操作成功——实体已落位或槽已按要求写入。
         /// </summary>
         Slot_OK,
 
         /// <summary>
-        /// 槽已满——已达 <c>Slot_Capacity</c> 上限，本次未写入。
-        /// </summary>
-        Slot_Full,
-
-        /// <summary>
-        /// 该实例号已占用一个槽——重复分配被拒。
+        /// 该实体槽已占用——重复建槽被拒。
         /// </summary>
         Slot_Exists,
 
         /// <summary>
-        /// 该实例号没有槽——释放 / 读写位置时未命中。
+        /// 该实体槽为空——落位 / 读写属性 / 释放时未命中。
         /// </summary>
-        Slot_Not_Found
+        Slot_Not_Found,
+
+        /// <summary>
+        /// 实体槽号越界——不在 <c>1..Slot_Capacity</c> 内，调用方给出了非法槽号。
+        /// </summary>
+        Slot_Entity_Out_Of_Range
     }
 }

@@ -22,12 +22,17 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 ## headless 冒烟
 
-**headless 冒烟：** `--headless --tg-smoke` · **窗口截图：** `--tg-smoke --tg-shot`
+**headless 冒烟：** `--headless --tg-smoke` · **窗口截图：** `--tg-smoke --tg-shot` · **终态包落盘：** 追加 `--tg-dump <绝对路径>`
 
 ```powershell
 # Godot 4.7-stable .NET 控制台可执行，仓库根执行
 <godot-console-exe> --headless --path TG_View --tg-smoke
+# 冒烟 / 回放同口径产物（K56）——两份文件哈希相等即「同输入同帧序 = 同结果」
+<godot-console-exe> --headless --path TG_View --tg-smoke --tg-dump <dumps>/smoke_pack.txt
+<godot-console-exe> --headless --path TG_View --tg-replay <运行目录> --tg-dump <dumps>/replay_pack.txt
 ```
+
+> `--tg-dump` 写出的是**数据区整区文本**（`Kind:Data_Pack`，不含 `#Units` 快照头），写盘经 `TG_Dump` → 运行环境 `I_File_IO`（`KRT_File_IO`），与内核 IO 单点同源；未给路径即无操作。回放侧 stdout 回显受工具上限约束时，以该文件为判据。
 
 冒烟链（2026-11-27 实测）：`main_menu` → `test_list` → `main_menu` → `modal.info scroll=0..7`（每 39 帧一档，全程 ≈5 s）→ 自毁 → `quit_by_view`（退出意图经画面帧回传），退出码 0。
 

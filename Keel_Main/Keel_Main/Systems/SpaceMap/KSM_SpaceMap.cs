@@ -6,9 +6,9 @@ namespace Keel_Main
     /// <summary>
     /// 空间地图系统——持有世界范围、静态可通行网格与实体圆形占位，对外提供位置、检索、阻挡与移动解析查询。
     /// 它不推进世界：不积分速度、不决定实体存亡、不写回宿主意图；只回答「谁在哪、能不能站、能移到哪」。
-    /// 参与演进的数据全部住数据区块（槽 ID + 槽数据），地图网格是结构不是状态，住字段、不进快照。
+    /// 槽号即实体槽号（下标寻址），建槽与清槽由实体服务的创建 / 销毁通知驱动；地图网格是结构不是状态，住字段、不进快照。
     /// </summary>
-    public sealed class KSM_SpaceMap : I_Dogs_Unit, KSM_Occupancy
+    public sealed class KSM_SpaceMap : I_Dogs_Unit, KSM_Occupancy, KE_Entity_Listener
     {
         /// <summary>
         /// 单元类型键——注册表登记的序列化名。
@@ -24,6 +24,16 @@ namespace Keel_Main
         /// 数据区入口——注入依赖（结构引用，非演进状态），首帧 Tick 或装配期显式绑定。
         /// </summary>
         private I_Data_Space? _data;
+
+        /// <summary>
+        /// 实体服务查询面——建槽时读取模板半径；未绑定即按 0 处理并出声。
+        /// </summary>
+        private KE_Entity_Source? _source;
+
+        /// <summary>
+        /// 内核入口——只为出声（日志出口在 <c>I_Core.Log</c>）；未绑定时告警无处可写，功能不受影响。
+        /// </summary>
+        private I_Core? _core;
 
         /// <summary>
         /// 实例号——内核创建路径写入。
@@ -54,9 +64,11 @@ namespace Keel_Main
         /// <returns>块规格数组。</returns>
         public static KSM_Block_Spec[] Get_Block_Spec()
         {
-            KSM_Block_Spec[] specs = new KSM_Block_Spec[2];
-            specs[0] = new KSM_Block_Spec(KSM_Space_Blocks.Slot_Id, false, KSM_Space_Blocks.Slot_Capacity, "空间地图实体槽位");
-            specs[1] = new KSM_Block_Spec(KSM_Space_Blocks.Slot_Data, true, KSM_Space_Blocks.Slot_Capacity * KSM_Space_Blocks.Slot_Long_Count, "空间地图槽数据（X｜Y｜Z｜半径）");
+            KSM_Block_Spec[] specs = new KSM_Block_Spec[4];
+            specs[0] = new KSM_Block_Spec(KSM_Space_Blocks.Slot_Flags, false, KSM_Space_Blocks.Slot_Capacity, "空间地图槽位标志（下标即槽号）");
+            specs[1] = new KSM_Block_Spec(KSM_Space_Blocks.Slot_Pos, true, KSM_Space_Blocks.Slot_Capacity * KSM_Space_Blocks.Slot_Long_Count, "空间地图槽位坐标（X｜Y｜Z）");
+            specs[2] = new KSM_Block_Spec(KSM_Space_Blocks.Slot_Radius, false, KSM_Space_Blocks.Slot_Capacity, "空间地图槽位半径");
+            specs[3] = new KSM_Block_Spec(KSM_Space_Blocks.Used_Count, false, 1, "空间地图活跃实体计数");
             return specs;
         }
 
@@ -71,6 +83,32 @@ namespace Keel_Main
                 throw new ArgumentNullException("data", "数据区入口不可为 null");
             }
             _data = data;
+        }
+
+        /// <summary>
+        /// 绑定实体服务查询面——装配层在双方创建后调用；未绑定即建槽时半径为 0 并出声。
+        /// </summary>
+        /// <param name="source">实体服务查询面。</param>
+        public void Bind_Entity_Source(KE_Entity_Source source)
+        {
+            if (source == null)
+            {
+                throw new ArgumentNullException("source", "实体服务查询面不可为 null");
+            }
+            _source = source;
+        }
+
+        /// <summary>
+        /// 绑定内核入口——装配层在双方创建后调用；日志出声经 <c>I_Core.Log</c>。
+        /// </summary>
+        /// <param name="core">内核入口。</param>
+        public void Bind_Core(I_Core core)
+        {
+            if (core == null)
+            {
+                throw new ArgumentNullException("core", "内核入口不可为 null");
+            }
+            _core = core;
         }
 
         /// <summary>
@@ -152,7 +190,7 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 每帧 Tick——首帧绑定数据区入口；v0.1 不做逐帧批量结算（查询按需调用）。
+        /// 每帧 Tick——首帧绑定数据区入口；不做逐帧批量结算（查询按需调用）。
         /// </summary>
         /// <param name="span">本帧入参。</param>
         public void Tick(Frame_Span span)
@@ -182,97 +220,140 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 分配实体槽并落位——落位必须有解：界外夹取、被占用则找最近可站位置、全图无解落原点。
+        /// 实体创建通知——建槽：标志置占用、坐标归零、半径从模板拷入；越界或重复建槽即出声并跳过。
         /// </summary>
-        /// <param name="unit_id">实体实例号。</param>
-        /// <param name="wanted">想放的位置。</param>
-        /// <param name="radius">半径（千分位定点）。</param>
-        /// <param name="placed">实际落位。</param>
-        /// <returns>槽操作结果。</returns>
-        public KSM_Slot_Result Allocate(int unit_id, KSM_Point wanted, long radius, out KSM_Point placed)
+        /// <param name="entity_id">实体槽号。</param>
+        /// <param name="unit_id">实体对应的单元实例号。</param>
+        public void On_Created(int entity_id, int unit_id)
         {
-            placed = KSM_Point.Zero;
-            if (unit_id <= 0)
+            if (Is_In_Range(entity_id) == false)
             {
-                throw new ArgumentOutOfRangeException("unit_id", "实例号必须为正");
-            }
-            if (radius < 0)
-            {
-                throw new ArgumentOutOfRangeException("radius", "半径不可为负");
+                Write_Log(Log_Levels.Log_Level_Err, "建槽实体槽号越界 #" + entity_id.ToString());
+                return;
             }
             I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            Span<long> slots = data.Get_Long(KSM_Space_Blocks.Slot_Data);
-            if (Find_Slot(ids, unit_id) >= 0)
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            if (flags[entity_id] != 0)
             {
-                return KSM_Slot_Result.Slot_Exists;
+                Write_Log(Log_Levels.Log_Level_Warn, "重复建槽已跳过 #" + entity_id.ToString());
+                return;
             }
-            int free = Find_Free_Slot(ids);
-            if (free < 0)
-            {
-                return KSM_Slot_Result.Slot_Full;
-            }
-            KSM_Placement.Resolve(_map, wanted, radius, this, out placed);
-            Write_Slot(ids, slots, free, unit_id, placed, radius);
-            return KSM_Slot_Result.Slot_OK;
+            flags[entity_id] = 1;
+            Span<long> pos = data.Get_Long(KSM_Space_Blocks.Slot_Pos);
+            int base_index = entity_id * KSM_Space_Blocks.Slot_Long_Count;
+            pos[base_index] = 0;
+            pos[base_index + 1] = 0;
+            pos[base_index + 2] = 0;
+            Span<int> radius = data.Get_Int(KSM_Space_Blocks.Slot_Radius);
+            radius[entity_id] = Read_Template_Radius(entity_id);
+            Span<int> used = data.Get_Int(KSM_Space_Blocks.Used_Count);
+            used[0] = used[0] + 1;
         }
 
         /// <summary>
-        /// 释放实体槽——整槽复位为默认值（ID 置 0、坐标与半径清零），槽位可被后来者复用。
+        /// 实体销毁通知——清槽：标志与属性复位、活跃数减一；槽号越界或本就为空即出声并跳过。
         /// </summary>
-        /// <param name="unit_id">实体实例号。</param>
-        /// <returns>槽操作结果。</returns>
-        public KSM_Slot_Result Release(int unit_id)
+        /// <param name="entity_id">实体槽号。</param>
+        public void On_Destroyed(int entity_id)
         {
+            if (Is_In_Range(entity_id) == false)
+            {
+                Write_Log(Log_Levels.Log_Level_Err, "清槽实体槽号越界 #" + entity_id.ToString());
+                return;
+            }
             I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            Span<long> slots = data.Get_Long(KSM_Space_Blocks.Slot_Data);
-            int slot = Find_Slot(ids, unit_id);
-            if (slot < 0)
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            if (flags[entity_id] == 0)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "清槽未命中 #" + entity_id.ToString());
+                return;
+            }
+            Clear_Slot(data, entity_id);
+        }
+
+        /// <summary>
+        /// 落位——落位必须有解：界外夹取、被占用则找最近可站位置、全图无解落原点。
+        /// 槽必须先由实体服务建好（创建通知），未建槽即拒。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <param name="wanted">想放的位置。</param>
+        /// <param name="placed">实际落位。</param>
+        /// <returns>槽操作结果。</returns>
+        public KSM_Slot_Result Place(int entity_id, KSM_Point wanted, out KSM_Point placed)
+        {
+            placed = KSM_Point.Zero;
+            if (Is_In_Range(entity_id) == false)
+            {
+                return KSM_Slot_Result.Slot_Entity_Out_Of_Range;
+            }
+            I_Data_Space data = Require_Data();
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            if (flags[entity_id] == 0)
             {
                 return KSM_Slot_Result.Slot_Not_Found;
             }
-            Write_Slot(ids, slots, slot, 0, KSM_Point.Zero, 0);
+            Span<int> radius_block = data.Get_Int(KSM_Space_Blocks.Slot_Radius);
+            long radius = radius_block[entity_id];
+            KSM_Placement.Resolve(_map, wanted, radius, this, out placed);
+            Span<long> pos = data.Get_Long(KSM_Space_Blocks.Slot_Pos);
+            int base_index = entity_id * KSM_Space_Blocks.Slot_Long_Count;
+            pos[base_index] = placed.X;
+            pos[base_index + 1] = placed.Y;
+            pos[base_index + 2] = placed.Z;
             return KSM_Slot_Result.Slot_OK;
         }
 
         /// <summary>
-        /// 当前已占用槽数。
+        /// 显式清槽——把实体暂时移出世界但保留实体本身（销毁路径由 On_Destroyed 自动清槽，无需本方法）。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>槽操作结果。</returns>
+        public KSM_Slot_Result Release(int entity_id)
+        {
+            if (Is_In_Range(entity_id) == false)
+            {
+                return KSM_Slot_Result.Slot_Entity_Out_Of_Range;
+            }
+            I_Data_Space data = Require_Data();
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            if (flags[entity_id] == 0)
+            {
+                return KSM_Slot_Result.Slot_Not_Found;
+            }
+            Clear_Slot(data, entity_id);
+            return KSM_Slot_Result.Slot_OK;
+        }
+
+        /// <summary>
+        /// 当前已占用槽数——读计数块，免全表扫。
         /// </summary>
         /// <returns>占用数。</returns>
         public int Get_Used_Count()
         {
             I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            int count = 0;
-            for (int i = 0; i < ids.Length; i = i + 1)
-            {
-                if (ids[i] != 0)
-                {
-                    count = count + 1;
-                }
-            }
-            return count;
+            Span<int> used = data.Get_Int(KSM_Space_Blocks.Used_Count);
+            return used[0];
         }
+
         /// <summary>
-        /// 取出全部已占用槽的实例号——按槽序写出（不等同于实例号升序），超出缓冲即截断。
+        /// 取出全部已占用实体槽号——按槽号升序写出，超出缓冲即截断。
         /// </summary>
         /// <param name="result">结果缓冲。</param>
         /// <returns>占用总数（可能大于缓冲长度）。</returns>
-        public int Get_All_Unit_Ids(Span<int> result)
+        public int Get_All_Entity_Ids(Span<int> result)
         {
             I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
             int count = 0;
-            for (int i = 0; i < ids.Length; i = i + 1)
+            for (int i = 1; i < flags.Length; i = i + 1)
             {
-                if (ids[i] == 0)
+                if (flags[i] == 0)
                 {
                     continue;
                 }
                 if (count < result.Length)
                 {
-                    result[count] = ids[i];
+                    result[count] = i;
                 }
                 count = count + 1;
             }
@@ -280,105 +361,121 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 该实体槽是否已占用——下标寻址，O(1)。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>已占用返回 true；越界返回 false。</returns>
+        public bool Has_Entity(int entity_id)
+        {
+            if (Is_In_Range(entity_id) == false)
+            {
+                return false;
+            }
+            I_Data_Space data = Require_Data();
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            if (flags[entity_id] == 0)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
         /// 写实体位置——越界即拒绝（不夹取），避免边缘静默位移。
         /// </summary>
-        /// <param name="unit_id">实体实例号。</param>
+        /// <param name="entity_id">实体槽号。</param>
         /// <param name="position">新位置。</param>
         /// <returns>槽操作结果。</returns>
-        public KSM_Slot_Result Set_Position(int unit_id, KSM_Point position)
+        public KSM_Slot_Result Set_Position(int entity_id, KSM_Point position)
         {
+            if (Is_In_Range(entity_id) == false)
+            {
+                return KSM_Slot_Result.Slot_Entity_Out_Of_Range;
+            }
             I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            Span<long> slots = data.Get_Long(KSM_Space_Blocks.Slot_Data);
-            int slot = Find_Slot(ids, unit_id);
-            if (slot < 0)
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            if (flags[entity_id] == 0)
             {
                 return KSM_Slot_Result.Slot_Not_Found;
             }
-            int base_index = slot * KSM_Space_Blocks.Slot_Long_Count;
-            slots[base_index] = position.X;
-            slots[base_index + 1] = position.Y;
-            slots[base_index + 2] = position.Z;
+            Span<long> pos = data.Get_Long(KSM_Space_Blocks.Slot_Pos);
+            int base_index = entity_id * KSM_Space_Blocks.Slot_Long_Count;
+            pos[base_index] = position.X;
+            pos[base_index + 1] = position.Y;
+            pos[base_index + 2] = position.Z;
             return KSM_Slot_Result.Slot_OK;
         }
 
         /// <summary>
         /// 读实体位置——未命中返回原点。
         /// </summary>
-        /// <param name="unit_id">实体实例号。</param>
+        /// <param name="entity_id">实体槽号。</param>
         /// <returns>位置；未命中为原点。</returns>
-        public KSM_Point Get_Position(int unit_id)
+        public KSM_Point Get_Position(int entity_id)
         {
-            I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            Span<long> slots = data.Get_Long(KSM_Space_Blocks.Slot_Data);
-            int slot = Find_Slot(ids, unit_id);
-            if (slot < 0)
+            if (Is_In_Range(entity_id) == false)
             {
                 return KSM_Point.Zero;
             }
-            int base_index = slot * KSM_Space_Blocks.Slot_Long_Count;
-            return new KSM_Point(slots[base_index], slots[base_index + 1], slots[base_index + 2]);
+            I_Data_Space data = Require_Data();
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            if (flags[entity_id] == 0)
+            {
+                return KSM_Point.Zero;
+            }
+            Span<long> pos = data.Get_Long(KSM_Space_Blocks.Slot_Pos);
+            int base_index = entity_id * KSM_Space_Blocks.Slot_Long_Count;
+            return new KSM_Point(pos[base_index], pos[base_index + 1], pos[base_index + 2]);
         }
 
         /// <summary>
-        /// 写实体半径。
+        /// 写实体半径——半径通常来自模板、创建后不变；本方法供缩放类玩法显式改写。
         /// </summary>
-        /// <param name="unit_id">实体实例号。</param>
+        /// <param name="entity_id">实体槽号。</param>
         /// <param name="radius">半径（千分位定点，不可为负）。</param>
         /// <returns>槽操作结果。</returns>
-        public KSM_Slot_Result Set_Radius(int unit_id, long radius)
+        public KSM_Slot_Result Set_Radius(int entity_id, int radius)
         {
             if (radius < 0)
             {
                 throw new ArgumentOutOfRangeException("radius", "半径不可为负");
             }
+            if (Is_In_Range(entity_id) == false)
+            {
+                return KSM_Slot_Result.Slot_Entity_Out_Of_Range;
+            }
             I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            Span<long> slots = data.Get_Long(KSM_Space_Blocks.Slot_Data);
-            int slot = Find_Slot(ids, unit_id);
-            if (slot < 0)
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            if (flags[entity_id] == 0)
             {
                 return KSM_Slot_Result.Slot_Not_Found;
             }
-            int base_index = slot * KSM_Space_Blocks.Slot_Long_Count;
-            slots[base_index + 3] = radius;
+            Span<int> radius_block = data.Get_Int(KSM_Space_Blocks.Slot_Radius);
+            radius_block[entity_id] = radius;
             return KSM_Slot_Result.Slot_OK;
         }
 
         /// <summary>
-        /// 读实体半径。
+        /// 读实体半径——未命中返回 0。
         /// </summary>
-        /// <param name="unit_id">实体实例号。</param>
+        /// <param name="entity_id">实体槽号。</param>
         /// <returns>半径；未命中为 0。</returns>
-        public long Get_Radius(int unit_id)
+        public int Get_Radius(int entity_id)
         {
-            I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            Span<long> slots = data.Get_Long(KSM_Space_Blocks.Slot_Data);
-            int slot = Find_Slot(ids, unit_id);
-            if (slot < 0)
+            if (Is_In_Range(entity_id) == false)
             {
                 return 0;
             }
-            int base_index = slot * KSM_Space_Blocks.Slot_Long_Count;
-            return slots[base_index + 3];
-        }
-        /// <summary>
-        /// 该实例号是否已占槽——实体据此判断自己是否需要首次落位。
-        /// </summary>
-        /// <param name="unit_id">实体实例号。</param>
-        /// <returns>已占槽返回 true。</returns>
-        public bool Has_Slot(int unit_id)
-        {
             I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            if (Find_Slot(ids, unit_id) < 0)
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            if (flags[entity_id] == 0)
             {
-                return false;
+                return 0;
             }
-            return true;
+            Span<int> radius_block = data.Get_Int(KSM_Space_Blocks.Slot_Radius);
+            return radius_block[entity_id];
         }
+
         /// <summary>
         /// 地图世界边长（千分位定点）——坐标域为 [0, 世界边长)。
         /// </summary>
@@ -411,7 +508,7 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 圆形范围检索——命中实体按实例号升序写入结果，超出缓冲即截断。
+        /// 圆形范围检索——命中实体按槽号升序写入结果，超出缓冲即截断。
         /// </summary>
         /// <param name="center">圆心。</param>
         /// <param name="radius">半径。</param>
@@ -424,29 +521,30 @@ namespace Keel_Main
                 throw new ArgumentOutOfRangeException("radius", "半径不可为负");
             }
             I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            Span<long> slots = data.Get_Long(KSM_Space_Blocks.Slot_Data);
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            Span<long> pos = data.Get_Long(KSM_Space_Blocks.Slot_Pos);
+            Span<int> radius_block = data.Get_Int(KSM_Space_Blocks.Slot_Radius);
             int hit = 0;
-            for (int i = 0; i < ids.Length; i = i + 1)
+            for (int i = 1; i < flags.Length; i = i + 1)
             {
-                if (ids[i] == 0)
+                if (flags[i] == 0)
                 {
                     continue;
                 }
                 int base_index = i * KSM_Space_Blocks.Slot_Long_Count;
-                long dx = slots[base_index] - center.X;
-                long dy = slots[base_index + 1] - center.Y;
-                long reach = radius + slots[base_index + 3];
+                long dx = pos[base_index] - center.X;
+                long dy = pos[base_index + 1] - center.Y;
+                long reach = radius + radius_block[i];
                 if (dx * dx + dy * dy <= reach * reach)
                 {
-                    hit = Insert_Sorted(result, hit, ids[i]);
+                    hit = Insert_Sorted(result, hit, i);
                 }
             }
             return hit;
         }
 
         /// <summary>
-        /// 矩形范围检索——命中实体按实例号升序写入结果，超出缓冲即截断。
+        /// 矩形范围检索——命中实体按槽号升序写入结果，超出缓冲即截断。
         /// </summary>
         /// <param name="min">矩形最小角。</param>
         /// <param name="max">矩形最大角。</param>
@@ -455,19 +553,20 @@ namespace Keel_Main
         public int Get_Near_Box(KSM_Point min, KSM_Point max, Span<int> result)
         {
             I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            Span<long> slots = data.Get_Long(KSM_Space_Blocks.Slot_Data);
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            Span<long> pos = data.Get_Long(KSM_Space_Blocks.Slot_Pos);
+            Span<int> radius_block = data.Get_Int(KSM_Space_Blocks.Slot_Radius);
             int hit = 0;
-            for (int i = 0; i < ids.Length; i = i + 1)
+            for (int i = 1; i < flags.Length; i = i + 1)
             {
-                if (ids[i] == 0)
+                if (flags[i] == 0)
                 {
                     continue;
                 }
                 int base_index = i * KSM_Space_Blocks.Slot_Long_Count;
-                long radius = slots[base_index + 3];
-                long x = slots[base_index];
-                long y = slots[base_index + 1];
+                long radius = radius_block[i];
+                long x = pos[base_index];
+                long y = pos[base_index + 1];
                 if (x + radius < min.X || x - radius > max.X)
                 {
                     continue;
@@ -476,7 +575,7 @@ namespace Keel_Main
                 {
                     continue;
                 }
-                hit = Insert_Sorted(result, hit, ids[i]);
+                hit = Insert_Sorted(result, hit, i);
             }
             return hit;
         }
@@ -484,27 +583,31 @@ namespace Keel_Main
         /// <summary>
         /// 移动解析——按静态网格与已放置实体求各轴允许位移；只返回结果，不写回槽。
         /// </summary>
-        /// <param name="unit_id">实体实例号。</param>
+        /// <param name="entity_id">实体槽号。</param>
         /// <param name="dx">期望的平面 X 位移。</param>
         /// <param name="dy">期望的平面 Y 位移。</param>
         /// <param name="out_dx">实际允许的 X 位移。</param>
         /// <param name="out_dy">实际允许的 Y 位移。</param>
         /// <returns>移动结果。</returns>
-        public KSM_Move_Result Resolve_Move(int unit_id, long dx, long dy, out long out_dx, out long out_dy)
+        public KSM_Move_Result Resolve_Move(int entity_id, long dx, long dy, out long out_dx, out long out_dy)
         {
             out_dx = 0;
             out_dy = 0;
-            I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            Span<long> slots = data.Get_Long(KSM_Space_Blocks.Slot_Data);
-            int slot = Find_Slot(ids, unit_id);
-            if (slot < 0)
+            if (Is_In_Range(entity_id) == false)
             {
                 return KSM_Move_Result.Move_Not_Found;
             }
-            int base_index = slot * KSM_Space_Blocks.Slot_Long_Count;
-            KSM_Point from = new KSM_Point(slots[base_index], slots[base_index + 1], slots[base_index + 2]);
-            long radius = slots[base_index + 3];
+            I_Data_Space data = Require_Data();
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            if (flags[entity_id] == 0)
+            {
+                return KSM_Move_Result.Move_Not_Found;
+            }
+            Span<long> pos = data.Get_Long(KSM_Space_Blocks.Slot_Pos);
+            Span<int> radius_block = data.Get_Int(KSM_Space_Blocks.Slot_Radius);
+            int base_index = entity_id * KSM_Space_Blocks.Slot_Long_Count;
+            KSM_Point from = new KSM_Point(pos[base_index], pos[base_index + 1], pos[base_index + 2]);
+            long radius = radius_block[entity_id];
             return KSM_Grid_Query.Resolve_Move(_map, from, dx, dy, radius, out out_dx, out out_dy);
         }
 
@@ -513,30 +616,102 @@ namespace Keel_Main
         /// </summary>
         /// <param name="center">圆心。</param>
         /// <param name="radius">半径。</param>
-        /// <param name="exclude_unit_id">需要排除的实例号；0 表示不排除。</param>
+        /// <param name="exclude_entity_id">需要排除的实体槽号；0 表示不排除。</param>
         /// <returns>重叠返回 true。</returns>
-        public bool Overlaps(KSM_Point center, long radius, int exclude_unit_id)
+        public bool Overlaps(KSM_Point center, long radius, int exclude_entity_id)
         {
             I_Data_Space data = Require_Data();
-            Span<int> ids = data.Get_Int(KSM_Space_Blocks.Slot_Id);
-            Span<long> slots = data.Get_Long(KSM_Space_Blocks.Slot_Data);
-            for (int i = 0; i < ids.Length; i = i + 1)
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            Span<long> pos = data.Get_Long(KSM_Space_Blocks.Slot_Pos);
+            Span<int> radius_block = data.Get_Int(KSM_Space_Blocks.Slot_Radius);
+            for (int i = 1; i < flags.Length; i = i + 1)
             {
-                int id = ids[i];
-                if (id == 0 || id == exclude_unit_id)
+                if (flags[i] == 0 || i == exclude_entity_id)
                 {
                     continue;
                 }
                 int base_index = i * KSM_Space_Blocks.Slot_Long_Count;
-                long dx = slots[base_index] - center.X;
-                long dy = slots[base_index + 1] - center.Y;
-                long reach = radius + slots[base_index + 3];
+                long dx = pos[base_index] - center.X;
+                long dy = pos[base_index + 1] - center.Y;
+                long reach = radius + radius_block[i];
                 if (dx * dx + dy * dy <= reach * reach)
                 {
                     return true;
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// 读取模板半径——实体服务是模板的唯一来源；未绑定即出声并按 0 处理。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>半径（千分位定点）。</returns>
+        private int Read_Template_Radius(int entity_id)
+        {
+            if (_source == null)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "实体服务未绑定，半径按 0 处理 #" + entity_id.ToString());
+                return 0;
+            }
+            long radius = _source.Get_Radius(entity_id);
+            if (radius > int.MaxValue)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "模板半径超出 int 表示范围，已钳制 #" + entity_id.ToString());
+                return int.MaxValue;
+            }
+            return (int)radius;
+        }
+
+        /// <summary>
+        /// 清一格槽——标志与属性复位、活跃数减一。
+        /// </summary>
+        /// <param name="data">数据区入口。</param>
+        /// <param name="entity_id">实体槽号。</param>
+        private static void Clear_Slot(I_Data_Space data, int entity_id)
+        {
+            Span<int> flags = data.Get_Int(KSM_Space_Blocks.Slot_Flags);
+            flags[entity_id] = 0;
+            Span<long> pos = data.Get_Long(KSM_Space_Blocks.Slot_Pos);
+            int base_index = entity_id * KSM_Space_Blocks.Slot_Long_Count;
+            pos[base_index] = 0;
+            pos[base_index + 1] = 0;
+            pos[base_index + 2] = 0;
+            Span<int> radius_block = data.Get_Int(KSM_Space_Blocks.Slot_Radius);
+            radius_block[entity_id] = 0;
+            Span<int> used = data.Get_Int(KSM_Space_Blocks.Used_Count);
+            if (used[0] > 0)
+            {
+                used[0] = used[0] - 1;
+            }
+        }
+
+        /// <summary>
+        /// 槽号是否在合法区间——<c>1..Slot_Capacity</c>（0 保留为空哨兵）。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>合法返回 true。</returns>
+        private static bool Is_In_Range(int entity_id)
+        {
+            if (entity_id < 1 || entity_id > KSM_Space_Blocks.Slot_Capacity)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 写一条日志——内核入口未绑定时无处可写，静默丢弃（功能不受影响，装配期已强制绑定）。
+        /// </summary>
+        /// <param name="level">日志等级。</param>
+        /// <param name="context">日志内容。</param>
+        private void Write_Log(int level, string context)
+        {
+            if (_core == null)
+            {
+                return;
+            }
+            _core.Log.Log_Write(level, "space.map", context);
         }
 
         /// <summary>
@@ -552,68 +727,19 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 按实例号找槽下标。
+        /// 按槽号升序插入结果缓冲——结果集很小，插入排序；缓冲满即截断。
         /// </summary>
-        private static int Find_Slot(Span<int> ids, int unit_id)
-        {
-            for (int i = 0; i < ids.Length; i = i + 1)
-            {
-                if (ids[i] == unit_id)
-                {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
-        /// <summary>
-        /// 找第一个空槽下标。
-        /// </summary>
-        private static int Find_Free_Slot(Span<int> ids)
-        {
-            for (int i = 0; i < ids.Length; i = i + 1)
-            {
-                if (ids[i] == 0)
-                {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
-        /// <summary>
-        /// 写一格槽——整槽覆盖写，调用方负责给出完整的 ID 与属性值。
-        /// </summary>
-        private static void Write_Slot(
-            Span<int> ids,
-            Span<long> slots,
-            int slot,
-            int unit_id,
-            KSM_Point position,
-            long radius)
-        {
-            ids[slot] = unit_id;
-            int base_index = slot * KSM_Space_Blocks.Slot_Long_Count;
-            slots[base_index] = position.X;
-            slots[base_index + 1] = position.Y;
-            slots[base_index + 2] = position.Z;
-            slots[base_index + 3] = radius;
-        }
-
-        /// <summary>
-        /// 按实例号升序插入结果缓冲——结果集很小，插入排序；缓冲满即截断。
-        /// </summary>
-        private static int Insert_Sorted(Span<int> result, int count, int unit_id)
+        private static int Insert_Sorted(Span<int> result, int count, int entity_id)
         {
             if (count < result.Length)
             {
                 int index = count;
-                while (index > 0 && result[index - 1] > unit_id)
+                while (index > 0 && result[index - 1] > entity_id)
                 {
                     result[index] = result[index - 1];
                     index = index - 1;
                 }
-                result[index] = unit_id;
+                result[index] = entity_id;
             }
             return count + 1;
         }

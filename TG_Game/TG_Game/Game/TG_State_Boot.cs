@@ -90,6 +90,18 @@ namespace TG_Game
                     _core.Data.Add_Block_Int(specs[i].Block_Id, specs[i].Length, specs[i].Note);
                 }
             }
+            KE_Block_Spec[] entity_specs = KE_Entity_Service.Get_Block_Spec();
+            for (int i = 0; i < entity_specs.Length; i = i + 1)
+            {
+                if (entity_specs[i].Is_Long == true)
+                {
+                    _core.Data.Add_Block_Long(entity_specs[i].Block_Id, entity_specs[i].Length, entity_specs[i].Note);
+                }
+                else
+                {
+                    _core.Data.Add_Block_Int(entity_specs[i].Block_Id, entity_specs[i].Length, entity_specs[i].Note);
+                }
+            }
             // [段3] 建装置——指令处理者随创建自动登记
             _core.Create_Cats(TG_Cats_Cmd.Key);
             // [段4] 拉起首态——自身让位

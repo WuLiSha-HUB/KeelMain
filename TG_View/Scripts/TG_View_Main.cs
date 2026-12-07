@@ -199,6 +199,10 @@ namespace TG_View
         /// 截图进度（0 未开始 / 1 主菜单已截 / 2 列表已截 / 3 全部完成）。
         /// </summary>
         private int _shot_step;
+        /// <summary>
+        /// 终态包落盘路径——由 --tg-dump 给出；空串即不落盘。
+        /// </summary>
+        private string _dump_path = string.Empty;
 
         /// <summary>
         /// 进入场景树：开门面 + 取节点接线。
@@ -206,6 +210,7 @@ namespace TG_View
         public override void _Ready()
         {
             string[] args = OS.GetCmdlineArgs();
+            _dump_path = Read_Arg_Value(args, "--tg-dump");
             int replay_index = System.Array.IndexOf(args, "--tg-replay");
             if (replay_index >= 0 && replay_index + 1 < args.Length)
             {
@@ -604,6 +609,7 @@ namespace TG_View
                 return;
             }
             _shutdown_done = true;
+            Write_Dump(_session.Get_Pack());
             _session.Dispose();
             GetTree().Quit();
         }
@@ -626,8 +632,43 @@ namespace TG_View
             {
                 GD.Print("[TG][replay] 终帧=" + final_frame.ToString() + " ｜ 字节=" + pack.Length.ToString());
                 GD.Print(pack);
+                Write_Dump(pack);
             }
             GetTree().Quit();
+        }
+        /// <summary>
+        /// 按 --tg-dump 给的可选路径写出终态包——未给路径即无操作。
+        /// </summary>
+        /// <param name="pack">数据区整区文本。</param>
+        private void Write_Dump(string pack)
+        {
+            if (_dump_path.Length == 0)
+            {
+                return;
+            }
+            string error;
+            bool ok = TG_Dump.Write_Pack(_dump_path, pack, out error);
+            if (ok == false)
+            {
+                GD.Print("[TG][dump] 失败 ｜ " + error);
+                return;
+            }
+            GD.Print("[TG][dump] 已写 " + _dump_path);
+        }
+        /// <summary>
+        /// 取命令行参数值——参数存在且后面还有一项时返回其值，否则空串。
+        /// </summary>
+        /// <param name="args">命令行参数。</param>
+        /// <param name="name">参数名。</param>
+        /// <returns>参数值；缺省为空串。</returns>
+        private static string Read_Arg_Value(string[] args, string name)
+        {
+            int index = System.Array.IndexOf(args, name);
+            if (index < 0 || index + 1 >= args.Length)
+            {
+                return string.Empty;
+            }
+            return args[index + 1];
         }
     }
 }

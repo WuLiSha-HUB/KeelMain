@@ -26,14 +26,21 @@ namespace TG_Game
         private readonly KSM_SpaceMap _space;
 
         /// <summary>
+        /// 实体服务——销毁实体的唯一入口（注入依赖）。
+        /// </summary>
+        private readonly KE_Entity_Service _entities;
+
+        /// <summary>
         /// 构造场景态。
         /// </summary>
         /// <param name="core">内核入口。</param>
         /// <param name="space">空间地图系统。</param>
-        public TG_State_World(I_Core core, KSM_SpaceMap space)
+        /// <param name="entities">实体服务。</param>
+        public TG_State_World(I_Core core, KSM_SpaceMap space, KE_Entity_Service entities)
         {
             _core = core;
             _space = space;
+            _entities = entities;
         }
 
         /// <summary>
@@ -96,21 +103,19 @@ namespace TG_Game
         }
 
         /// <summary>
-        /// 销毁全部实体——逐个先释放空间槽、再撤单元身份（Destroy 在帧末生效）。
-        /// 先清槽保证本帧剩余时间内实体不再产出 View，也不会被任何系统重新登记。
+        /// 销毁全部实体——逐个经实体服务销毁；清槽由空间地图的销毁通知自动完成。
         /// </summary>
         private void Delete_All()
         {
             Span<int> ids = stackalloc int[KSM_Space_Blocks.Slot_Capacity];
-            int count = _space.Get_All_Unit_Ids(ids);
+            int count = _space.Get_All_Entity_Ids(ids);
             for (int i = 0; i < count; i = i + 1)
             {
                 if (i >= ids.Length)
                 {
                     break;
                 }
-                _space.Release(ids[i]);
-                _core.Destroy(ids[i]);
+                _entities.Destroy_Entity(ids[i]);
             }
         }
     }

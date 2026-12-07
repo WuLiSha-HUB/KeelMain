@@ -1,59 +1,89 @@
 ﻿using System;
 using System.Collections.Generic;
 using Keel_Main;
-using Keel_Main;
 using Xunit;
 
 namespace Keel_Main.Tests
 {
     /// <summary>
-    /// 空间地图 Unit 壳——槽管理、块读写、范围检索与移动解析的对外判据。
-    /// 数据区用最小替身（只实现 int / long 块），验证成员只依赖 Tree 契约。
+    /// 空间地图 Unit 壳——建槽 / 清槽、块读写、范围检索与移动解析的对外判据。
+    /// 数据区与实体服务查询面均用最小替身，验证成员只依赖 Tree 契约与实体服务窄接口。
     /// </summary>
     public class Space_Map_Tests
     {
         /// <summary>
-        /// 分配空槽——落位写入、占用数加一。
+        /// 建槽后落位——槽占用、坐标写入、半径来自模板。
         /// </summary>
         [Fact]
-        public void Allocate_Should_Write_Slot()
+        public void Create_Should_Write_Slot()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
             KSM_Point placed = KSM_Point.Zero;
-            KSM_Slot_Result result = system.Allocate(1, new KSM_Point(500, 500, 0), 50, out placed);
+            source.Set_Radius(1, 50);
+            system.On_Created(1, 101);
+            KSM_Slot_Result result = system.Place(1, new KSM_Point(500, 500, 0), out placed);
             Assert.Equal(KSM_Slot_Result.Slot_OK, result);
             Assert.Equal(1, system.Get_Used_Count());
             Assert.Equal(50, system.Get_Radius(1));
+            Assert.Equal(placed.X, system.Get_Position(1).X);
         }
 
         /// <summary>
-        /// 同一实例号重复分配被拒。
+        /// 重复建槽被忽略——活跃数不重复累加。
         /// </summary>
         [Fact]
-        public void Allocate_Should_Reject_Duplicate()
+        public void Create_Should_Ignore_Duplicate()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
-            KSM_Point placed = KSM_Point.Zero;
-            system.Allocate(1, new KSM_Point(500, 500, 0), 50, out placed);
-            KSM_Slot_Result result = system.Allocate(1, new KSM_Point(900, 900, 0), 50, out placed);
-            Assert.Equal(KSM_Slot_Result.Slot_Exists, result);
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
+            source.Set_Radius(1, 50);
+            system.On_Created(1, 101);
+            system.On_Created(1, 102);
+            Assert.Equal(1, system.Get_Used_Count());
         }
 
         /// <summary>
-        /// 槽满即拒绝——容量 64。
+        /// 槽号越界即拒——0 与超出容量都属非法槽号。
         /// </summary>
         [Fact]
-        public void Allocate_Should_Report_Full()
+        public void Place_Should_Report_Out_Of_Range()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(40));
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
             KSM_Point placed = KSM_Point.Zero;
-            for (int i = 1; i <= KSM_Space_Blocks.Slot_Capacity; i = i + 1)
-            {
-                KSM_Slot_Result ok = system.Allocate(i, new KSM_Point(300 + (i % 8) * 100, 300 + (i / 8) * 100, 0), 10, out placed);
-                Assert.Equal(KSM_Slot_Result.Slot_OK, ok);
-            }
-            KSM_Slot_Result overflow = system.Allocate(999, new KSM_Point(500, 500, 0), 10, out placed);
-            Assert.Equal(KSM_Slot_Result.Slot_Full, overflow);
+            KSM_Slot_Result zero = system.Place(0, new KSM_Point(500, 500, 0), out placed);
+            KSM_Slot_Result too_big = system.Place(KSM_Space_Blocks.Slot_Capacity + 1, new KSM_Point(500, 500, 0), out placed);
+            Assert.Equal(KSM_Slot_Result.Slot_Entity_Out_Of_Range, zero);
+            Assert.Equal(KSM_Slot_Result.Slot_Entity_Out_Of_Range, too_big);
+        }
+
+        /// <summary>
+        /// 未建槽即落位——报未找到。
+        /// </summary>
+        [Fact]
+        public void Place_Should_Report_Not_Found()
+        {
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
+            KSM_Point placed = KSM_Point.Zero;
+            KSM_Slot_Result result = system.Place(9, new KSM_Point(500, 500, 0), out placed);
+            Assert.Equal(KSM_Slot_Result.Slot_Not_Found, result);
+        }
+
+        /// <summary>
+        /// 销毁通知自动清槽——活跃数回落、属性归零。
+        /// </summary>
+        [Fact]
+        public void Destroy_Should_Clear_Slot()
+        {
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
+            Create_At(system, source, 4, 500, 500, 50);
+            system.On_Destroyed(4);
+            Assert.Equal(0, system.Get_Used_Count());
+            Assert.Equal(0, system.Get_Radius(4));
+            Assert.False(system.Has_Entity(4));
         }
 
         /// <summary>
@@ -62,9 +92,9 @@ namespace Keel_Main.Tests
         [Fact]
         public void Release_Should_Clear_Slot()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
-            KSM_Point placed = KSM_Point.Zero;
-            system.Allocate(7, new KSM_Point(500, 500, 0), 50, out placed);
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
+            Create_At(system, source, 7, 500, 500, 50);
             KSM_Slot_Result result = system.Release(7);
             Assert.Equal(KSM_Slot_Result.Slot_OK, result);
             Assert.Equal(0, system.Get_Used_Count());
@@ -73,14 +103,30 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 释放不存在的实例号即报未命中。
+        /// 释放不存在的槽即报未命中。
         /// </summary>
         [Fact]
         public void Release_Should_Report_Not_Found()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
             KSM_Slot_Result result = system.Release(42);
             Assert.Equal(KSM_Slot_Result.Slot_Not_Found, result);
+        }
+
+        /// <summary>
+        /// 占用判定走下标——未建槽与越界都返回 false。
+        /// </summary>
+        [Fact]
+        public void Has_Entity_Should_Be_Indexed()
+        {
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
+            Create_At(system, source, 12, 500, 500, 50);
+            Assert.True(system.Has_Entity(12));
+            Assert.False(system.Has_Entity(13));
+            Assert.False(system.Has_Entity(0));
+            Assert.False(system.Has_Entity(KSM_Space_Blocks.Slot_Capacity + 1));
         }
 
         /// <summary>
@@ -89,9 +135,9 @@ namespace Keel_Main.Tests
         [Fact]
         public void Set_Position_Should_Round_Trip()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
-            KSM_Point placed = KSM_Point.Zero;
-            system.Allocate(3, new KSM_Point(500, 500, 0), 50, out placed);
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
+            Create_At(system, source, 3, 500, 500, 50);
             KSM_Slot_Result result = system.Set_Position(3, new KSM_Point(1200, 1500, 300));
             Assert.Equal(KSM_Slot_Result.Slot_OK, result);
             KSM_Point read = system.Get_Position(3);
@@ -101,16 +147,16 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 圆范围检索——命中按实例号升序，超出缓冲的计数仍然准确。
+        /// 圆范围检索——命中按槽号升序，超出缓冲的计数仍然准确。
         /// </summary>
         [Fact]
         public void Get_Near_Circle_Should_Return_Sorted()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
-            KSM_Point placed = KSM_Point.Zero;
-            system.Allocate(9, new KSM_Point(500, 500, 0), 50, out placed);
-            system.Allocate(3, new KSM_Point(600, 500, 0), 50, out placed);
-            system.Allocate(5, new KSM_Point(1500, 1500, 0), 50, out placed);
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
+            Create_At(system, source, 9, 500, 500, 50);
+            Create_At(system, source, 3, 600, 500, 50);
+            Create_At(system, source, 5, 1500, 1500, 50);
             int[] buffer = new int[8];
             int hit = system.Get_Near_Circle(new KSM_Point(550, 500, 0), 400, new Span<int>(buffer));
             Assert.Equal(2, hit);
@@ -124,10 +170,10 @@ namespace Keel_Main.Tests
         [Fact]
         public void Get_Near_Box_Should_Filter()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
-            KSM_Point placed = KSM_Point.Zero;
-            system.Allocate(1, new KSM_Point(500, 500, 0), 50, out placed);
-            system.Allocate(2, new KSM_Point(1500, 1500, 0), 50, out placed);
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
+            Create_At(system, source, 1, 500, 500, 50);
+            Create_At(system, source, 2, 1500, 1500, 50);
             int[] buffer = new int[4];
             int hit = system.Get_Near_Box(
                 new KSM_Point(400, 400, 0),
@@ -138,14 +184,14 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 重叠判定可按实例号排除自身。
+        /// 重叠判定可按槽号排除自身。
         /// </summary>
         [Fact]
         public void Overlaps_Should_Exclude_Self()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
-            KSM_Point placed = KSM_Point.Zero;
-            system.Allocate(1, new KSM_Point(500, 500, 0), 50, out placed);
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
+            Create_At(system, source, 1, 500, 500, 50);
             Assert.True(system.Overlaps(new KSM_Point(520, 500, 0), 50, 0));
             Assert.False(system.Overlaps(new KSM_Point(520, 500, 0), 50, 1));
         }
@@ -156,9 +202,9 @@ namespace Keel_Main.Tests
         [Fact]
         public void Resolve_Move_Should_Use_Slot()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
-            KSM_Point placed = KSM_Point.Zero;
-            system.Allocate(1, new KSM_Point(500, 500, 0), 50, out placed);
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
+            Create_At(system, source, 1, 500, 500, 50);
             long out_dx = 0;
             long out_dy = 0;
             KSM_Move_Result result = system.Resolve_Move(1, 100, -100, out out_dx, out out_dy);
@@ -173,7 +219,8 @@ namespace Keel_Main.Tests
         [Fact]
         public void Resolve_Move_Should_Report_Not_Found()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
             long out_dx = 0;
             long out_dy = 0;
             KSM_Move_Result result = system.Resolve_Move(77, 100, 0, out out_dx, out out_dy);
@@ -186,7 +233,8 @@ namespace Keel_Main.Tests
         [Fact]
         public void System_Should_Stay_Internal()
         {
-            KSM_SpaceMap system = New_System(Test_Maps.Open(20));
+            Fake_Entity_Source source = new Fake_Entity_Source();
+            KSM_SpaceMap system = New_System(Test_Maps.Open(20), source);
             Assert.Equal(string.Empty, system.Get_View());
             Assert.Equal(string.Empty, system.Get_Unit_Info());
             Assert.Empty(system.Get_Command_Codes());
@@ -194,11 +242,35 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 建一个已绑数据区的系统——块按规格开辟。
+        /// 建槽并落位——半径从实体服务查询面拷入。
+        /// </summary>
+        /// <param name="system">系统实例。</param>
+        /// <param name="source">实体服务查询面替身。</param>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <param name="x">落位 X。</param>
+        /// <param name="y">落位 Y。</param>
+        /// <param name="radius">半径（千分位定点）。</param>
+        private static void Create_At(
+            KSM_SpaceMap system,
+            Fake_Entity_Source source,
+            int entity_id,
+            long x,
+            long y,
+            int radius)
+        {
+            source.Set_Radius(entity_id, radius);
+            system.On_Created(entity_id, entity_id + 1000);
+            KSM_Point placed = KSM_Point.Zero;
+            system.Place(entity_id, new KSM_Point(x, y, 0), out placed);
+        }
+
+        /// <summary>
+        /// 建一个已绑数据区与实体服务查询面的系统——块按规格开辟。
         /// </summary>
         /// <param name="map">地图数据集。</param>
+        /// <param name="source">实体服务查询面替身。</param>
         /// <returns>系统实例。</returns>
-        private static KSM_SpaceMap New_System(KSM_Map_Data map)
+        private static KSM_SpaceMap New_System(KSM_Map_Data map, Fake_Entity_Source source)
         {
             I_Data_Space data = new Fake_Data_Space();
             KSM_Block_Spec[] specs = KSM_SpaceMap.Get_Block_Spec();
@@ -215,7 +287,64 @@ namespace Keel_Main.Tests
             }
             KSM_SpaceMap system = new KSM_SpaceMap(map);
             system.Bind_Data(data);
+            system.Bind_Entity_Source(source);
             return system;
+        }
+    }
+
+    /// <summary>
+    /// 实体服务查询面替身——按槽号给出模板半径，验证空间地图只依赖窄接口。
+    /// </summary>
+    internal sealed class Fake_Entity_Source : KE_Entity_Source
+    {
+        /// <summary>
+        /// 每槽模板半径。
+        /// </summary>
+        private readonly Dictionary<int, long> _radius = new Dictionary<int, long>();
+
+        /// <summary>
+        /// 设置某槽的模板半径。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <param name="radius">半径（千分位定点）。</param>
+        public void Set_Radius(int entity_id, long radius)
+        {
+            _radius[entity_id] = radius;
+        }
+
+        /// <summary>
+        /// 按槽号取单元实例号——替身按「槽号 + 1000」约定。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>单元实例号。</returns>
+        public int Get_Unit_Id(int entity_id)
+        {
+            return entity_id + 1000;
+        }
+
+        /// <summary>
+        /// 按槽号取模板半径。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>半径；未设置即 0。</returns>
+        public long Get_Radius(int entity_id)
+        {
+            long radius = 0;
+            if (_radius.TryGetValue(entity_id, out radius) == false)
+            {
+                return 0;
+            }
+            return radius;
+        }
+
+        /// <summary>
+        /// 该槽是否存在——替身按半径表判定。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>存在返回 true。</returns>
+        public bool Has_Entity(int entity_id)
+        {
+            return _radius.ContainsKey(entity_id);
         }
     }
 

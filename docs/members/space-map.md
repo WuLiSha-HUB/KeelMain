@@ -17,11 +17,20 @@
 
 **对标机制：** WC3 式「静态正交网格 + 单位圆形碰撞」二元结构——静态网格按格判定通行，动态实体按圆判定占位，两者并行不合并。
 
-## 二、契约面
+## 二、身份口径（K52 换代）
+
+| 项 | 口径 |
+|:--|:--|
+| 索引键 | **`Entity_ID`**——槽号即数组下标，O(1) 判定占用（不再线性扫 `Unit_ID`） |
+| 容量 | **4096**，与实体服务槽数齐平；号越界即错，不存在「满」 |
+| 跨系统边界 | 一律 `Entity_ID`；`Unit_ID` 只在实体服务内部做映射 |
+| 半径 | 槽内保留（`int`，连续内存）——创建时从模板拷入，此后是密集计算（寻路 / 筛选）的唯一读源 |
+
+## 三、契约面
 
 | 类型 | 职责 |
 |:--|:--|
-| `KSM_SpaceMap` | Unit 壳（`I_Dogs_Unit`）+ 全部对外方法 |
+| `KSM_SpaceMap` | Unit 壳（`I_Dogs_Unit`）+ 全部对外方法 + `KE_Entity_Listener` 实现 |
 | `KSM_Map_Data` | 地图数据集：格距 / 边长 / 网格字节 / 越界视实心 |
 | `KSM_Point` | X-Y 平面 + Z 高度，三个 `long`（千分位定点） |
 | `KSM_Grid_Query` | 纯算法：`Can_Stand` · `Resolve_Move` |
@@ -29,37 +38,49 @@
 | `KSM_Occupancy` | 动态占位窄接口（实现在 `KSM_SpaceMap`） |
 | `KSM_Block_Spec` | 块规格（装配层照它建块） |
 | `KSM_Space_Blocks` | 块 ID 与容量常量 |
-| `KSM_Slot_Result` / `KSM_Spawn_Result` / `KSM_Move_Result` | 结果枚举 |
+| `KSM_Slot_Result` / `KSM_Spawn_Result` / `KSM_Move_Result` | 结果枚举（`Slot_Full` 已退役，新增 `Slot_Entity_Out_Of_Range`） |
 
 **方法分组：**
 
 | 组 | 方法 |
 |:--|:--|
-| 装配 | `static Get_Block_Spec()` · `Bind_Data` |
-| 槽 | `Allocate(unit_id, wanted, radius, out placed)` · `Release` · `Get_Used_Count` · `Has_Slot` |
+| 装配 | `static Get_Block_Spec()` · `Bind_Data` · `Bind_Entity_Source` · `Bind_Core` |
+| 实体通知（`KE_Entity_Listener`） | `On_Created(entity_id, unit_id)`——建槽 · `On_Destroyed(entity_id)`——清槽 |
+| 落位 | `Place(entity_id, wanted, out placed)`——三级退让，先由创建通知建槽 |
+| 槽 | `Release(entity_id)`（显式移出世界）· `Get_Used_Count()` · `Get_All_Entity_Ids(Span<int>)` · `Has_Entity(entity_id)` |
 | 属性 | `Set_Position` · `Get_Position` · `Set_Radius` · `Get_Radius` · `Get_World_Extent` |
 | 静态查询 | `Is_Solid` · `Can_Stand` |
-| 范围 | `Get_Near_Circle` · `Get_Near_Box`（按实例号升序） |
-| 移动 | `Resolve_Move(unit_id, dx, dy, out, out)`——只返回结果，不写回槽 |
+| 范围 | `Get_Near_Circle` · `Get_Near_Box`（按槽号升序） |
+| 移动 | `Resolve_Move(entity_id, dx, dy, out, out)`——只返回结果，不写回槽 |
 
-## 三、数据面
+## 四、数据面
 
 **住数据区块（随整区打包、进快照）：**
 
 | 块 ID | 类型 | 长度 | 含义 |
 |:--:|:--|:--:|:--|
-| 2000 | `int` | 64 | 槽位实体实例号，`0` = 空槽 |
-| 2001 | `long` | 256 | 每槽四个分量：X / Y / Z / 半径 |
+| 2010 | `int` | 4096 | 槽位标志，下标即 `Entity_ID`，`0` = 空 / `1` = 占用 |
+| 2011 | `long` | 12288（4096×3） | 每槽 X / Y / Z（千分位定点，连续内存） |
+| 2012 | `int` | 4096 | 每槽半径（千分位定点） |
+| 2013 | `int` | 1 | 活跃实体数（免全表扫） |
+
+> 旧块 `2000` / `2001`（`Slot_Id` 64 槽 · `Slot_Data` 四分量）**退役不重用**（K52 · 容量 64 与实体池 4096 错配，且半径与坐标混在一处）。
 
 **住系统字段（结构不是状态、不进快照）：** 地图网格 `byte[]`（边长² 字节）+ 格距 / 边长常量。
 
 判据：网格变了回放结果会不同吗？不会——它是装配配置。因此不进块、不进快照、不随存档走。
 
-**装配顺序：** 装配层 `Get_Block_Spec()` → `Add_Block_*` → `Create_Dogs("space.map")` → `Bind_Data`（或首帧 Tick 兜底绑定）。
+**装配顺序：** 装配层 `Get_Block_Spec()` → `Add_Block_*` → `Create_Dogs("space.map")` → `Bind_Data` → 与实体服务互绑（`Bind_Entity_Source` ↔ `Bind_Listener`）→ `Bind_Core`（日志出声）。全部互绑收在 `TG_Session.Build_Core` 一处，录制与回放共用同一条装配路径。
 
-## 四、行为规格
+## 五、行为规格
 
-### 4.1 落位（`Allocate`）——必须有解，绝不拒绝
+### 5.1 建槽（`On_Created`）——由实体服务驱动
+
+- 标志置占用、坐标归零、半径从 `KE_Entity_Source.Get_Radius` 拷入、活跃数 +1
+- 槽号越界或重复建槽：**出声并跳过**（不静默）
+- 落位是随后的独立动作（`Place`）——实体服务不猜位置，位置语义归游戏侧
+
+### 5.2 落位（`Place`）——必须有解，绝不拒绝
 
 | 级 | 条件 | 结果码 |
 |:--:|:--|:--|
@@ -72,37 +93,53 @@
 - 环形搜索：以起始格为心逐圈扩大，每圈从左上角起顺时针遍历四条边，候选点取**格中心**，首个命中即最近
 - 遍历顺序固定 ⇒ 同输入必得同落位（确定性）
 
-### 4.2 移动解析（`Resolve_Move`）
+### 5.3 清槽（`On_Destroyed` / `Release`）
+
+- 销毁通知：标志与属性复位、活跃数 −1——**游戏侧不再手动 Release**（顺序耦合消除）
+- `Release` 保留给「暂时移出世界但保留实体」的场景
+
+### 5.4 移动解析（`Resolve_Move`）
 
 - 轴向分离：先 X 后 Y，各轴取允许的最大分量
 - **逐段推进检查全程**——步长取 `min(半径, 半格)`，遇到第一个不可行点后在该段内二分细化
 - 只判终点会放行「中途穿墙」的位移，故必须扫描
 - 不写回槽：结果由调用方决定是否 `Set_Position`
 
-### 4.3 静态判定（`Can_Stand`）
+### 5.5 静态判定（`Can_Stand`）
 
 - 圆与格矩形：取圆心到矩形的最近点，比较距离平方与半径平方
 - **相切算碰撞**（`<=`），贴边不允许
 - 越界即不可站（边界外按实心）
 - 全程整数运算，不开方、不用浮点
 
-## 五、与内核的关系
+## 六、与内核的关系
 
 | 面 | 做法 |
 |:--|:--|
 | 依赖 | 与内核同程序集——可调内核公开面；与其他系统模块不直接耦合，跨模块连接走装配层 |
 | 身份 | 一个 `I_Dogs_Unit` 实例（世界系统——随 modal 栈暂停） |
-| 状态 | 全部住数据区块；类字段只放地图与数据区引用（注入依赖） |
+| 状态 | 演进状态全住数据区块；类字段只放地图、数据区引用、实体查询面与内核入口（注入依赖） |
 | View | `Get_View()` 返回空串——对外表现由实体壳承担，系统保持内敛 |
 | 指令 | 不响应任何指令（`Get_Command_Codes` 空） |
 | 创建 | 内核按类型键 `space.map` 从会话注册表构造；块由装配层开辟 |
 
-## 六、已知边界与后续
+## 七、与实体服务的关系
+
+实体服务是实体的唯一门面，本系统是它的下游执行者：
+
+| 面 | 做法 |
+|:--|:--|
+| 通知 | 实现 `KE_Entity_Listener`：`On_Created` 建槽、`On_Destroyed` 清槽 |
+| 反查 | 持 `KE_Entity_Source`：`Get_Radius(entity_id)` 取模板半径（模板是半径的唯一来源） |
+| 索引 | 槽号 = `Entity_ID`，与实体服务池一一对应 |
+| 边界 | 互引只经接口；实例由装配层交到接口位（通则 → `entity.md` §二） |
+
+## 八、已知边界与后续
 
 | 项 | 现状 |
 |:--|:--|
-| 空间划分结构 | 未上——64 实体全量比对足够；上限过千再谈宽相位 / 网格索引 |
+| 空间划分结构 | 未上——查询按全表扫 4096 槽；上限压满或单帧查询过密再谈网格桶 / 宽相位 |
 | 层 / 高度 | 未上——每格只有一个通行字节，Z 只存不判 |
-| 网格 A* 寻路 | 未上（v0.2） |
+| 网格 A* 寻路 | 未上（v0.2）——半径已按要求住连续内存，为寻路做数据准备 |
 | 动态碰撞响应 | 未上（v0.3）——当前只有占位判定，无推挤 / 弹开 |
-| 槽满 | 硬拒绝（`Slot_Full`），不自动扩容 |
+| 槽号越界 | 硬拒绝（`Slot_Entity_Out_Of_Range`）——号由实体服务发，越界即装配缺陷 |

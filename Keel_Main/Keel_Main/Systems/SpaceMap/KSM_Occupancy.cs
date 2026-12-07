@@ -11,8 +11,8 @@
         /// </summary>
         /// <param name="center">圆心。</param>
         /// <param name="radius">半径（千分位定点）。</param>
-        /// <param name="exclude_unit_id">需要排除的实例号（移动解析时排除自身）；0 表示不排除。</param>
+        /// <param name="exclude_entity_id">需要排除的实体槽号（移动解析时排除自身）；0 表示不排除。</param>
         /// <returns>重叠返回 true。</returns>
-        bool Overlaps(KSM_Point center, long radius, int exclude_unit_id);
+        bool Overlaps(KSM_Point center, long radius, int exclude_entity_id);
     }
 }
