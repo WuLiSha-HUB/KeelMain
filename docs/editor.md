@@ -150,6 +150,8 @@ Keel/
 | 5 | `cli load` / `cli check` 退出码正确 | 失败返 0 即红 |
 | 6 | Godot `--editor-smoke`（含 `--editor-debug`）摘要行 + 退出码 0 | 无摘要或非 0 即红 |
 
+> 执行面：`pwsh tools/run-editor-smoke.ps1 -GodotConsole <godot console 路径>`——一次跑齐 CLI 与 Godot 两条入口，逐条断言退出码与摘要行（脚本说明 → `tools/README.md`）。判据 5 / 6 的实际执行点即本脚本。
+
 ## 十、分阶段
 
 | 阶段 | 内容 | 前置 |

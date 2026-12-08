@@ -28,6 +28,10 @@ namespace Keel_Editor
         /// 最近一次高亮的命中实例数（0 = 无高亮）——冒烟断言读它，与面板统计独立计算。
         /// </summary>
         private int _last_highlight_count;
+        /// <summary>
+        /// debug 区域——三层勾选的唯一界面入口，变更经本类转给视口。
+        /// </summary>
+        private EDG_Region_Debug _debug = null!;
 
         /// <summary>
         /// 引擎就绪——装载工作区 → 配置视口 → 接线类型面板 → 按需跑冒烟。
@@ -51,6 +55,13 @@ namespace Keel_Editor
             pick.Bind_World(_world);
             EDG_Region_Status status = GetNode<EDG_Region_Status>("EDG_Panel_Host/EDG_Region_Status");
             status.Bind_Workspace(Workspace);
+            _debug = GetNode<EDG_Region_Debug>("EDG_Panel_Host/EDG_Region_Debug");
+            _debug.Layers_Changed += On_Debug_Layers_Changed;
+            if (Has_User_Arg("--editor-debug") == true)
+            {
+                _debug.Set_Layers(true, true, true);
+                On_Debug_Layers_Changed();
+            }
             if (Has_User_Arg("--editor-smoke") == true)
             {
                 Run_Smoke(types, pick, status);
@@ -252,6 +263,81 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 两包指纹相同（疑似串用）";
             }
+            (bool db0, bool dr0, bool dh0) = _world.Get_Debug_Visible();
+            if (db0 == true || dr0 == true || dh0 == true)
+            {
+                pass = false;
+                detail = detail + " ｜ debug 层默认应为关";
+            }
+            _debug.Set_Layers(true, true, true);
+            On_Debug_Layers_Changed();
+            (bool db1, bool dr1, bool dh1) = _world.Get_Debug_Visible();
+            if (db1 == false || dr1 == false || dh1 == false)
+            {
+                pass = false;
+                detail = detail + " ｜ debug 三层未全开";
+            }
+            (int debug_blocks, int debug_radii, int debug_heights) = _world.Get_Debug_Counts();
+            if (debug_blocks <= 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 阻挡格零实例";
+            }
+            if (debug_radii <= 0 || debug_radii > deco.Count)
+            {
+                pass = false;
+                detail = detail + " ｜ 半径层实例数异常 " + debug_radii;
+            }
+            if (debug_heights <= 0 || debug_heights > deco.Count)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度层实例数异常 " + debug_heights;
+            }
+            Color block_color = Read_Layer_Color("EDG_World_Blocks");
+            Color radius_color = Read_Layer_Color("EDG_World_Radii");
+            Color height_color = Read_Layer_Color("EDG_World_Heights");
+            if (Is_Same_Rgb(block_color, EDG_Colors.Debug_Block) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 阻挡层色不符";
+            }
+            if (Is_Same_Rgb(radius_color, EDG_Colors.Debug_Radius) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 半径层色不符（应为硬对照色）";
+            }
+            if (Is_Same_Rgb(height_color, EDG_Colors.Debug_Height) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度层色不符（应为软对照色）";
+            }
+            if (Is_Same_Rgb(radius_color, height_color) == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 半径与高度同色（软硬未分色）";
+            }
+            _debug.Set_Layers(true, false, false);
+            On_Debug_Layers_Changed();
+            (bool db2, bool dr2, bool dh2) = _world.Get_Debug_Visible();
+            if (db2 == false || dr2 == true || dh2 == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 分层开关不独立";
+            }
+            _debug.Set_Layers(false, false, false);
+            On_Debug_Layers_Changed();
+            (bool db3, bool dr3, bool dh3) = _world.Get_Debug_Visible();
+            if (db3 == true || dr3 == true || dh3 == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 全关后仍有层可见";
+            }
+            (bool ub, bool ur, bool uh) = _debug.Get_Layers();
+            if (ub == true || ur == true || uh == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 界面勾选未随视口复位";
+            }
             string verdict = "FAIL";
             if (pass == true)
             {
@@ -263,7 +349,8 @@ namespace Keel_Editor
                 + " ｜ 拖拽位移 " + drag_moved.ToString("0.###")
                 + " ｜ 缩放位移 " + zoom_moved.ToString("0.###")
                 + " ｜ 拾取 " + pick_text
-                + " ｜ 状态 " + status_line + detail);
+                + " ｜ 状态 " + status_line
+                + " ｜ debug 阻挡 " + debug_blocks + " 半径 " + debug_radii + " 高度 " + debug_heights + detail);
             ProcessMode = ProcessModeEnum.Disabled;
             if (pass == true)
             {
@@ -271,6 +358,77 @@ namespace Keel_Editor
                 return;
             }
             GetTree().Quit(1);
+        }
+        /// <summary>
+        /// debug 勾选变更——界面是唯一入口，视口只认这里转过去的最终状态（命令行初态走同一出口）。
+        /// </summary>
+        private void On_Debug_Layers_Changed()
+        {
+            (bool blocks, bool radii, bool heights) = _debug.Get_Layers();
+            _world.Set_Debug_Layers(blocks, radii, heights);
+            GD.Print("debug 开关 ｜ 阻挡 " + Debug_State_Text(blocks)
+                + " ｜ 半径 " + Debug_State_Text(radii)
+                + " ｜ 高度 " + Debug_State_Text(heights));
+        }
+        /// <summary>
+        /// 开关态文本——日志与冒烟共用同一写法。
+        /// </summary>
+        /// <param name="value">勾选态。</param>
+        /// <returns>「开」或「关」。</returns>
+        private static string Debug_State_Text(bool value)
+        {
+            if (value == true)
+            {
+                return "开";
+            }
+            return "关";
+        }
+        /// <summary>
+        /// 读对照层实际提交的材质色——从节点 Multimesh 的网格材质取，读的是真提交数据。
+        /// </summary>
+        /// <param name="node_name">世界节点名（EDG_World 子节点）。</param>
+        /// <returns>反照率色；链路缺失时返回全零（会被判据判红）。</returns>
+        private Color Read_Layer_Color(string node_name)
+        {
+            MultiMeshInstance3D node = _world.GetNode<MultiMeshInstance3D>(node_name);
+            MultiMesh? mesh = node.Multimesh;
+            if (mesh == null)
+            {
+                return new Color(0.0f, 0.0f, 0.0f, 0.0f);
+            }
+            Mesh? shape = mesh.Mesh;
+            if (shape == null)
+            {
+                return new Color(0.0f, 0.0f, 0.0f, 0.0f);
+            }
+            PrimitiveMesh? primitive = shape as PrimitiveMesh;
+            if (primitive == null)
+            {
+                return new Color(0.0f, 0.0f, 0.0f, 0.0f);
+            }
+            StandardMaterial3D? material = primitive.Material as StandardMaterial3D;
+            if (material == null)
+            {
+                return new Color(0.0f, 0.0f, 0.0f, 0.0f);
+            }
+            return material.AlbedoColor;
+        }
+        /// <summary>
+        /// 比两色 RGB（忽略 alpha）——影子淡入淡出的透明度不影响分色判据。
+        /// </summary>
+        /// <param name="left">左色。</param>
+        /// <param name="right">右色。</param>
+        /// <returns>RGB 相同返回 true。</returns>
+        private static bool Is_Same_Rgb(Color left, Color right)
+        {
+            float dr = System.Math.Abs(left.R - right.R);
+            float dg = System.Math.Abs(left.G - right.G);
+            float db = System.Math.Abs(left.B - right.B);
+            if (dr > 0.01f || dg > 0.01f || db > 0.01f)
+            {
+                return false;
+            }
+            return true;
         }
 
         /// <summary>

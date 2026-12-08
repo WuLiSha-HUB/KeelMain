@@ -68,6 +68,42 @@ namespace Keel_Editor
         /// </summary>
         private MultiMesh? _deco_mesh;
         /// <summary>
+        /// 阻挡格对照层节点——MultiMesh 承载全部阻挡格薄片。
+        /// </summary>
+        private MultiMeshInstance3D _blocks = null!;
+        /// <summary>
+        /// 半径圆柱对照层节点。
+        /// </summary>
+        private MultiMeshInstance3D _radii = null!;
+        /// <summary>
+        /// 高度线框对照层节点。
+        /// </summary>
+        private MultiMeshInstance3D _heights = null!;
+        /// <summary>
+        /// 阻挡格已提交实例数——冒烟据此区分「层关」与「层开但零实例」。
+        /// </summary>
+        private int _block_placed;
+        /// <summary>
+        /// 半径圆盘已提交实例数。
+        /// </summary>
+        private int _radius_placed;
+        /// <summary>
+        /// 高度立柱已提交实例数。
+        /// </summary>
+        private int _height_placed;
+        /// <summary>
+        /// 阻挡层当前可见态。
+        /// </summary>
+        private bool _blocks_on;
+        /// <summary>
+        /// 半径层当前可见态。
+        /// </summary>
+        private bool _radii_on;
+        /// <summary>
+        /// 高度层当前可见态。
+        /// </summary>
+        private bool _heights_on;
+        /// <summary>
         /// 每个实例槽位的类型号——高亮按类型号筛选。
         /// </summary>
         private int[] _deco_type_ids = Array.Empty<int>();
@@ -96,6 +132,9 @@ namespace Keel_Editor
             _camera = GetNode<Camera3D>("EDG_World_Camera");
             _ground = GetNode<MeshInstance3D>("EDG_World_Ground");
             _decos = GetNode<MultiMeshInstance3D>("EDG_World_Decos");
+            _blocks = GetNode<MultiMeshInstance3D>("EDG_World_Blocks");
+            _radii = GetNode<MultiMeshInstance3D>("EDG_World_Radii");
+            _heights = GetNode<MultiMeshInstance3D>("EDG_World_Heights");
         }
 
         /// <summary>
@@ -123,6 +162,7 @@ namespace Keel_Editor
             Build_Camera();
             Build_Ground(map);
             Build_Decos(workspace);
+            Build_Debug(workspace);
             GD.Print("视口已配置 ｜ 格 " + map.Size_X + "×" + map.Size_Y
                 + " ｜ 世界 " + _world_x.ToString("0.###") + "×" + _world_y.ToString("0.###"));
             Print_Height_Range(map);
@@ -652,6 +692,216 @@ namespace Keel_Editor
             {
                 GD.PushWarning("缺失资产 ｜ " + pair.Key + " ｜ " + missing_paths[pair.Key] + " ｜ 实例 " + pair.Value);
             }
+        }
+        /// <summary>
+        /// 构建三层 debug 对照几何——按地图碰撞位图与类型参数装配，默认全部隐藏。
+        /// 事实来源口径 → docs/asset-spec.md §八；E1 的半径取类型参数（声明对照，非碰撞验证）。
+        /// </summary>
+        /// <param name="workspace">编辑器工作区。</param>
+        private void Build_Debug(ED_Workspace workspace)
+        {
+            Build_Blocks();
+            Build_Radius_Layer(workspace);
+            Build_Height_Layer(workspace);
+            _blocks_on = false;
+            _radii_on = false;
+            _heights_on = false;
+            _blocks.Visible = false;
+            _radii.Visible = false;
+            _heights.Visible = false;
+            GD.Print("debug 对照层 ｜ 阻挡 " + _block_placed + " ｜ 半径 " + _radius_placed + " ｜ 高度 " + _height_placed
+                + " ｜ 默认隐藏 ｜ 半径取类型参数（声明对照，非碰撞验证）");
+        }
+        /// <summary>
+        /// 阻挡格层——事实来源 = 地图碰撞位图；每格一张贴地薄片，格宽按 <see cref="I_Map.Cell_Size"/> 换算。
+        /// </summary>
+        private void Build_Blocks()
+        {
+            MultiMesh mesh = new MultiMesh();
+            mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
+            mesh.Mesh = EDG_Debug_Shapes.Build_Block_Mesh();
+            mesh.CustomAabb = Build_Bounds();
+            I_Map? map = _map;
+            if (map == null)
+            {
+                mesh.InstanceCount = 0;
+                _blocks.Multimesh = mesh;
+                _block_placed = 0;
+                return;
+            }
+            int total = 0;
+            for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
+            {
+                for (int gx = 0; gx < map.Size_X; gx = gx + 1)
+                {
+                    if (map.Is_Solid(gx, gy) == true)
+                    {
+                        total = total + 1;
+                    }
+                }
+            }
+            mesh.InstanceCount = total;
+            float cell = (float)map.Cell_Size / Fixed_Per_Unit;
+            int placed = 0;
+            for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
+            {
+                for (int gx = 0; gx < map.Size_X; gx = gx + 1)
+                {
+                    if (map.Is_Solid(gx, gy) == false)
+                    {
+                        continue;
+                    }
+                    Vector3 center = Get_World_Of_Cell(gx, gy);
+                    Basis basis = Basis.Identity.Scaled(new Vector3(cell, 1.0f, cell));
+                    Vector3 origin = new Vector3(center.X, center.Y + EDG_Debug_Shapes.Block_Lift, center.Z);
+                    mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
+                    placed = placed + 1;
+                }
+            }
+            mesh.VisibleInstanceCount = placed;
+            _blocks.Multimesh = mesh;
+            _block_placed = placed;
+        }
+        /// <summary>
+        /// 半径圆柱层——E1 取类型参数 radius（声明对照）；位置 / 缩放与装饰物占位同口径。
+        /// </summary>
+        /// <param name="workspace">编辑器工作区。</param>
+        private void Build_Radius_Layer(ED_Workspace workspace)
+        {
+            MultiMesh mesh = new MultiMesh();
+            mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
+            mesh.Mesh = EDG_Debug_Shapes.Build_Radius_Mesh();
+            mesh.CustomAabb = Build_Bounds();
+            I_Deco_Set set = workspace.Runtime.Deco_Set;
+            I_Entity_Set entities = workspace.Runtime.Entity_Set;
+            int count = set.Count;
+            int total = 0;
+            for (int i = 0; i < count; i = i + 1)
+            {
+                Deco_Instance? probe = set.Get_Instance(i);
+                if (probe == null)
+                {
+                    continue;
+                }
+                if (entities.Get_Long(probe.Value.Type_Id, "radius") > 0)
+                {
+                    total = total + 1;
+                }
+            }
+            mesh.InstanceCount = total;
+            int placed = 0;
+            for (int i = 0; i < count; i = i + 1)
+            {
+                Deco_Instance? probe = set.Get_Instance(i);
+                if (probe == null)
+                {
+                    continue;
+                }
+                Deco_Instance item = probe.Value;
+                long radius = entities.Get_Long(item.Type_Id, "radius");
+                if (radius <= 0)
+                {
+                    continue;
+                }
+                float engine_radius = (float)radius / Fixed_Per_Unit;
+                float scale = (float)item.Scale / 1000.0f;
+                float center_x = (float)item.X / Fixed_Per_Unit - _half_x;
+                float center_z = (float)item.Y / Fixed_Per_Unit - _half_y;
+                float ground_y = (float)item.Z / Fixed_Per_Unit * Height_Visual_Scale;
+                Basis basis = Basis.Identity.Scaled(new Vector3(engine_radius * scale, 1.0f, engine_radius * scale));
+                Vector3 origin = new Vector3(center_x, ground_y + EDG_Debug_Shapes.Radius_Lift, center_z);
+                mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
+                placed = placed + 1;
+            }
+            mesh.VisibleInstanceCount = placed;
+            _radii.Multimesh = mesh;
+            _radius_placed = placed;
+        }
+        /// <summary>
+        /// 高度线框层——取类型参数 height（软对照：逻辑侧从不消费）；细立柱自地面到总高。
+        /// </summary>
+        /// <param name="workspace">编辑器工作区。</param>
+        private void Build_Height_Layer(ED_Workspace workspace)
+        {
+            MultiMesh mesh = new MultiMesh();
+            mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
+            mesh.Mesh = EDG_Debug_Shapes.Build_Height_Mesh();
+            mesh.CustomAabb = Build_Bounds();
+            I_Deco_Set set = workspace.Runtime.Deco_Set;
+            I_Entity_Set entities = workspace.Runtime.Entity_Set;
+            int count = set.Count;
+            int total = 0;
+            for (int i = 0; i < count; i = i + 1)
+            {
+                Deco_Instance? probe = set.Get_Instance(i);
+                if (probe == null)
+                {
+                    continue;
+                }
+                if (entities.Get_Long(probe.Value.Type_Id, "height") > 0)
+                {
+                    total = total + 1;
+                }
+            }
+            mesh.InstanceCount = total;
+            int placed = 0;
+            for (int i = 0; i < count; i = i + 1)
+            {
+                Deco_Instance? probe = set.Get_Instance(i);
+                if (probe == null)
+                {
+                    continue;
+                }
+                Deco_Instance item = probe.Value;
+                long height = entities.Get_Long(item.Type_Id, "height");
+                if (height <= 0)
+                {
+                    continue;
+                }
+                float engine_height = (float)height / Fixed_Per_Unit;
+                float scale = (float)item.Scale / 1000.0f;
+                float center_x = (float)item.X / Fixed_Per_Unit - _half_x;
+                float center_z = (float)item.Y / Fixed_Per_Unit - _half_y;
+                float ground_y = (float)item.Z / Fixed_Per_Unit * Height_Visual_Scale;
+                Basis basis = Basis.Identity.Scaled(new Vector3(EDG_Debug_Shapes.Pole_Radius, engine_height * scale, EDG_Debug_Shapes.Pole_Radius));
+                Vector3 origin = new Vector3(center_x, ground_y + engine_height * scale * 0.5f, center_z);
+                mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
+                placed = placed + 1;
+            }
+            mesh.VisibleInstanceCount = placed;
+            _heights.Multimesh = mesh;
+            _height_placed = placed;
+        }
+        /// <summary>
+        /// 设置三层可见态——命令行初态与界面勾选走同一出口，逐层独立可关。
+        /// </summary>
+        /// <param name="blocks">阻挡格层。</param>
+        /// <param name="radii">半径圆柱层。</param>
+        /// <param name="heights">高度线框层。</param>
+        public void Set_Debug_Layers(bool blocks, bool radii, bool heights)
+        {
+            _blocks_on = blocks;
+            _radii_on = radii;
+            _heights_on = heights;
+            _blocks.Visible = blocks;
+            _radii.Visible = radii;
+            _heights.Visible = heights;
+        }
+        /// <summary>
+        /// 三层当前可见态——冒烟断言读它，与节点 Visible 双面核对。
+        /// </summary>
+        /// <returns>三层可见态。</returns>
+        public (bool Blocks, bool Radii, bool Heights) Get_Debug_Visible()
+        {
+            return (_blocks_on, _radii_on, _heights_on);
+        }
+        /// <summary>
+        /// 三层已提交实例数——区分「层关」与「层开但零实例」。
+        /// </summary>
+        /// <returns>三层实例数。</returns>
+        public (int Blocks, int Radii, int Heights) Get_Debug_Counts()
+        {
+            return (_block_placed, _radius_placed, _height_placed);
         }
         /// <summary>
         /// 高亮某类型的全部摆放实例——其余实例恢复原色；返回命中的实例数（0 即该类型无摆放实例）。
