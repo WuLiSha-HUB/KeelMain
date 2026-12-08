@@ -10,7 +10,7 @@ namespace Keel_Editor_Core
     /// 🔴 只装载数据，不构造内核实例：本类不得出现 `K_Core` / `Open_Session` / `Create_*`
     /// （门禁由 `cli check` 做引用扫描，见 docs/editor.md §三）。
     /// </summary>
-    public sealed class EDC_Workspace
+    public sealed class ED_Workspace
     {
         /// <summary>
         /// 运行环境——进程级装载器（地图 / 数据集 / 装饰物）。
@@ -61,7 +61,7 @@ namespace Keel_Editor_Core
         /// <param name="loaded">是否全部装载成功。</param>
         /// <param name="last_error">诊断。</param>
         /// <param name="deco_type_mismatch_count">装饰物类型号不匹配条数。</param>
-        private EDC_Workspace(KRT_Runtime runtime, string data_dir, bool loaded, string last_error, int deco_type_mismatch_count)
+        private ED_Workspace(KRT_Runtime runtime, string data_dir, bool loaded, string last_error, int deco_type_mismatch_count)
         {
             Runtime = runtime;
             Data_Dir = data_dir;
@@ -74,13 +74,13 @@ namespace Keel_Editor_Core
         /// 按默认规则装载三包——自可执行目录上溯找 `Data/`。
         /// </summary>
         /// <returns>工作区（可能未就绪，看 <see cref="Loaded"/> 与 <see cref="Last_Error"/>）。</returns>
-        public static EDC_Workspace Load_Default()
+        public static ED_Workspace Load_Default()
         {
-            string? data_dir = EDC_Data_Locator.Find_Data_Dir();
+            string? data_dir = ED_Data_Locator.Find_Data_Dir();
             if (data_dir == null)
             {
                 KRT_Runtime runtime = new KRT_Runtime(false);
-                return new EDC_Workspace(runtime, string.Empty, false, "未找到数据目录 " + EDC_Data_Locator.Data_Dir_Name, 0);
+                return new ED_Workspace(runtime, string.Empty, false, "未找到数据目录 " + ED_Data_Locator.Data_Dir_Name, 0);
             }
             return Load_From(data_dir);
         }
@@ -90,22 +90,22 @@ namespace Keel_Editor_Core
         /// </summary>
         /// <param name="data_dir">数据目录绝对路径。</param>
         /// <returns>工作区（可能未就绪，看 <see cref="Loaded"/> 与 <see cref="Last_Error"/>）。</returns>
-        public static EDC_Workspace Load_From(string data_dir)
+        public static ED_Workspace Load_From(string data_dir)
         {
             KRT_Runtime runtime = new KRT_Runtime(false);
             if (string.IsNullOrEmpty(data_dir) == true || System.IO.Directory.Exists(data_dir) == false)
             {
-                return new EDC_Workspace(runtime, data_dir ?? string.Empty, false, "数据目录不存在 ｜ " + data_dir, 0);
+                return new ED_Workspace(runtime, data_dir ?? string.Empty, false, "数据目录不存在 ｜ " + data_dir, 0);
             }
             string dir = data_dir;
             StringBuilder errors = new StringBuilder();
             bool loaded = true;
 
-            string? entity_path = Path_Or_Null(dir, EDC_Data_Locator.Entity_File_Name);
+            string? entity_path = Path_Or_Null(dir, ED_Data_Locator.Entity_File_Name);
             if (entity_path == null)
             {
                 loaded = false;
-                Append_Error(errors, "实体数据集不存在 ｜ " + EDC_Data_Locator.Entity_File_Name);
+                Append_Error(errors, "实体数据集不存在 ｜ " + ED_Data_Locator.Entity_File_Name);
             }
             else if (runtime.Load_Entity_Set(entity_path) == false)
             {
@@ -113,11 +113,11 @@ namespace Keel_Editor_Core
                 Append_Error(errors, runtime.Entity_Last_Error);
             }
 
-            string? map_path = Path_Or_Null(dir, EDC_Data_Locator.Map_File_Name);
+            string? map_path = Path_Or_Null(dir, ED_Data_Locator.Map_File_Name);
             if (map_path == null)
             {
                 loaded = false;
-                Append_Error(errors, "地图不存在 ｜ " + EDC_Data_Locator.Map_File_Name);
+                Append_Error(errors, "地图不存在 ｜ " + ED_Data_Locator.Map_File_Name);
             }
             else if (runtime.Load_Map(map_path) == false)
             {
@@ -125,11 +125,11 @@ namespace Keel_Editor_Core
                 Append_Error(errors, runtime.Map_Last_Error);
             }
 
-            string? deco_path = Path_Or_Null(dir, EDC_Data_Locator.Deco_File_Name);
+            string? deco_path = Path_Or_Null(dir, ED_Data_Locator.Deco_File_Name);
             if (deco_path == null)
             {
                 loaded = false;
-                Append_Error(errors, "装饰物不存在 ｜ " + EDC_Data_Locator.Deco_File_Name);
+                Append_Error(errors, "装饰物不存在 ｜ " + ED_Data_Locator.Deco_File_Name);
             }
             else if (runtime.Load_Deco_Set(deco_path) == false)
             {
@@ -142,7 +142,7 @@ namespace Keel_Editor_Core
             {
                 Append_Error(errors, "装饰物类型号不匹配 " + mismatch + " 条（deco_base.bin 与 entity_base.txt 不同批）");
             }
-            return new EDC_Workspace(runtime, data_dir, loaded, errors.ToString(), mismatch);
+            return new ED_Workspace(runtime, data_dir, loaded, errors.ToString(), mismatch);
         }
 
         /// <summary>
@@ -213,7 +213,7 @@ namespace Keel_Editor_Core
         public string Get_Summary()
         {
             StringBuilder builder = new StringBuilder();
-            builder.Append("keel_editor " + EDC_App_Info.Get_Version() + " ｜ 协议 " + KRT_Text.Protocol_Text + "\n");
+            builder.Append("keel_editor " + ED_App_Info.Get_Version() + " ｜ 协议 " + KRT_Text.Protocol_Text + "\n");
             builder.Append("数据目录: " + Data_Dir + "\n");
             builder.Append("实体数据集: 类型 " + Runtime.Entity_Set.Type_Count
                 + " ｜ 资产 " + Runtime.Entity_Set.Asset_Count

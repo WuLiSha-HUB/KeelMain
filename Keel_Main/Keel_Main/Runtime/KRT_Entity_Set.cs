@@ -302,6 +302,19 @@ namespace Keel_Main
             }
             return row.Asset_Id;
         }
+        /// <summary>
+        /// 按序号取资产号——供 `dump` 遍历资产表（资产号不保证连续）。
+        /// </summary>
+        /// <param name="index">资产序号（0 起，文件顺序）。</param>
+        /// <returns>资产号；越界返回 0。</returns>
+        public int Get_Asset_Id_At(int index)
+        {
+            if (index < 0 || index >= _assets.Count)
+            {
+                return 0;
+            }
+            return _assets[index].Asset_Id;
+        }
 
         /// <summary>
         /// 取资产键。
@@ -362,6 +375,46 @@ namespace Keel_Main
                 return string.Empty;
             }
             return row.Params[index].Key;
+        }
+        /// <summary>
+        /// 按序号取参数类型字符——供 `list` / `dump` 选择取值入口。
+        /// </summary>
+        /// <param name="type_id">类型号。</param>
+        /// <param name="index">参数序号（0 起，文件顺序）。</param>
+        /// <returns>类型字符（`l` / `i` / `b` / `s`）；越界返回空串。</returns>
+        public string Get_Param_Kind(int type_id, int index)
+        {
+            Type_Row? row = Find_Type_Row(type_id);
+            if (row == null || index < 0 || index >= row.Params.Count)
+            {
+                return string.Empty;
+            }
+            return Kind_Text(row.Params[index].Kind);
+        }
+        /// <summary>
+        /// 类型字符常量的文本形态。
+        /// </summary>
+        /// <param name="kind">类型字符常量。</param>
+        /// <returns>单字符文本；未知为空串。</returns>
+        private static string Kind_Text(int kind)
+        {
+            if (kind == Param_Kind_Long)
+            {
+                return "l";
+            }
+            if (kind == Param_Kind_Int)
+            {
+                return "i";
+            }
+            if (kind == Param_Kind_Bool)
+            {
+                return "b";
+            }
+            if (kind == Param_Kind_Str)
+            {
+                return "s";
+            }
+            return string.Empty;
         }
 
         /// <summary>

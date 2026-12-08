@@ -12,7 +12,7 @@ namespace Keel_Editor_Core
     /// 实例类型号重映射到新类型号（`docs/entity-set.md` §七）。
     /// 🔴 破坏性：覆盖写两个文件——调用方须先备份（CLI 命令会提示）。
     /// </summary>
-    public static class EDC_Deco_Migrator
+    public static class ED_Deco_Migrator
     {
         /// <summary>
         /// 旧类型行段标题——迁移后该段应消失。
@@ -65,8 +65,8 @@ namespace Keel_Editor_Core
                 result.Message = "数据目录不存在 ｜ " + data_dir;
                 return result;
             }
-            string deco_path = Path.Combine(data_dir, EDC_Data_Locator.Deco_File_Name);
-            string entity_path = Path.Combine(data_dir, EDC_Data_Locator.Entity_File_Name);
+            string deco_path = Path.Combine(data_dir, ED_Data_Locator.Deco_File_Name);
+            string entity_path = Path.Combine(data_dir, ED_Data_Locator.Entity_File_Name);
             if (File.Exists(deco_path) == false)
             {
                 result.Message = "装饰物文件不存在 ｜ " + deco_path;

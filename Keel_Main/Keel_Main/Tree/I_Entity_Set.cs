@@ -118,6 +118,13 @@
         int Get_Asset_Id(int type_id);
 
         /// <summary>
+        /// 按序号取资产号——供 `dump` 遍历资产表（资产号不保证连续）。
+        /// </summary>
+        /// <param name="index">资产序号（0 起，文件顺序）。</param>
+        /// <returns>资产号；越界返回 0。</returns>
+        int Get_Asset_Id_At(int index);
+
+        /// <summary>
         /// 取资产键。
         /// </summary>
         /// <param name="asset_id">资产号。</param>
@@ -145,6 +152,14 @@
         /// <param name="index">参数序号（0 起，文件顺序）。</param>
         /// <returns>参数键；越界返回空串。</returns>
         string Get_Param_Key(int type_id, int index);
+
+        /// <summary>
+        /// 按序号取参数类型字符——供 `list` / `dump` 选择取值入口。
+        /// </summary>
+        /// <param name="type_id">类型号。</param>
+        /// <param name="index">参数序号（0 起，文件顺序）。</param>
+        /// <returns>类型字符（`l` / `i` / `b` / `s`）；越界返回空串。</returns>
+        string Get_Param_Kind(int type_id, int index);
 
         /// <summary>
         /// 参数是否存在。

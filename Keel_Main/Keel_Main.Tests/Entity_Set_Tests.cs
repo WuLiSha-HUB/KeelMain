@@ -89,6 +89,49 @@ namespace Keel_Main.Tests
             Assert.Equal(0L, set!.Get_Long(1, "block"));
             Assert.Contains("类型字符不符", set.Last_Error);
         }
+        /// <summary>
+        /// 参数类型字符——四种类型字符各一条，越界给空串。
+        /// </summary>
+        [Fact]
+        public void Get_Param_Kind_Should_Report_Four_Kinds()
+        {
+            string text = Head()
+                + "#EntitySet\nName:k\nNext_Type_Id:2\n"
+                + "#Assets\n"
+                + "#Types\n1:test_buff|buff|0\n"
+                + "#Params\n"
+                + "1:1|mod_target|s|hp_max\n1:2|mod_op|s|add\n1:3|default_value|l|0\n"
+                + "1:4|duration_ms|i|0\n1:5|stack_max|i|1\n1:6|dispellable|b|true\n";
+            string error;
+            KRT_Entity_Set? set = KRT_Entity_Set.Load(Utf8(text), "entity.txt", null, out error);
+            Assert.True(set != null, error);
+            Assert.Equal("s", set!.Get_Param_Kind(1, 0));
+            Assert.Equal("l", set.Get_Param_Kind(1, 2));
+            Assert.Equal("i", set.Get_Param_Kind(1, 3));
+            Assert.Equal("b", set.Get_Param_Kind(1, 5));
+            Assert.Equal(string.Empty, set.Get_Param_Kind(1, 6));
+            Assert.Equal(string.Empty, set.Get_Param_Kind(2, 0));
+        }
+        /// <summary>
+        /// 资产按序号取号——资产号不保证连续，越界给 0。
+        /// </summary>
+        [Fact]
+        public void Get_Asset_Id_At_Should_Walk_Asset_Table()
+        {
+            string text = Head()
+                + "#EntitySet\nName:a\nNext_Type_Id:2\n"
+                + "#Assets\n3:first|res://a.tscn\n7:second|\n"
+                + "#Types\n1:tree|breakable|3\n"
+                + "#Params\n1:1|radius|l|1000\n1:2|height|l|2000\n1:3|hp_max|l|3000\n1:4|block|b|false\n";
+            string error;
+            KRT_Entity_Set? set = KRT_Entity_Set.Load(Utf8(text), "entity.txt", null, out error);
+            Assert.True(set != null, error);
+            Assert.Equal(2, set!.Asset_Count);
+            Assert.Equal(3, set.Get_Asset_Id_At(0));
+            Assert.Equal(7, set.Get_Asset_Id_At(1));
+            Assert.Equal(0, set.Get_Asset_Id_At(2));
+            Assert.Equal(0, set.Get_Asset_Id_At(-1));
+        }
 
         /// <summary>
         /// 类型号重复——整包拒绝。

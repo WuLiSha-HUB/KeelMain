@@ -7,12 +7,22 @@ namespace Keel_Editor_Core
     /// 数据目录定位器——自可执行目录上溯查找仓库 `Data/`，规则与 TG 侧一致（最多 10 层）。
     /// 编辑器三个入口（CLI / GUI / 测试）共用本定位，不各写一份上溯逻辑。
     /// </summary>
-    public static class EDC_Data_Locator
+    public static class ED_Data_Locator
     {
         /// <summary>
         /// 数据目录名——仓库根的 `Data/`。
         /// </summary>
         public const string Data_Dir_Name = "Data";
+
+        /// <summary>
+        /// 本工程文件名——上溯定位门禁扫描的源码目录用。
+        /// </summary>
+        public const string Core_Project_File_Name = "Keel_Editor_Core.csproj";
+
+        /// <summary>
+        /// 本工程目录名——CLI 与 Core 是兄弟工程，源码目录只出现在上溯链的兄弟位置。
+        /// </summary>
+        private const string Core_Dir_Name = "Keel_Editor_Core";
 
         /// <summary>
         /// 自可执行目录向上溯的层数上限。
@@ -76,6 +86,37 @@ namespace Keel_Editor_Core
                 return null;
             }
             return path;
+        }
+
+        /// <summary>
+        /// 查找 Core 源码目录——门禁扫描的输入面。
+        /// 自可执行目录上溯，每层探测两种落点：本层即工程目录，或本层的子目录 `Keel_Editor_Core`
+        /// （CLI 与 Core 是兄弟工程——可执行目录在 CLI 的 bin 下，源码目录只出现在上溯链的兄弟位置）。
+        /// </summary>
+        /// <returns>目录绝对路径；dll 形态或上溯超限时为 null。</returns>
+        public static string? Find_Core_Source_Dir()
+        {
+            string dir = AppContext.BaseDirectory;
+            for (int i = 0; i < Upward_Limit; i = i + 1)
+            {
+                string candidate = Path.Combine(dir, Core_Project_File_Name);
+                if (File.Exists(candidate) == true)
+                {
+                    return dir;
+                }
+                candidate = Path.Combine(dir, Core_Dir_Name, Core_Project_File_Name);
+                if (File.Exists(candidate) == true)
+                {
+                    return Path.Combine(dir, Core_Dir_Name);
+                }
+                DirectoryInfo? parent = Directory.GetParent(dir);
+                if (parent == null)
+                {
+                    break;
+                }
+                dir = parent.FullName;
+            }
+            return null;
         }
     }
 }

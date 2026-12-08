@@ -72,7 +72,7 @@
 ## 六、占位生成器（一套实现，两种用法）
 
 ```
-ED_Debug_Shapes / 同类：按 (类别, radius, height) 生成几何
+EDG_Debug_Shapes / 同类：按 (类别, radius, height) 生成几何
   ├─ 用法 A：资产缺失 → 半透明 + 类别色（占位替代）
   └─ 用法 B：debug 开启 → 叠加在真实资产之上（事实对照层）
 ```
