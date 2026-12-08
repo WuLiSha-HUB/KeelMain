@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- Keel_Editor 项目级构建属性：引入仓库根公共属性，自设版本。
+       三个工程（Core / Cli / GUI）共用本文件——它们同属一条工具版本线，
+       与 Keel_Main / Console / TG_Game / TG_View 四条线并列独立。 -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- 独立版本线：编辑器工具（数据面 + 控制台入口 + Godot 界面同版本演进） -->
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+</Project>

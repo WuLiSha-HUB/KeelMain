@@ -400,5 +400,25 @@
         /// 标题名：装饰物类型段（每行一种类型）。
         /// </summary>
         public const string Title_Deco_Types = "Deco_Types";
+
+        /// <summary>
+        /// 载体种类：实体数据集（七类共用类型表 · docs/entity-set.md）。
+        /// </summary>
+        public const string Kind_Entity_Set = "Entity_Set";
+
+        /// <summary>
+        /// 标题名：实体数据集头段（名称与类型号水位）。
+        /// </summary>
+        public const string Title_Entity_Set = "EntitySet";
+
+        /// <summary>
+        /// 标题名：资产段（跨类共享资产——资产号:资产键|资源路径）。
+        /// </summary>
+        public const string Title_Assets = "Assets";
+
+        /// <summary>
+        /// 键名：下一个可用类型号（实体数据集头段 · 删除不复用）。
+        /// </summary>
+        public const string Next_Type_Id_Key = "Next_Type_Id";
     }
 }

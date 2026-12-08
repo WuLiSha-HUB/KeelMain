@@ -35,6 +35,26 @@ namespace Keel_Main
         private string _map_error;
 
         /// <summary>
+        /// 装饰物集合——进程级共享的世界外观摆放物；未装载时为空集。
+        /// </summary>
+        private KRT_Deco_Set _deco_set;
+
+        /// <summary>
+        /// 最近一次装饰物装载的失败原因——成功时为空串。
+        /// </summary>
+        private string _deco_error;
+
+        /// <summary>
+        /// 实体数据集——进程级共享的七类类型表。
+        /// </summary>
+        private KRT_Entity_Set _entity_set;
+
+        /// <summary>
+        /// 最近一次实体数据集装载的失败原因——成功时为空串。
+        /// </summary>
+        private string _entity_error;
+
+        /// <summary>
         /// 构造运行环境——取真实文件 IO。
         /// </summary>
         /// <param name="observation">会话默认是否接入观测网络。</param>
@@ -54,6 +74,10 @@ namespace Keel_Main
             _data_set = new KRT_Data_Set(file_io, null);
             _map = KRT_Map.Create_Empty(0, 0, 1);
             _map_error = string.Empty;
+            _deco_set = KRT_Deco_Set.Create_Empty();
+            _deco_error = string.Empty;
+            _entity_set = KRT_Entity_Set.Create_Empty();
+            _entity_error = string.Empty;
         }
 
         /// <summary>
@@ -66,6 +90,8 @@ namespace Keel_Main
             KRT_Session session = new KRT_Session(_file_io, _observation, _data_set, _map);
             _data_set.Bind_Log(session.Log);
             _map.Bind_Log(session.Log);
+            _deco_set.Bind_Log(session.Log);
+            _entity_set.Bind_Log(session.Log);
             return session;
         }
 
@@ -150,6 +176,129 @@ namespace Keel_Main
             get
             {
                 return _map_error;
+            }
+        }
+
+        /// <summary>
+        /// 装载一组装饰物实例——宿主启动时调用；再次调用替换当前集合，失败时保留原集合。
+        /// 校验失败即出声并记 `Deco_Last_Error`。
+        /// </summary>
+        /// <param name="path">装饰物文件绝对路径。</param>
+        /// <returns>加载成功返回 true。</returns>
+        public bool Load_Deco_Set(string path)
+        {
+            if (string.IsNullOrEmpty(path) == true)
+            {
+                _deco_error = "装饰物加载失败 ｜ 路径为空";
+                return false;
+            }
+            if (_file_io.Exists(path) == false)
+            {
+                _deco_error = "装饰物加载失败 ｜ 文件不存在 ｜ path=" + path;
+                return false;
+            }
+            byte[] data;
+            try
+            {
+                data = _file_io.Read_Bytes(path);
+            }
+            catch (Exception ex)
+            {
+                _deco_error = "装饰物加载失败 ｜ 读取异常 ｜ path=" + path + " ｜ " + ex.Message;
+                return false;
+            }
+            string error;
+            KRT_Deco_Set? loaded = KRT_Deco_Set.Load(data, path, null, out error);
+            if (loaded == null)
+            {
+                _deco_error = error;
+                return false;
+            }
+            _deco_set = loaded;
+            _deco_error = string.Empty;
+            return true;
+        }
+
+        /// <summary>
+        /// 装饰物查询面——始终可用（未装载时为空集）。
+        /// </summary>
+        public I_Deco_Set Deco_Set
+        {
+            get
+            {
+                return _deco_set;
+            }
+        }
+
+        /// <summary>
+        /// 最近一次装饰物装载的失败原因。
+        /// </summary>
+        public string Deco_Last_Error
+        {
+            get
+            {
+                return _deco_error;
+            }
+        }
+
+        /// <summary>
+        /// 装载一份实体数据集——校验失败即出声并记 `Entity_Last_Error`，已加载的包不受影响。
+        /// </summary>
+        /// <param name="path">数据集文件绝对路径。</param>
+        /// <returns>加载成功返回 true。</returns>
+        public bool Load_Entity_Set(string path)
+        {
+            if (string.IsNullOrEmpty(path) == true)
+            {
+                _entity_error = "实体数据集加载失败 ｜ 路径为空";
+                return false;
+            }
+            if (_file_io.Exists(path) == false)
+            {
+                _entity_error = "实体数据集加载失败 ｜ 文件不存在 ｜ path=" + path;
+                return false;
+            }
+            byte[] data;
+            try
+            {
+                data = _file_io.Read_Bytes(path);
+            }
+            catch (Exception ex)
+            {
+                _entity_error = "实体数据集加载失败 ｜ 读取异常 ｜ path=" + path + " ｜ " + ex.Message;
+                return false;
+            }
+            string error;
+            KRT_Entity_Set? loaded = KRT_Entity_Set.Load(data, path, null, out error);
+            if (loaded == null)
+            {
+                _entity_error = error;
+                return false;
+            }
+            _entity_set = loaded;
+            _entity_error = string.Empty;
+            return true;
+        }
+
+        /// <summary>
+        /// 实体数据集查询面——始终可用（未装载时为空集）。
+        /// </summary>
+        public I_Entity_Set Entity_Set
+        {
+            get
+            {
+                return _entity_set;
+            }
+        }
+
+        /// <summary>
+        /// 最近一次实体数据集装载的失败原因。
+        /// </summary>
+        public string Entity_Last_Error
+        {
+            get
+            {
+                return _entity_error;
             }
         }
     }

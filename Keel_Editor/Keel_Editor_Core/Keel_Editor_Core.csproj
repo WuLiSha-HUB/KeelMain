@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 编辑器数据面（纯 C# · 🔴 零 Godot 依赖）。
+       唯一职责：装载三包 / 十三条校验 / 类型与资产查询 / JSON 导出。
+       引 Keel_Main 只为复用其格式解析器（KRT_Runtime / KRT_Map / KRT_Data_Set）——
+       不引就得另写一份，那是否决 HTML 方案的同一个理由。
+       🔴 不得构造内核实例（K_Core / Open_Session / Create_* / Tick）：门禁见 docs/editor.md §三，
+       由 `cli check` 做 cs-find_ref 扫描强制——纪律写在文档不算门禁，写进命令才算。 -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Keel_Editor_Core</RootNamespace>
+    <AssemblyName>Keel_Editor_Core</AssemblyName>
+    <!-- 数据面的 public 面即契约面：生成 XML 文档供 CLI / GUI 阅读 -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Keel_Main\Keel_Main\Keel_Main.csproj" />
+  </ItemGroup>
+
+</Project>
