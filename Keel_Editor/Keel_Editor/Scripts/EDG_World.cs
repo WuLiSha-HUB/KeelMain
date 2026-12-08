@@ -1,0 +1,840 @@
+﻿using System;
+using System.Collections.Generic;
+using Godot;
+using Keel_Editor_Core;
+using Keel_Main;
+
+namespace Keel_Editor
+{
+    /// <summary>
+    /// 编辑器视口——3D 世界容器：相机 + 地形网格（K60），装饰物与 debug 层后续挂此处。
+    /// 节点树由 Main.tscn 声明；本脚本只配资源（Mesh / Material / Texture）与静态摆放，
+    /// 运行时零建树、不改节点名。地形数据一律经 <see cref="ED_Workspace"/> 的 <see cref="I_Map"/>
+    /// 单点取值，不自行解析文件格式（格式归 Runtime，见 docs/editor.md §四）。
+    /// </summary>
+    public partial class EDG_World : Node3D
+    {
+        /// <summary>
+        /// 世界单位到引擎单位的换算——100 世界单位 = 1 米，故 100000 千分位定点 = 1 引擎单位（与 TG 侧同口径）。
+        /// </summary>
+        public const float Fixed_Per_Unit = 100000.0f;
+
+        /// <summary>
+        /// 高度的可视放大系数——地形起伏换算后不足百分之一格宽，渲染时放大便于肉眼验收。
+        /// 只影响呈现，不参与任何判定（与 TG 侧同口径）。
+        /// </summary>
+        public const float Height_Visual_Scale = 8.0f;
+
+        /// <summary>
+        /// 地面网格的显示分辨率（长边格数）——地形色与高度按显示格聚合，不为每逻辑格建面片（与 TG 侧同口径）。
+        /// </summary>
+        public const int Ground_Display_Size = 128;
+
+        /// <summary>
+        /// 世界横向宽度（引擎单位）。
+        /// </summary>
+        private float _world_x;
+
+        /// <summary>
+        /// 世界纵向宽度（引擎单位）。
+        /// </summary>
+        private float _world_y;
+
+        /// <summary>
+        /// 横向半宽（引擎单位）——逻辑原点是左下角，渲染以中心为原点。
+        /// </summary>
+        private float _half_x;
+
+        /// <summary>
+        /// 纵向半宽（引擎单位）。
+        /// </summary>
+        private float _half_y;
+
+        /// <summary>
+        /// 视口相机。
+        /// </summary>
+        private Camera3D _camera = null!;
+
+        /// <summary>
+        /// 地形网格节点。
+        /// </summary>
+        private MeshInstance3D _ground = null!;
+        /// <summary>
+        /// 装饰物实例网格节点——一个 MultiMesh 承载全部占位柱，靠 transform 表达位置、朝向与尺寸。
+        /// </summary>
+        private MultiMeshInstance3D _decos = null!;
+        /// <summary>
+        /// 已提交给节点的装饰物网格——高亮改动直接写它的实例颜色。
+        /// </summary>
+        private MultiMesh? _deco_mesh;
+        /// <summary>
+        /// 每个实例槽位的类型号——高亮按类型号筛选。
+        /// </summary>
+        private int[] _deco_type_ids = Array.Empty<int>();
+        /// <summary>
+        /// 每个实例槽位的原始颜色——取消高亮时复原。
+        /// </summary>
+        private Color[] _deco_colors = Array.Empty<Color>();
+        /// <summary>
+        /// 实际渲染的实例数——高亮遍历上界。
+        /// </summary>
+        private int _deco_placed;
+        /// <summary>
+        /// 当前高亮类型号（0 = 无高亮）。
+        /// </summary>
+        private int _highlight_type;
+        /// <summary>
+        /// 地图契约——拾取读数与高度采样都从这里取，不缓存副本。
+        /// </summary>
+        private I_Map? _map;
+
+        /// <summary>
+        /// 进入场景树：取节点引用，不建树、不配数据（数据要等工作区装载）。
+        /// </summary>
+        public override void _Ready()
+        {
+            _camera = GetNode<Camera3D>("EDG_World_Camera");
+            _ground = GetNode<MeshInstance3D>("EDG_World_Ground");
+            _decos = GetNode<MultiMeshInstance3D>("EDG_World_Decos");
+        }
+
+        /// <summary>
+        /// 按已装载的地图配置世界——在工作区装载之后调用；地图为空时出声并保持空视口。
+        /// </summary>
+        /// <param name="workspace">编辑器工作区。</param>
+        public void Configure(ED_Workspace workspace)
+        {
+            if (workspace == null)
+            {
+                GD.PushWarning("视口未配置 ｜ 工作区为空");
+                return;
+            }
+            I_Map map = workspace.Runtime.Map;
+            if (map.Size_X <= 0 || map.Size_Y <= 0)
+            {
+                GD.PushWarning("视口未配置 ｜ 地图为空 ｜ " + workspace.Last_Error);
+                return;
+            }
+            _map = map;
+            _world_x = (float)map.Size_X * (float)map.Cell_Size / Fixed_Per_Unit;
+            _world_y = (float)map.Size_Y * (float)map.Cell_Size / Fixed_Per_Unit;
+            _half_x = _world_x * 0.5f;
+            _half_y = _world_y * 0.5f;
+            Build_Camera();
+            Build_Ground(map);
+            Build_Decos(workspace);
+            GD.Print("视口已配置 ｜ 格 " + map.Size_X + "×" + map.Size_Y
+                + " ｜ 世界 " + _world_x.ToString("0.###") + "×" + _world_y.ToString("0.###"));
+            Print_Height_Range(map);
+        }
+        /// <summary>
+        /// 打印顶点高度极值与其可视高差——视口自证：证明高度位移有数据来源，并把幅度按同口径量化。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        private static void Print_Height_Range(I_Map map)
+        {
+            int min = int.MaxValue;
+            int max = int.MinValue;
+            for (int vy = 0; vy <= map.Size_Y; vy = vy + 1)
+            {
+                for (int vx = 0; vx <= map.Size_X; vx = vx + 1)
+                {
+                    int value = map.Get_Vertex_Height(vx, vy);
+                    if (value < min)
+                    {
+                        min = value;
+                    }
+                    if (value > max)
+                    {
+                        max = value;
+                    }
+                }
+            }
+            if (min > max)
+            {
+                GD.Print("视口地形 ｜ 无顶点数据");
+                return;
+            }
+            float shown = (float)(max - min) / Fixed_Per_Unit * Height_Visual_Scale;
+            GD.Print("视口地形 ｜ 顶点高度 " + min + ".." + max + " ｜ 可视高差 " + shown.ToString("0.####") + " 引擎单位");
+        }
+        /// <summary>
+        /// 是否处于中键拖拽中。
+        /// </summary>
+        private bool _dragging;
+        /// <summary>
+        /// 键盘平移速度——每秒移动的世界长边比例。
+        /// </summary>
+        public const float Pan_Speed = 0.4f;
+        /// <summary>
+        /// 滚轮单格缩放步长——世界长边比例。
+        /// </summary>
+        public const float Zoom_Step = 0.06f;
+        /// <summary>
+        /// 每帧推进键盘平移——WASD 直判物理键码（不走 action：未定义的 action 静默恒 false，headless 验不到）。
+        /// </summary>
+        /// <param name="delta">帧间隔（秒）。</param>
+        public override void _Process(double delta)
+        {
+            bool left = Input.IsPhysicalKeyPressed(Key.A);
+            bool right = Input.IsPhysicalKeyPressed(Key.D);
+            bool forward = Input.IsPhysicalKeyPressed(Key.W);
+            bool backward = Input.IsPhysicalKeyPressed(Key.S);
+            Pan_By_Keys(left, right, forward, backward, (float)delta);
+        }
+        /// <summary>
+        /// 按四个方向键的按下态施加平移——WASD 的位移规则单点，真机（读实体键态）与冒烟（直接给态）走同一条出口。
+        /// </summary>
+        /// <param name="left">左键按下。</param>
+        /// <param name="right">右键按下。</param>
+        /// <param name="forward">前进键按下。</param>
+        /// <param name="backward">后退键按下。</param>
+        /// <param name="delta">帧间隔（秒）。</param>
+        public void Pan_By_Keys(bool left, bool right, bool forward, bool backward, float delta)
+        {
+            float step = Get_Pan_Step() * delta;
+            float horizontal = 0.0f;
+            float vertical = 0.0f;
+            if (right == true)
+            {
+                horizontal = horizontal + step;
+            }
+            if (left == true)
+            {
+                horizontal = horizontal - step;
+            }
+            if (forward == true)
+            {
+                vertical = vertical + step;
+            }
+            if (backward == true)
+            {
+                vertical = vertical - step;
+            }
+            if (horizontal == 0.0f && vertical == 0.0f)
+            {
+                return;
+            }
+            Pan(horizontal, vertical);
+        }
+        /// <summary>
+        /// 视口输入——中键按下 / 松开切拖拽态，拖拽中按相对位移平移，滚轮推拉相机。
+        /// 面板等 Control 在自身矩形内先吃事件，因此在面板上拖拽不会误移镜头。
+        /// </summary>
+        /// <param name="event">输入事件。</param>
+        public override void _UnhandledInput(InputEvent @event)
+        {
+            InputEventMouseButton? button = @event as InputEventMouseButton;
+            if (button != null)
+            {
+                if (button.ButtonIndex == MouseButton.Middle)
+                {
+                    if (button.Pressed == true)
+                    {
+                        Begin_Drag();
+                        return;
+                    }
+                    End_Drag();
+                    return;
+                }
+                if (button.Pressed == false)
+                {
+                    return;
+                }
+                if (button.ButtonIndex == MouseButton.WheelUp)
+                {
+                    Zoom(Get_Zoom_Step());
+                    return;
+                }
+                if (button.ButtonIndex == MouseButton.WheelDown)
+                {
+                    Zoom(-Get_Zoom_Step());
+                }
+                return;
+            }
+            InputEventMouseMotion? motion = @event as InputEventMouseMotion;
+            if (motion == null)
+            {
+                return;
+            }
+            if (_dragging == false)
+            {
+                return;
+            }
+            Drag(motion.Relative);
+        }
+        /// <summary>
+        /// 平移镜头——沿相机本地轴：right 为正右、up 为正屏幕上，与俯角无关。
+        /// </summary>
+        /// <param name="right">本地 X 方向位移（引擎单位）。</param>
+        /// <param name="up">本地 Y 方向位移（引擎单位）。</param>
+        public void Pan(float right, float up)
+        {
+            Basis basis = _camera.GlobalTransform.Basis;
+            Vector3 delta = basis.X * right + basis.Y * up;
+            _camera.Position = _camera.Position + delta;
+        }
+        /// <summary>
+        /// 推拉镜头——沿相机前向移动；正数朝视线方向拉近，负数拉远；高度受限不出界。
+        /// </summary>
+        /// <param name="amount">位移（引擎单位）。</param>
+        public void Zoom(float amount)
+        {
+            Vector3 forward = -_camera.GlobalTransform.Basis.Z;
+            _camera.Position = _camera.Position + forward * amount;
+            Clamp_Camera();
+        }
+        /// <summary>
+        /// 进入中键拖拽态。
+        /// </summary>
+        public void Begin_Drag()
+        {
+            _dragging = true;
+        }
+        /// <summary>
+        /// 退出中键拖拽态。
+        /// </summary>
+        public void End_Drag()
+        {
+            _dragging = false;
+        }
+        /// <summary>
+        /// 拖拽平移——按鼠标相对位移平移，换算系数随相机高度变化（高处拖一格走得更远）。
+        /// </summary>
+        /// <param name="relative">鼠标相对位移（像素）。</param>
+        public void Drag(Vector2 relative)
+        {
+            float scale = _camera.Position.Y / 500.0f;
+            Pan(-relative.X * scale, relative.Y * scale);
+        }
+        /// <summary>
+        /// 相机当前世界位置——冒烟断言与后续拾取射线用（判据要能读数）。
+        /// </summary>
+        /// <returns>相机位置。</returns>
+        public Vector3 Get_Camera_Position()
+        {
+            return _camera.Position;
+        }
+        /// <summary>
+        /// 键盘平移的每秒步长——世界长边乘 <see cref="Pan_Speed"/>。
+        /// </summary>
+        /// <returns>步长（引擎单位）。</returns>
+        public float Get_Pan_Step()
+        {
+            float longest = _world_x;
+            if (_world_y > longest)
+            {
+                longest = _world_y;
+            }
+            return longest * Pan_Speed;
+        }
+        /// <summary>
+        /// 滚轮单格缩放步长——世界长边乘 <see cref="Zoom_Step"/>。
+        /// </summary>
+        /// <returns>步长（引擎单位）。</returns>
+        public float Get_Zoom_Step()
+        {
+            float longest = _world_x;
+            if (_world_y > longest)
+            {
+                longest = _world_y;
+            }
+            return longest * Zoom_Step;
+        }
+        /// <summary>
+        /// 相机高度钳制——缩放到极致时不出垂直范围，避免穿地或飞到天外。
+        /// </summary>
+        private void Clamp_Camera()
+        {
+            float longest = _world_x;
+            if (_world_y > longest)
+            {
+                longest = _world_y;
+            }
+            float min_height = longest * 0.05f;
+            float max_height = longest * 1.5f;
+            Vector3 position = _camera.Position;
+            if (position.Y < min_height)
+            {
+                position.Y = min_height;
+            }
+            if (position.Y > max_height)
+            {
+                position.Y = max_height;
+            }
+            _camera.Position = position;
+        }
+        /// <summary>
+        /// 屏幕点拾取——相机射线与地形高度场求交，返回格坐标与 `I_Map` 直读的四项读数。
+        /// 求交走粗步进 + 八次二分：粗步进保证不漏地形，二分把命中点收敛到亚格精度。
+        /// </summary>
+        /// <param name="screen_position">屏幕坐标（像素）。</param>
+        /// <returns>拾取读数；未命中返回 <see cref="EDG_Pick_Result.Miss"/>。</returns>
+        public EDG_Pick_Result Pick_From_Screen(Vector2 screen_position)
+        {
+            if (_map == null)
+            {
+                return EDG_Pick_Result.Miss;
+            }
+            Vector3 origin = _camera.ProjectRayOrigin(screen_position);
+            Vector3 direction = _camera.ProjectRayNormal(screen_position);
+            float longest = _world_x;
+            if (_world_y > longest)
+            {
+                longest = _world_y;
+            }
+            float max_distance = longest * 4.0f;
+            int steps = 512;
+            float step = max_distance / (float)steps;
+            float previous = 0.0f;
+            for (int i = 0; i < steps; i = i + 1)
+            {
+                float distance = step * (float)i;
+                Vector3 point = origin + direction * distance;
+                if (point.Y <= Get_Visual_Height(point.X, point.Z))
+                {
+                    return Refine_Pick(previous, distance, origin, direction);
+                }
+                previous = distance;
+            }
+            return EDG_Pick_Result.Miss;
+        }
+        /// <summary>
+        /// 把命中区间二分收紧后组装读数——四项读数一律 `I_Map` 直读，不做推测。
+        /// </summary>
+        /// <param name="low">已知在地面之上的距离。</param>
+        /// <param name="high">已知在地面之下的距离。</param>
+        /// <param name="origin">射线起点。</param>
+        /// <param name="direction">射线方向（单位向量）。</param>
+        /// <returns>拾取读数。</returns>
+        private EDG_Pick_Result Refine_Pick(float low, float high, Vector3 origin, Vector3 direction)
+        {
+            float left = low;
+            float right = high;
+            for (int i = 0; i < 8; i = i + 1)
+            {
+                float middle = (left + right) * 0.5f;
+                Vector3 point = origin + direction * middle;
+                if (point.Y <= Get_Visual_Height(point.X, point.Z))
+                {
+                    right = middle;
+                    continue;
+                }
+                left = middle;
+            }
+            Vector3 hit = origin + direction * right;
+            if (_map == null)
+            {
+                return EDG_Pick_Result.Miss;
+            }
+            float cell = (float)_map.Cell_Size / Fixed_Per_Unit;
+            int gx = Floor_To_Int((hit.X + _half_x) / cell);
+            int gy = Floor_To_Int((hit.Z + _half_y) / cell);
+            if (_map.Is_In_Grid(gx, gy) == false)
+            {
+                return EDG_Pick_Result.Miss;
+            }
+            return new EDG_Pick_Result(gx, gy, _map.Get_Terrain(gx, gy), _map.Is_Solid(gx, gy), _map.Get_Vertex_Height(gx, gy), hit);
+        }
+        /// <summary>
+        /// 世界坐标处的地面可视高度——格点高度双线性插值后乘可视放大系数（与地形网格同一口径）。
+        /// </summary>
+        /// <param name="world_position_x">世界 X（引擎单位）。</param>
+        /// <param name="world_position_z">世界 Z（引擎单位）。</param>
+        /// <returns>地面高度（引擎单位）。</returns>
+        public float Get_Visual_Height(float world_position_x, float world_position_z)
+        {
+            if (_map == null)
+            {
+                return 0.0f;
+            }
+            float cell = (float)_map.Cell_Size / Fixed_Per_Unit;
+            float fx = (world_position_x + _half_x) / cell;
+            float fy = (world_position_z + _half_y) / cell;
+            int x0 = Floor_To_Int(fx);
+            int y0 = Floor_To_Int(fy);
+            float tx = fx - (float)x0;
+            float ty = fy - (float)y0;
+            int sample_x0 = Clamp_Vertex(x0, _map.Size_X);
+            int sample_y0 = Clamp_Vertex(y0, _map.Size_Y);
+            int sample_x1 = Clamp_Vertex(x0 + 1, _map.Size_X);
+            int sample_y1 = Clamp_Vertex(y0 + 1, _map.Size_Y);
+            float h00 = (float)_map.Get_Vertex_Height(sample_x0, sample_y0);
+            float h10 = (float)_map.Get_Vertex_Height(sample_x1, sample_y0);
+            float h01 = (float)_map.Get_Vertex_Height(sample_x0, sample_y1);
+            float h11 = (float)_map.Get_Vertex_Height(sample_x1, sample_y1);
+            float top = h00 + (h10 - h00) * tx;
+            float bottom = h01 + (h11 - h01) * tx;
+            float height = top + (bottom - top) * ty;
+            return height / Fixed_Per_Unit * Height_Visual_Scale;
+        }
+        /// <summary>
+        /// 格中心的世界坐标——拾取往返断言与后续拾取联动共用。
+        /// </summary>
+        /// <param name="grid_x">格 X。</param>
+        /// <param name="grid_y">格 Y。</param>
+        /// <returns>世界坐标（引擎单位，Y 取该格点可视高度）。</returns>
+        public Vector3 Get_World_Of_Cell(int grid_x, int grid_y)
+        {
+            if (_map == null)
+            {
+                return Vector3.Zero;
+            }
+            float cell = (float)_map.Cell_Size / Fixed_Per_Unit;
+            float world_x = ((float)grid_x + 0.5f) * cell - _half_x;
+            float world_z = ((float)grid_y + 0.5f) * cell - _half_y;
+            float world_y = Get_Visual_Height(world_x, world_z);
+            return new Vector3(world_x, world_y, world_z);
+        }
+        /// <summary>
+        /// 世界坐标投到屏幕——冒烟用来构造「点这个格子」的输入。
+        /// </summary>
+        /// <param name="world_position">世界坐标。</param>
+        /// <returns>屏幕坐标（像素）。</returns>
+        public Vector2 Get_Screen_Position(Vector3 world_position)
+        {
+            return _camera.UnprojectPosition(world_position);
+        }
+        /// <summary>
+        /// 向下取整——负坐标也按数轴方向取整（拾取落在地图外时坐标可为负）。
+        /// </summary>
+        /// <param name="value">数值。</param>
+        /// <returns>取整结果。</returns>
+        private static int Floor_To_Int(float value)
+        {
+            return (int)Math.Floor(value);
+        }
+        /// <summary>
+        /// 顶点下标钳制——采样越界时贴边取值，避免把地图外当成平地。
+        /// </summary>
+        /// <param name="value">下标。</param>
+        /// <param name="max">上界（含）。</param>
+        /// <returns>钳制后的下标。</returns>
+        private static int Clamp_Vertex(int value, int max)
+        {
+            if (value < 0)
+            {
+                return 0;
+            }
+            if (value > max)
+            {
+                return max;
+            }
+            return value;
+        }
+
+        /// <summary>
+        /// 摆摄像机——RTS 斜视角，位置与朝向按世界长边取固定比例（节点已入树，可用 LookAt）。
+        /// </summary>
+        private void Build_Camera()
+        {
+            float longest = _world_x;
+            if (_world_y > longest)
+            {
+                longest = _world_y;
+            }
+            _camera.Position = new Vector3(0.0f, longest * 0.62f, longest * 0.72f);
+            _camera.LookAt(new Vector3(0.0f, 0.0f, longest * 0.05f), Vector3.Up);
+            _camera.Current = true;
+        }
+
+        /// <summary>
+        /// 配地面——按显示格聚合出一张网格：顶点高度取自地图顶点阵列，颜色取自地形编号。
+        /// 地形色走纹理（一格一像素），高度走顶点位移——两者都不为每逻辑格建面片。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        private void Build_Ground(I_Map map)
+        {
+            int size_x = map.Size_X;
+            int size_y = map.Size_Y;
+            int display_x = Ground_Display_Size;
+            int display_y = Ground_Display_Size * size_y / size_x;
+            if (display_y < 1)
+            {
+                display_y = 1;
+            }
+            ArrayMesh mesh = Build_Ground_Mesh(map, size_x, size_y, display_x, display_y);
+            ImageTexture texture = Build_Ground_Texture(map, size_x, size_y, display_x, display_y);
+            StandardMaterial3D material = new StandardMaterial3D();
+            material.AlbedoTexture = texture;
+            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            _ground.Mesh = mesh;
+            _ground.MaterialOverride = material;
+            _ground.Position = new Vector3(0.0f, 0.0f, 0.0f);
+        }
+        /// <summary>
+        /// 配装饰物实例网格——一个 MultiMesh 承载全部占位柱（口径 → docs/asset-spec.md §五 deco 行：圆柱 · 半透明 · tint 配色）。
+        /// 资产路径非空即「有资产意图」——本期无真实资产，走占位并按键汇总出声；空路径是无资产常态，不出声。
+        /// 判据：渲染数 == 实例数，缺失键逐条出声——只判数量会让「全是占位」被当成正常通过。
+        /// </summary>
+        /// <param name="workspace">编辑器工作区。</param>
+        private void Build_Decos(ED_Workspace workspace)
+        {
+            I_Deco_Set set = workspace.Runtime.Deco_Set;
+            I_Entity_Set entities = workspace.Runtime.Entity_Set;
+            int count = set.Count;
+            Dictionary<string, int> missing_counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            Dictionary<string, string> missing_paths = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int i = 0; i < count; i = i + 1)
+            {
+                Deco_Instance? probe = set.Get_Instance(i);
+                if (probe == null)
+                {
+                    continue;
+                }
+                Deco_Instance item = probe.Value;
+                int asset_id = entities.Get_Asset_Id(item.Type_Id);
+                string asset_key = entities.Get_Asset_Key(asset_id);
+                string asset_path = entities.Get_Asset_Path(asset_id);
+                if (asset_key.Length == 0 || asset_path.Length == 0)
+                {
+                    continue;
+                }
+                if (missing_paths.ContainsKey(asset_key) == true)
+                {
+                    missing_counts[asset_key] = missing_counts[asset_key] + 1;
+                    continue;
+                }
+                missing_paths[asset_key] = asset_path;
+                missing_counts[asset_key] = 1;
+            }
+            MultiMesh mesh = new MultiMesh();
+            mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
+            mesh.UseColors = true;
+            mesh.InstanceCount = count;
+            mesh.Mesh = EDG_Placeholder.Build_Deco_Mesh();
+            mesh.CustomAabb = Build_Bounds();
+            _deco_type_ids = new int[count];
+            _deco_colors = new Color[count];
+            int placed = 0;
+            for (int i = 0; i < count; i = i + 1)
+            {
+                Deco_Instance? probe = set.Get_Instance(i);
+                if (probe == null)
+                {
+                    continue;
+                }
+                Deco_Instance item = probe.Value;
+                long radius = entities.Get_Long(item.Type_Id, "radius");
+                long height = entities.Get_Long(item.Type_Id, "height");
+                int tint = entities.Get_Int(item.Type_Id, "tint");
+                float engine_radius = (float)radius / Fixed_Per_Unit;
+                float engine_height = (float)height / Fixed_Per_Unit;
+                if (engine_radius <= 0.0f || engine_height <= 0.0f)
+                {
+                    GD.PushWarning("装饰物尺寸非法 ｜ 实例 " + i + " ｜ 类型号 " + item.Type_Id
+                        + " ｜ radius=" + radius + " ｜ height=" + height);
+                    continue;
+                }
+                float scale = (float)item.Scale / 1000.0f;
+                float center_x = (float)item.X / Fixed_Per_Unit - _half_x;
+                float center_z = (float)item.Y / Fixed_Per_Unit - _half_y;
+                float ground_y = (float)item.Z / Fixed_Per_Unit * Height_Visual_Scale;
+                Basis basis = Basis.Identity;
+                basis = basis.Rotated(Vector3.Up, (float)item.Yaw / 1000.0f);
+                basis = basis.Scaled(new Vector3(engine_radius * scale, engine_height * scale, engine_radius * scale));
+                Vector3 origin = new Vector3(center_x, ground_y + engine_height * scale * 0.5f, center_z);
+                Color color = EDG_Placeholder.Deco_Color(tint);
+                mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
+                mesh.SetInstanceColor(placed, color);
+                _deco_type_ids[placed] = item.Type_Id;
+                _deco_colors[placed] = color;
+                placed = placed + 1;
+            }
+            mesh.VisibleInstanceCount = placed;
+            _deco_mesh = mesh;
+            _deco_placed = placed;
+            _highlight_type = 0;
+            _decos.Multimesh = mesh;
+            GD.Print("装饰物渲染 ｜ 实例 " + placed + "/" + count + " ｜ 全占位 ｜ 缺失键 " + missing_counts.Count);
+            foreach (KeyValuePair<string, int> pair in missing_counts)
+            {
+                GD.PushWarning("缺失资产 ｜ " + pair.Key + " ｜ " + missing_paths[pair.Key] + " ｜ 实例 " + pair.Value);
+            }
+        }
+        /// <summary>
+        /// 高亮某类型的全部摆放实例——其余实例恢复原色；返回命中的实例数（0 即该类型无摆放实例）。
+        /// 判据落在这里：返回值须等于面板统计的该类型实例数，二者独立计算。
+        /// </summary>
+        /// <param name="type_id">类型号（0 = 清除高亮）。</param>
+        /// <returns>高亮的实例数。</returns>
+        public int Set_Highlight_Type(int type_id)
+        {
+            _highlight_type = type_id;
+            Apply_Deco_Colors();
+            int count = 0;
+            for (int i = 0; i < _deco_placed; i = i + 1)
+            {
+                if (type_id != 0 && _deco_type_ids[i] == type_id)
+                {
+                    count = count + 1;
+                }
+            }
+            return count;
+        }
+        /// <summary>
+        /// 清除类型高亮——全部实例恢复原始 tint 色。
+        /// </summary>
+        public void Clear_Highlight()
+        {
+            _highlight_type = 0;
+            Apply_Deco_Colors();
+        }
+        /// <summary>
+        /// 按当前高亮类型重刷实例颜色——高亮色取 <see cref="EDG_Colors.Highlight"/>，其余取原色。
+        /// </summary>
+        private void Apply_Deco_Colors()
+        {
+            MultiMesh? mesh = _deco_mesh;
+            if (mesh == null)
+            {
+                return;
+            }
+            for (int i = 0; i < _deco_placed; i = i + 1)
+            {
+                if (_highlight_type != 0 && _deco_type_ids[i] == _highlight_type)
+                {
+                    mesh.SetInstanceColor(i, EDG_Colors.Highlight);
+                    continue;
+                }
+                mesh.SetInstanceColor(i, _deco_colors[i]);
+            }
+        }
+        /// <summary>
+        /// 世界包围盒——MultiMesh 剔除用，按世界尺寸加高度余量。
+        /// 垂直余量按最高可视装饰物取：600000 定点 × Height_Visual_Scale = 48 单位，留到 64。
+        /// </summary>
+        /// <returns>包围盒。</returns>
+        private Aabb Build_Bounds()
+        {
+            float top = 64.0f;
+            return new Aabb(new Vector3(-_half_x, -top, -_half_y), new Vector3(_world_x, top * 2.0f, _world_y));
+        }
+
+        /// <summary>
+        /// 建地面网格——顶点数 (display_x + 1) × (display_y + 1)，高度按格点阵列采样。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="size_x">逻辑横向格数。</param>
+        /// <param name="size_y">逻辑纵向格数。</param>
+        /// <param name="display_x">显示横向格数。</param>
+        /// <param name="display_y">显示纵向格数。</param>
+        /// <returns>地面网格。</returns>
+        private ArrayMesh Build_Ground_Mesh(I_Map map, int size_x, int size_y, int display_x, int display_y)
+        {
+            int vertex_x = display_x + 1;
+            int vertex_y = display_y + 1;
+            Vector3[] vertices = new Vector3[vertex_x * vertex_y];
+            Vector3[] normals = new Vector3[vertex_x * vertex_y];
+            Vector2[] uvs = new Vector2[vertex_x * vertex_y];
+            for (int vy = 0; vy < vertex_y; vy = vy + 1)
+            {
+                for (int vx = 0; vx < vertex_x; vx = vx + 1)
+                {
+                    int index = vy * vertex_x + vx;
+                    float u = (float)vx / (float)display_x;
+                    float v = (float)vy / (float)display_y;
+                    int gx = vx * size_x / display_x;
+                    int gy = vy * size_y / display_y;
+                    if (gx > size_x)
+                    {
+                        gx = size_x;
+                    }
+                    if (gy > size_y)
+                    {
+                        gy = size_y;
+                    }
+                    float ground_y = (float)map.Get_Vertex_Height(gx, gy) / Fixed_Per_Unit * Height_Visual_Scale;
+                    vertices[index] = new Vector3(u * _world_x - _half_x, ground_y, v * _world_y - _half_y);
+                    normals[index] = new Vector3(0.0f, 1.0f, 0.0f);
+                    uvs[index] = new Vector2(u, 1.0f - v);
+                }
+            }
+            int[] indices = new int[display_x * display_y * 6];
+            int cursor = 0;
+            for (int vy = 0; vy < display_y; vy = vy + 1)
+            {
+                for (int vx = 0; vx < display_x; vx = vx + 1)
+                {
+                    int base_index = vy * vertex_x + vx;
+                    indices[cursor] = base_index;
+                    indices[cursor + 1] = base_index + vertex_x;
+                    indices[cursor + 2] = base_index + 1;
+                    indices[cursor + 3] = base_index + 1;
+                    indices[cursor + 4] = base_index + vertex_x;
+                    indices[cursor + 5] = base_index + vertex_x + 1;
+                    cursor = cursor + 6;
+                }
+            }
+            Godot.Collections.Array arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+            arrays[(int)Mesh.ArrayType.Normal] = normals;
+            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+            arrays[(int)Mesh.ArrayType.Index] = indices;
+            ArrayMesh mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            return mesh;
+        }
+
+        /// <summary>
+        /// 地形纹理——一个显示格取覆盖区左上角逻辑格的地形编号，映射成颜色。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="size_x">逻辑横向格数。</param>
+        /// <param name="size_y">逻辑纵向格数。</param>
+        /// <param name="display_x">显示横向格数。</param>
+        /// <param name="display_y">显示纵向格数。</param>
+        /// <returns>纹理。</returns>
+        private static ImageTexture Build_Ground_Texture(I_Map map, int size_x, int size_y, int display_x, int display_y)
+        {
+            Image image = Image.CreateEmpty(display_x, display_y, false, Image.Format.Rgba8);
+            for (int dy = 0; dy < display_y; dy = dy + 1)
+            {
+                for (int dx = 0; dx < display_x; dx = dx + 1)
+                {
+                    int gx = dx * size_x / display_x;
+                    int gy = dy * size_y / display_y;
+                    if (gx >= size_x)
+                    {
+                        gx = size_x - 1;
+                    }
+                    if (gy >= size_y)
+                    {
+                        gy = size_y - 1;
+                    }
+                    image.SetPixel(dx, display_y - 1 - dy, Terrain_Color(map.Get_Terrain(gx, gy)));
+                }
+            }
+            return ImageTexture.CreateFromImage(image);
+        }
+
+        /// <summary>
+        /// 地形编号到占位色——真实贴图接入前的地形区分方式，取值与 TG 侧同口径。
+        /// 这是地形数据色，不属编辑器界面主题（主题色只在 EDG_Theme.tres 出现，见 docs/editor-ui.md §五）。
+        /// </summary>
+        /// <param name="terrain_id">地形编号。</param>
+        /// <returns>颜色。</returns>
+        private static Color Terrain_Color(int terrain_id)
+        {
+            if (terrain_id == 1)
+            {
+                return new Color(0.42f, 0.58f, 0.34f);
+            }
+            if (terrain_id == 2)
+            {
+                return new Color(0.46f, 0.46f, 0.48f);
+            }
+            if (terrain_id == 3)
+            {
+                return new Color(0.76f, 0.68f, 0.45f);
+            }
+            if (terrain_id == 0)
+            {
+                return new Color(0.30f, 0.30f, 0.34f);
+            }
+            return new Color(0.55f, 0.42f, 0.60f);
+        }
+    }
+}
