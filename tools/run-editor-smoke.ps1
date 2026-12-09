@@ -1,7 +1,7 @@
 ﻿# run-editor-smoke.ps1 — 编辑器双入口冒烟（CLI + Godot 两条路径）
 #
 # 用法（任意目录）：
-#   pwsh tools/run-editor-smoke.ps1 -GodotConsole "C:\...\Godot_v4.7-stable_mono_win64_console.exe"
+#   pwsh tools/run-editor-smoke.ps1 -GodotConsole "C:\...\Godot_v4.7.2-stable_mono_win64_console.exe"
 #   $env:GODOT_CONSOLE = "C:\...\..._console.exe"; pwsh tools/run-editor-smoke.ps1
 #
 # 判据（docs/editor.md §九 判据 5 / 6）：
@@ -11,6 +11,7 @@
 #
 # 顺序固定：先 dotnet build 再跑——headless 沿用旧 DLL，新代码一次不生效（Godot/exp §5.1）。
 # Godot 控制台路径不写死：由 -GodotConsole 或环境变量 GODOT_CONSOLE 提供，缺则明确报错退出。
+# 解释器要求：PowerShell 7（pwsh）——PS 5.1 会把 native stderr（Godot WARNING）判成 NativeCommandError 中断。
 
 param(
     [string]$Configuration = "Debug",

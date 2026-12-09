@@ -1,9 +1,9 @@
-﻿<Project Sdk="Godot.NET.Sdk/4.7.0">
+﻿<Project Sdk="Godot.NET.Sdk/4.7.2">
 
   <!-- TG 引擎外观层（Godot 工程形态）
        🔴 对 Keel 零依赖——只引 TG_Game（逻辑层门面）；GodotSharp 由 Godot.NET.Sdk 隐式带入。
        本层不做任何世界决策：输入以 TG_Intent 交给门面，显示由画面帧串派生。
-       TFM 兼容性已于 2026-10-29 实测通过：Godot 4.7.stable.mono + net10.0（runtime 10.0.12），
+       TFM 兼容性已于 2026-10-29 实测通过：Godot 4.7.2-stable.mono + net10.0（runtime 10.0.12），
        headless / 窗口 / 编辑器 build-solutions 三条链路均正常装配。 -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

@@ -42,7 +42,7 @@ public/           产物区（按批次分目录 · 不入库；`Keel_Console` �
 | 项 | 版本 |
 |:--|:--|
 | .NET SDK | **10.0**（全工程目标框架 `net10.0`） |
-| Godot（仅 `TG_View`） | **4.7-stable .NET** 版——工程用 `Godot.NET.Sdk/4.7.0`，构建时经 NuGet 还原 |
+| Godot（仅 `TG_View` 与 `Keel_Editor`） | **4.7.2-stable .NET** 版——工程用 `Godot.NET.Sdk/4.7.2`，构建时经 NuGet 还原 |
 | 操作系统（开发/验收） | Windows x64 主；macOS 验收；SteamOS / Linux 走 Proton |
 
 ## 构建与验证
@@ -59,7 +59,7 @@ dotnet test  Keel_Console/Keel_Console.Tests/Keel_Console.Tests.csproj
 改内核契约必带宿主两半一起编译（签名传播面只在完整编译暴露）。宿主端到端：
 
 ```powershell
-# Godot 4.7-stable .NET 控制台可执行，仓库根执行
+# Godot 4.7.2-stable .NET 控制台可执行，仓库根执行
 <godot-console-exe> --headless --path TG_View --tg-smoke
 # 回放一次运行目录，打印终态包（与录制快照逐字节比对）
 <godot-console-exe> --headless --path TG_View --tg-replay <运行目录绝对路径>

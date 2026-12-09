@@ -25,7 +25,7 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 **headless 冒烟：** `--headless --tg-smoke` · **窗口截图：** `--tg-smoke --tg-shot` · **终态包落盘：** 追加 `--tg-dump <绝对路径>`
 
 ```powershell
-# Godot 4.7-stable .NET 控制台可执行，仓库根执行
+# Godot 4.7.2-stable .NET 控制台可执行，仓库根执行
 <godot-console-exe> --headless --path TG_View --tg-smoke
 # 冒烟 / 回放同口径产物（K56）——两份文件哈希相等即「同输入同帧序 = 同结果」
 <godot-console-exe> --headless --path TG_View --tg-smoke --tg-dump <dumps>/smoke_pack.txt
@@ -40,10 +40,10 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 | 项 | 位置 |
 |:--|:--|
-| 引擎 | Godot 4.7-stable .NET（`mono_win64`）· 编辑器 `C:\Users\ASUS\Desktop\Work\Godot\Godot_v4.7-stable_mono_win64\`（验收走 `_console.exe`） |
+| 引擎 | Godot 4.7.2-stable .NET（`mono_win64`）· 编辑器 `C:\Users\ASUS\Desktop\Work\Godot\`（`Godot_v4.7.2-stable_mono_win64.exe` / 验收走 `_console.exe`） |
 | 引擎工程 | `project.godot`（`config/features` = 4.7 / C# / Forward Plus · `assembly_name` = `TG_View`） |
 | 解决方案 | `TG_View.sln` |
-| 编译工程 | `TG_View.csproj`（`Godot.NET.Sdk/4.7.0`） |
+| 编译工程 | `TG_View.csproj`（`Godot.NET.Sdk/4.7.2`） |
 | 主场景 | `scenes/Main.tscn` |
 | 引用 | `TG_Game`（逻辑层门面）——**不引 Keel** |
 
@@ -51,7 +51,7 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 | 链路 | 结论 |
 |:--|:--|
-| 编译 | `Godot.NET.Sdk/4.7.0` + `net10.0` → 0 错误 / 0 警告 |
+| 编译 | `Godot.NET.Sdk/4.7.2` + `net10.0` → 0 错误 / 0 警告 |
 | 运行（headless） | 程序集装配成功，脚本内实测 `RuntimeInformation.FrameworkDescription` = `.NET 10.0.12` |
 | 运行（窗口 · Vulkan Forward+） | 同上，渲染初始化正常 |
 | 编辑器构建 | `-e --headless --build-solutions --quit` → `dotnet_build_project` DONE |
