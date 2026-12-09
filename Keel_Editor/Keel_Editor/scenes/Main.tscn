@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://cldrtdrdx0s2m" path="res://Scripts/EDG_Main.cs" id="1_main"]
 [ext_resource type="Script" uid="uid://6441ahema0dy" path="res://Scripts/EDG_World.cs" id="2_world"]
 [ext_resource type="Script" uid="uid://dy8omrnuxulsl" path="res://Scripts/EDG_Region_Types.cs" id="3_types"]
-[ext_resource type="Theme" path="res://Themes/EDG_Theme.tres" id="4_theme"]
+[ext_resource type="Theme" uid="uid://cqbh5f04p5xyi" path="res://Themes/EDG_Theme.tres" id="4_theme"]
 [ext_resource type="Script" uid="uid://b7bku0gvmy6y1" path="res://Scripts/EDG_Region_Pick.cs" id="5_pick"]
 [ext_resource type="Script" uid="uid://bi7drljrlu16e" path="res://Scripts/EDG_Region_Status.cs" id="6_status"]
 [ext_resource type="Script" uid="uid://ovmykjjrov7c" path="res://Scripts/EDG_Region_Debug.cs" id="7_debug"]
