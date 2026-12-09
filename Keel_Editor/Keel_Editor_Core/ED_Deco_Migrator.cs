@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using Keel_Main;
 
 namespace Keel_Editor_Core
 {
@@ -55,29 +56,30 @@ namespace Keel_Editor_Core
         /// <summary>
         /// 执行迁移。
         /// </summary>
+        /// <param name="io">文件 IO 服务（经 `I_Runtime.File_IO`）。</param>
         /// <param name="data_dir">数据目录绝对路径。</param>
         /// <returns>结果。</returns>
-        public static Result Migrate(string data_dir)
+        public static Result Migrate(I_File_IO io, string data_dir)
         {
             Result result = new Result();
-            if (string.IsNullOrEmpty(data_dir) == true || Directory.Exists(data_dir) == false)
+            if (string.IsNullOrEmpty(data_dir) == true || io.Directory_Exists(data_dir) == false)
             {
                 result.Message = "数据目录不存在 ｜ " + data_dir;
                 return result;
             }
             string deco_path = Path.Combine(data_dir, ED_Data_Locator.Deco_File_Name);
             string entity_path = Path.Combine(data_dir, ED_Data_Locator.Entity_File_Name);
-            if (File.Exists(deco_path) == false)
+            if (io.Exists(deco_path) == false)
             {
                 result.Message = "装饰物文件不存在 ｜ " + deco_path;
                 return result;
             }
-            if (File.Exists(entity_path) == false)
+            if (io.Exists(entity_path) == false)
             {
                 result.Message = "实体数据集不存在 ｜ " + entity_path;
                 return result;
             }
-            byte[] deco_data = File.ReadAllBytes(deco_path);
+            byte[] deco_data = io.Read_Bytes(deco_path);
             int tag_start = Find_Binary_Tag(deco_data);
             if (tag_start < 0)
             {
@@ -91,7 +93,7 @@ namespace Keel_Editor_Core
                 result.Message = "未找到 " + Legacy_Types_Head + " 段——文件可能已迁移，无需重复执行";
                 return result;
             }
-            List<string> lines = new List<string>(File.ReadAllLines(entity_path));
+            List<string> lines = Read_Lines(io, entity_path);
             int next_type_id = Read_Next_Type_Id(lines);
             if (next_type_id <= 0)
             {
@@ -133,16 +135,70 @@ namespace Keel_Editor_Core
             }
             int new_next_type_id = next_type_id + legacy.Count;
             List<string> output = Insert_Into_Lines(lines, new_asset_lines, new_type_lines, new_param_lines, new_next_type_id);
-            File.WriteAllLines(entity_path, output);
+            Write_Lines(io, entity_path, output);
 
             byte[] new_deco = Rebuild_Deco(deco_data, tag_start + Binary_Tag.Length, remap, out int remapped);
-            File.WriteAllBytes(deco_path, new_deco);
+            Write_Atomically(io, deco_path, new_deco);
 
             result.Ok = true;
             result.Migrated_Types = legacy.Count;
             result.Remapped_Instances = remapped;
             result.Message = "迁移完成 ｜ 类型 " + legacy.Count + " ｜ 实例 " + remapped + " ｜ 新水位 " + new_next_type_id;
             return result;
+        }
+        /// <summary>
+        /// 读文本并按行切分——行尾按格式单点去 `\r`，兼容旧文件。
+        /// </summary>
+        /// <param name="io">文件 IO 服务。</param>
+        /// <param name="path">文件路径。</param>
+        /// <returns>行列表（不含行尾）。</returns>
+        private static List<string> Read_Lines(I_File_IO io, string path)
+        {
+            string text = io.Read_Text(path);
+            string[] raw = text.Split(Format_Keys.Line_End);
+            List<string> lines = new List<string>(raw.Length);
+            for (int i = 0; i < raw.Length; i = i + 1)
+            {
+                lines.Add(raw[i].TrimEnd('\r'));
+            }
+            return lines;
+        }
+        /// <summary>
+        /// 按格式单点写回若干行——临时文件耐久写入后覆盖移动。
+        /// </summary>
+        /// <param name="io">文件 IO 服务。</param>
+        /// <param name="path">目标路径。</param>
+        /// <param name="lines">行列表。</param>
+        private static void Write_Lines(I_File_IO io, string path, List<string> lines)
+        {
+            StringBuilder builder = new StringBuilder();
+            for (int i = 0; i < lines.Count; i = i + 1)
+            {
+                builder.Append(lines[i] + Format_Keys.Line_End);
+            }
+            Write_Atomically(io, path, new UTF8Encoding(false).GetBytes(builder.ToString()));
+        }
+        /// <summary>
+        /// 原子写盘——临时文件耐久写入后覆盖移动，失败时清理临时件。
+        /// </summary>
+        /// <param name="io">文件 IO 服务。</param>
+        /// <param name="path">目标路径。</param>
+        /// <param name="bytes">文件内容。</param>
+        private static void Write_Atomically(I_File_IO io, string path, byte[] bytes)
+        {
+            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                io.Write_Durable(temporary, bytes);
+                io.Move_Replace(temporary, path);
+            }
+            finally
+            {
+                if (io.Exists(temporary) == true)
+                {
+                    io.Delete(temporary);
+                }
+            }
         }
 
         /// <summary>

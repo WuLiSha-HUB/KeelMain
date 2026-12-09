@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 编辑器数据面测试（纯 C# · 零 Godot）——模型层行为回归：
+       拷贝 / 实例增删改 / 类型与资产水位 / 引用拒绝 / 参数连续性 / 撤销。
+       与 Keel_Main.Tests 同族：xunit.v3，输出 Exe。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Keel_Editor_Core.Tests</RootNamespace>
+    <AssemblyName>Keel_Editor_Core.Tests</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Keel_Editor_Core\Keel_Editor_Core.csproj" />
+  </ItemGroup>
+
+</Project>

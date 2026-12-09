@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using Keel_Main;
 
 namespace Keel_Editor_Core
 {
@@ -47,23 +48,24 @@ namespace Keel_Editor_Core
         /// <summary>
         /// 查找数据目录。
         /// </summary>
+        /// <param name="io">文件 IO 服务（经 `I_Runtime.File_IO`）。</param>
         /// <returns>目录绝对路径；未找到为 null。</returns>
-        public static string? Find_Data_Dir()
+        public static string? Find_Data_Dir(I_File_IO io)
         {
             string dir = AppContext.BaseDirectory;
             for (int i = 0; i < Upward_Limit; i = i + 1)
             {
                 string candidate = Path.Combine(dir, Data_Dir_Name);
-                if (Directory.Exists(candidate) == true)
+                if (io.Directory_Exists(candidate) == true)
                 {
                     return candidate;
                 }
-                DirectoryInfo? parent = Directory.GetParent(dir);
+                string? parent = Path.GetDirectoryName(dir);
                 if (parent == null)
                 {
                     break;
                 }
-                dir = parent.FullName;
+                dir = parent;
             }
             return null;
         }
@@ -71,17 +73,18 @@ namespace Keel_Editor_Core
         /// <summary>
         /// 按文件名查找数据文件。
         /// </summary>
+        /// <param name="io">文件 IO 服务（经 `I_Runtime.File_IO`）。</param>
         /// <param name="file_name">文件名（数据目录下）。</param>
         /// <returns>文件绝对路径；数据目录或文件缺失时为 null。</returns>
-        public static string? Find_File(string file_name)
+        public static string? Find_File(I_File_IO io, string file_name)
         {
-            string? data_dir = Find_Data_Dir();
+            string? data_dir = Find_Data_Dir(io);
             if (data_dir == null)
             {
                 return null;
             }
             string path = Path.Combine(data_dir, file_name);
-            if (File.Exists(path) == false)
+            if (io.Exists(path) == false)
             {
                 return null;
             }
@@ -93,28 +96,29 @@ namespace Keel_Editor_Core
         /// 自可执行目录上溯，每层探测两种落点：本层即工程目录，或本层的子目录 `Keel_Editor_Core`
         /// （CLI 与 Core 是兄弟工程——可执行目录在 CLI 的 bin 下，源码目录只出现在上溯链的兄弟位置）。
         /// </summary>
+        /// <param name="io">文件 IO 服务（经 `I_Runtime.File_IO`）。</param>
         /// <returns>目录绝对路径；dll 形态或上溯超限时为 null。</returns>
-        public static string? Find_Core_Source_Dir()
+        public static string? Find_Core_Source_Dir(I_File_IO io)
         {
             string dir = AppContext.BaseDirectory;
             for (int i = 0; i < Upward_Limit; i = i + 1)
             {
                 string candidate = Path.Combine(dir, Core_Project_File_Name);
-                if (File.Exists(candidate) == true)
+                if (io.Exists(candidate) == true)
                 {
                     return dir;
                 }
                 candidate = Path.Combine(dir, Core_Dir_Name, Core_Project_File_Name);
-                if (File.Exists(candidate) == true)
+                if (io.Exists(candidate) == true)
                 {
                     return Path.Combine(dir, Core_Dir_Name);
                 }
-                DirectoryInfo? parent = Directory.GetParent(dir);
+                string? parent = Path.GetDirectoryName(dir);
                 if (parent == null)
                 {
                     break;
                 }
-                dir = parent.FullName;
+                dir = parent;
             }
             return null;
         }

@@ -32,7 +32,7 @@ namespace Keel_Editor_Core
             builder.Append("数据目录:" + workspace.Data_Dir + Format_Keys.Line_End);
             bool ok = true;
             Append_Entity_Checks(builder, workspace, ref ok);
-            Append_Gate_Checks(builder, ref ok);
+            Append_Gate_Checks(builder, workspace.Runtime.File_IO, ref ok);
             report = builder.ToString();
             return ok;
         }
@@ -85,10 +85,11 @@ namespace Keel_Editor_Core
         /// 追加内核调用门禁扫描结果——扫 Core 源码文本，命中所禁标识符即红。
         /// </summary>
         /// <param name="builder">输出缓冲。</param>
+        /// <param name="io">文件 IO 服务（经 `I_Runtime.File_IO`）。</param>
         /// <param name="ok">总体结论（通过引用回写）。</param>
-        private static void Append_Gate_Checks(StringBuilder builder, ref bool ok)
+        private static void Append_Gate_Checks(StringBuilder builder, I_File_IO io, ref bool ok)
         {
-            string? source_dir = ED_Data_Locator.Find_Core_Source_Dir();
+            string? source_dir = ED_Data_Locator.Find_Core_Source_Dir(io);
             if (source_dir == null)
             {
                 builder.Append("  [FAIL] 内核调用门禁 ｜ 未找到 Core 源码目录（dll 形态不可扫）" + Format_Keys.Line_End);
@@ -111,7 +112,7 @@ namespace Keel_Editor_Core
                 {
                     continue;
                 }
-                hit_count = hit_count + Scan_File(files[f], forbidden, hits);
+                hit_count = hit_count + Scan_File(io, files[f], forbidden, hits);
             }
             if (hit_count == 0)
             {
@@ -128,13 +129,14 @@ namespace Keel_Editor_Core
         /// <summary>
         /// 扫一个文件的禁词命中——跳过整行注释与字符串字面量（禁词表自身、日志文本都不算代码引用）。
         /// </summary>
+        /// <param name="io">文件 IO 服务（经 `I_Runtime.File_IO`）。</param>
         /// <param name="path">源文件。</param>
         /// <param name="forbidden">禁词表。</param>
         /// <param name="hits">命中明细缓冲。</param>
         /// <returns>命中条数。</returns>
-        private static int Scan_File(string path, string[] forbidden, StringBuilder hits)
+        private static int Scan_File(I_File_IO io, string path, string[] forbidden, StringBuilder hits)
         {
-            string[] lines = File.ReadAllLines(path);
+            string[] lines = io.Read_Text(path).Split(Format_Keys.Line_End);
             int count = 0;
             for (int i = 0; i < lines.Length; i = i + 1)
             {

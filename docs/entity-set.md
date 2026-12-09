@@ -162,7 +162,7 @@ Name:base
 宿主启动（TG_Session 构造）
   ├─ Runtime.Load_Entity_Set(Data/entity_base.txt)
   │    └─ 解析 → 全量校验 → 通过才换表（失败整包拒，已加载不受影响）
-  ├─ Runtime.Load_Deco_Bin(Data/deco_base.bin)
+  ├─ Runtime.Load_Deco_Set(Data/deco_base.bin)
   │    └─ 实例体的类型号 = 统一类型表中 deco 类型的行号（两文件同批导出，同批重生成）
   └─ 装配：实体服务按类别建六张模板表（deco 不建）
        · 类型参数 → KE_Entity_Template（radius / hp_max …）

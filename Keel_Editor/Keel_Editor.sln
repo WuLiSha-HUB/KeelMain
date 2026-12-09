@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Keel_Editor", "Keel_Editor\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Keel_Editor_Cli", "Keel_Editor_Cli\Keel_Editor_Cli.csproj", "{A73FA0F1-B447-4D07-8CA4-7C6E542697DE}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Keel_Editor_Core.Tests", "Keel_Editor_Core.Tests\Keel_Editor_Core.Tests.csproj", "{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -55,6 +57,18 @@ Global
 		{A73FA0F1-B447-4D07-8CA4-7C6E542697DE}.Release|x64.Build.0 = Release|Any CPU
 		{A73FA0F1-B447-4D07-8CA4-7C6E542697DE}.Release|x86.ActiveCfg = Release|Any CPU
 		{A73FA0F1-B447-4D07-8CA4-7C6E542697DE}.Release|x86.Build.0 = Release|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Debug|x64.Build.0 = Debug|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Debug|x86.Build.0 = Debug|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Release|x64.ActiveCfg = Release|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Release|x64.Build.0 = Release|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Release|x86.ActiveCfg = Release|Any CPU
+		{B3D5E2A1-7C48-4F92-8A61-5E9D0C4B7F13}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

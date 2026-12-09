@@ -1,5 +1,6 @@
 ﻿using System;
 using Keel_Editor_Core;
+using Keel_Main;
 
 namespace Keel_Editor_Cli
 {
@@ -20,7 +21,10 @@ namespace Keel_Editor_Cli
             if (args.Length == 0)
             {
                 Console.WriteLine("keel_editor_cli " + ED_App_Info.Get_Version());
-                Console.WriteLine("用法：load | list | dump | check [数据目录]");
+                Console.WriteLine("用法：load | list | dump | check | save [数据目录]");
+                Console.WriteLine("      place <类型号> <x> <y> <z> [数据目录]");
+                Console.WriteLine("      remove <实例序号> [数据目录]");
+                Console.WriteLine("      move <实例序号> <x> <y> <z> [数据目录]");
                 return 0;
             }
             string command = args[0];
@@ -40,6 +44,22 @@ namespace Keel_Editor_Cli
             {
                 return Report_Check(Get_Workspace(args));
             }
+            if (string.Equals(command, "save", StringComparison.Ordinal) == true)
+            {
+                return Run_Save(args);
+            }
+            if (string.Equals(command, "place", StringComparison.Ordinal) == true)
+            {
+                return Run_Place(args);
+            }
+            if (string.Equals(command, "remove", StringComparison.Ordinal) == true)
+            {
+                return Run_Remove(args);
+            }
+            if (string.Equals(command, "move", StringComparison.Ordinal) == true)
+            {
+                return Run_Move(args);
+            }
             if (string.Equals(command, "migrate-deco", StringComparison.Ordinal) == true)
             {
                 return Run_Migrate(args);
@@ -55,13 +75,14 @@ namespace Keel_Editor_Cli
         /// <returns>退出码。</returns>
         private static int Run_Migrate(string[] args)
         {
-            string? data_dir = args.Length >= 2 ? args[1] : ED_Data_Locator.Find_Data_Dir();
+            KRT_File_IO io = new KRT_File_IO();
+            string? data_dir = args.Length >= 2 ? args[1] : ED_Data_Locator.Find_Data_Dir(io);
             if (data_dir == null)
             {
                 Console.Error.WriteLine("未找到数据目录");
                 return 1;
             }
-            ED_Deco_Migrator.Result result = ED_Deco_Migrator.Migrate(data_dir);
+            ED_Deco_Migrator.Result result = ED_Deco_Migrator.Migrate(io, data_dir);
             Console.WriteLine(result.Message);
             if (result.Ok == false)
             {
@@ -142,6 +163,231 @@ namespace Keel_Editor_Cli
                 return 0;
             }
             return 1;
+        }
+        /// <summary>
+        /// 保存两份——装载 → 建模型 → 写实体数据集与装饰物（实体失败即中止；装饰物失败回滚实体）。
+        /// </summary>
+        /// <param name="args">命令与参数（可选数据目录）。</param>
+        /// <returns>退出码。</returns>
+        private static int Run_Save(string[] args)
+        {
+            ED_Workspace workspace = Get_Workspace(args);
+            if (workspace.Loaded == false)
+            {
+                Console.Error.WriteLine("装载未就绪：" + workspace.Last_Error);
+                return 1;
+            }
+            ED_Edit_Model model = ED_Edit_Model.From(workspace.Runtime.Entity_Set, workspace.Runtime.Deco_Set);
+            I_File_IO io = workspace.Runtime.File_IO;
+            string entity_path = Data_Path(workspace, ED_Data_Locator.Entity_File_Name);
+            string deco_path = Data_Path(workspace, ED_Data_Locator.Deco_File_Name);
+            byte[]? backup = null;
+            if (io.Exists(entity_path) == true)
+            {
+                backup = io.Read_Bytes(entity_path);
+            }
+            string error;
+            ED_Edit_Result entity_result = ED_Set_Writer.Write(model, entity_path, io, out error);
+            if (entity_result != ED_Edit_Result.Save_OK)
+            {
+                Console.Error.WriteLine(error);
+                return 1;
+            }
+            ED_Edit_Result deco_result = ED_Deco_Writer.Write(model, deco_path, io, out error);
+            if (deco_result != ED_Edit_Result.Save_OK)
+            {
+                Console.Error.WriteLine(error);
+                Console.Error.WriteLine(Roll_Back(workspace, entity_path, backup));
+                return 1;
+            }
+            Console.WriteLine("已保存两包 ｜ 类型 " + model.Type_Count + " ｜ 资产 " + model.Asset_Count
+                + " ｜ 实例 " + model.Instance_Count);
+            return 0;
+        }
+        /// <summary>
+        /// 放置一个装饰物实例——装载 → 放置 → 只写装饰物（本命令不改类型表）。
+        /// </summary>
+        /// <param name="args">place &lt;类型号&gt; &lt;x&gt; &lt;y&gt; &lt;z&gt; [数据目录]。</param>
+        /// <returns>退出码。</returns>
+        private static int Run_Place(string[] args)
+        {
+            if (args.Length < 5)
+            {
+                Console.Error.WriteLine("用法：place <类型号> <x> <y> <z> [数据目录]");
+                return 2;
+            }
+            int type_id;
+            int x;
+            int y;
+            int z;
+            if (Try_Parse_Int(args[1], out type_id) == false || Try_Parse_Int(args[2], out x) == false
+                || Try_Parse_Int(args[3], out y) == false || Try_Parse_Int(args[4], out z) == false)
+            {
+                Console.Error.WriteLine("参数须为整数：place <类型号> <x> <y> <z> [数据目录]");
+                return 2;
+            }
+            ED_Workspace workspace = Load_Workspace(args.Length >= 6 ? args[5] : null);
+            if (workspace.Loaded == false)
+            {
+                Console.Error.WriteLine("装载未就绪：" + workspace.Last_Error);
+                return 1;
+            }
+            ED_Edit_Model model = ED_Edit_Model.From(workspace.Runtime.Entity_Set, workspace.Runtime.Deco_Set);
+            ED_Edit_Result edited = model.Place_Instance(type_id, x, y, z);
+            if (edited != ED_Edit_Result.Edit_OK)
+            {
+                Console.Error.WriteLine(model.Last_Error);
+                return 1;
+            }
+            return Save_Deco_Only(workspace, model);
+        }
+        /// <summary>
+        /// 删除一个装饰物实例——装载 → 删除 → 只写装饰物。
+        /// </summary>
+        /// <param name="args">remove &lt;实例序号&gt; [数据目录]。</param>
+        /// <returns>退出码。</returns>
+        private static int Run_Remove(string[] args)
+        {
+            if (args.Length < 2)
+            {
+                Console.Error.WriteLine("用法：remove <实例序号> [数据目录]");
+                return 2;
+            }
+            int index;
+            if (Try_Parse_Int(args[1], out index) == false)
+            {
+                Console.Error.WriteLine("参数须为整数：remove <实例序号> [数据目录]");
+                return 2;
+            }
+            ED_Workspace workspace = Load_Workspace(args.Length >= 3 ? args[2] : null);
+            if (workspace.Loaded == false)
+            {
+                Console.Error.WriteLine("装载未就绪：" + workspace.Last_Error);
+                return 1;
+            }
+            ED_Edit_Model model = ED_Edit_Model.From(workspace.Runtime.Entity_Set, workspace.Runtime.Deco_Set);
+            ED_Edit_Result edited = model.Remove_Instance(index);
+            if (edited != ED_Edit_Result.Edit_OK)
+            {
+                Console.Error.WriteLine(model.Last_Error);
+                return 1;
+            }
+            return Save_Deco_Only(workspace, model);
+        }
+        /// <summary>
+        /// 移动一个装饰物实例——装载 → 移动 → 只写装饰物。
+        /// </summary>
+        /// <param name="args">move &lt;实例序号&gt; &lt;x&gt; &lt;y&gt; &lt;z&gt; [数据目录]。</param>
+        /// <returns>退出码。</returns>
+        private static int Run_Move(string[] args)
+        {
+            if (args.Length < 5)
+            {
+                Console.Error.WriteLine("用法：move <实例序号> <x> <y> <z> [数据目录]");
+                return 2;
+            }
+            int index;
+            int x;
+            int y;
+            int z;
+            if (Try_Parse_Int(args[1], out index) == false || Try_Parse_Int(args[2], out x) == false
+                || Try_Parse_Int(args[3], out y) == false || Try_Parse_Int(args[4], out z) == false)
+            {
+                Console.Error.WriteLine("参数须为整数：move <实例序号> <x> <y> <z> [数据目录]");
+                return 2;
+            }
+            ED_Workspace workspace = Load_Workspace(args.Length >= 6 ? args[5] : null);
+            if (workspace.Loaded == false)
+            {
+                Console.Error.WriteLine("装载未就绪：" + workspace.Last_Error);
+                return 1;
+            }
+            ED_Edit_Model model = ED_Edit_Model.From(workspace.Runtime.Entity_Set, workspace.Runtime.Deco_Set);
+            ED_Edit_Result edited = model.Move_Instance(index, x, y, z);
+            if (edited != ED_Edit_Result.Edit_OK)
+            {
+                Console.Error.WriteLine(model.Last_Error);
+                return 1;
+            }
+            return Save_Deco_Only(workspace, model);
+        }
+        /// <summary>
+        /// 只写装饰物——放置 / 删除 / 移动都不改类型表，实体数据集无需重写（避免跨文件中间态）。
+        /// </summary>
+        /// <param name="workspace">工作区。</param>
+        /// <param name="model">编辑模型。</param>
+        /// <returns>退出码。</returns>
+        private static int Save_Deco_Only(ED_Workspace workspace, ED_Edit_Model model)
+        {
+            string deco_path = Data_Path(workspace, ED_Data_Locator.Deco_File_Name);
+            string error;
+            ED_Edit_Result result = ED_Deco_Writer.Write(model, deco_path, workspace.Runtime.File_IO, out error);
+            if (result != ED_Edit_Result.Save_OK)
+            {
+                Console.Error.WriteLine(error);
+                return 1;
+            }
+            Console.WriteLine("已保存装饰物 ｜ 实例 " + model.Instance_Count + " ｜ " + deco_path);
+            return 0;
+        }
+        /// <summary>
+        /// 回滚实体数据集到保存前的字节——装饰物写失败时用，尽力而为。
+        /// </summary>
+        /// <param name="workspace">工作区。</param>
+        /// <param name="entity_path">实体数据集路径。</param>
+        /// <param name="backup">保存前的字节；为空表示原文件不存在。</param>
+        /// <returns>可读的处置结论。</returns>
+        private static string Roll_Back(ED_Workspace workspace, string entity_path, byte[]? backup)
+        {
+            if (backup == null)
+            {
+                return "中间态：实体数据集已新建、装饰物未写——请检查后重跑";
+            }
+            try
+            {
+                I_File_IO io = workspace.Runtime.File_IO;
+                string temporary = entity_path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                io.Write_Durable(temporary, backup);
+                io.Move_Replace(temporary, entity_path);
+                return "已回滚：实体数据集恢复为保存前状态";
+            }
+            catch (Exception ex)
+            {
+                return "回滚失败（" + ex.GetType().Name + "）——实体数据集可能已变更，请人工核对";
+            }
+        }
+        /// <summary>
+        /// 取工作区——数据目录为空时走上溯定位。
+        /// </summary>
+        /// <param name="data_dir">数据目录（可为空）。</param>
+        /// <returns>工作区（可能未就绪）。</returns>
+        private static ED_Workspace Load_Workspace(string? data_dir)
+        {
+            if (string.IsNullOrEmpty(data_dir) == true)
+            {
+                return ED_Workspace.Load_Default();
+            }
+            return ED_Workspace.Load_From(data_dir!);
+        }
+        /// <summary>
+        /// 拼数据目录下的文件路径——纯字符串运算，不触文件系统。
+        /// </summary>
+        /// <param name="workspace">工作区。</param>
+        /// <param name="file_name">文件名。</param>
+        /// <returns>绝对路径。</returns>
+        private static string Data_Path(ED_Workspace workspace, string file_name)
+        {
+            return System.IO.Path.Combine(workspace.Data_Dir, file_name);
+        }
+        /// <summary>
+        /// 解析整数参数——失败即报参数错（不静默回落 0）。
+        /// </summary>
+        /// <param name="text">文本。</param>
+        /// <param name="value">解析结果。</param>
+        /// <returns>解析成功返回 true。</returns>
+        private static bool Try_Parse_Int(string text, out int value)
+        {
+            return int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out value);
         }
     }
 }

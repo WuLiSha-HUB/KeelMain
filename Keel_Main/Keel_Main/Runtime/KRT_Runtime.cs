@@ -301,5 +301,16 @@ namespace Keel_Main
                 return _entity_error;
             }
         }
+        /// <summary>
+        /// 文件 IO 服务——数据文件读写与存在判定的唯一出口（IO 单点）。
+        /// 各会话与编辑器等外部消费方共用同一实现；服务根为用户数据目录，各方法接绝对路径。
+        /// </summary>
+        public I_File_IO File_IO
+        {
+            get
+            {
+                return _file_io;
+            }
+        }
     }
 }

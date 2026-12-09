@@ -1,7 +1,7 @@
 ﻿# map-file.md — 地图与装饰物文件格式
 
 > 定位：世界静态底图（`Kind:Map`）与纯外观装饰物（`Kind:Deco_Set`）的**落盘格式与装载规则**唯一权威。
-> 边界：内存查询面 → `Tree/I_Map`；装载与解析 → `Runtime/KRT_Map`；系统侧视图 → `KSM_Map_Data`；装饰物解析 → `TG_View_Deco_Reader`（外观层自持，不引 Keel）。
+> 边界：内存查询面 → `Tree/I_Map` · `Tree/I_Deco_Set`；装载与解析 → `Runtime/KRT_Map` · `Runtime/KRT_Deco_Set`（经 `I_Runtime.Load_Map` / `Load_Deco_Set`）；系统侧视图 → `KSM_Map_Data`；视图层 `TG_View_Deco_Reader` 属遗留双份（收敛 → `editor.md` §二 已知债务）。
 > 特权：本格式**破例走二进制**（格点数据是满铺密集矩阵，文本体积与 diff 均不可用）→ `design-persist.md` 例外登记。
 
 ---
@@ -79,22 +79,21 @@ Terrain_Scale:1
 
 ```
 #Keel
-Protocol:0.30
+Protocol:0.32
 Kind:Deco_Set
 #Deco
 Name:deco_base
-#Deco_Types
-1:tree_pine|res://Assets/Props/tree_pine.tscn|150000|600000|1
-2:rock_big||100000|120000|2
 #Binary
 <实例体>
 ```
 
 | 段 | 行形态 | 说明 |
 |:--|:--|:--|
-| `#Deco_Types` | `<类型号>:<类型键>\|<资产键>\|<半径>\|<高度>\|<配色号>` | 资产键留位（本期空串 = 画虚影占位），半径 / 高度为千分位定点 |
+| `#Deco` | `Name:<包名>` | 仅标识，解析不消费（`KRT_Deco_Set` 只读版本头） |
 | `#Binary` | —— | 实例体定长 18 B：`类型 u16 · X i32 · Y i32 · Z i32 · 朝向 u16 · 缩放 u16`（小端） |
 
+- **类型表不在本文件**——`deco` 类型住在实体数据集统一类型表（`entity-set.md` §七，K72 迁移后）；实例体的类型号指向那份类型表
+- 文件仍含 `#Deco_Types` 段时按**忽略处理并出 WARN**（`KRT_Deco_Set` 的兼容路径）；迁移工具 → `ED_Deco_Migrator`
 - 坐标是**世界坐标**（编辑器期已吸附地面，运行期不再推算）
 - 缩放 `1000` = 原尺寸；朝向千分位弧度
 - 实例体长度必须被 18 整除
@@ -107,6 +106,7 @@ Name:deco_base
   ├─ map_base.bin 缺失 → TG_Map_Gen 确定性生成 → TG_Map_Export 写出（含摘要）
   ├─ I_Runtime.Load_Map(path) → 失败即抛（不静默降级），成功期地图进程级常驻
   ├─ deco_base.bin 缺失 → TG_Deco_Gen 生成 → TG_Deco_Export 写出
+  ├─ I_Runtime.Load_Deco_Set(path) → 只读面 `I_Deco_Set`（失败保留原状并出声）
   ├─ I_Runtime.Open_Session() → 会话携带地图面（I_Session.Map）
   └─ 装配：KSM_Map_Data(session.Map) · TG_World_Data.Attach(session.Map)
 ```

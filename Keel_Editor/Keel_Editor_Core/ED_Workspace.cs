@@ -76,7 +76,8 @@ namespace Keel_Editor_Core
         /// <returns>工作区（可能未就绪，看 <see cref="Loaded"/> 与 <see cref="Last_Error"/>）。</returns>
         public static ED_Workspace Load_Default()
         {
-            string? data_dir = ED_Data_Locator.Find_Data_Dir();
+            KRT_File_IO io = new KRT_File_IO();
+            string? data_dir = ED_Data_Locator.Find_Data_Dir(io);
             if (data_dir == null)
             {
                 KRT_Runtime runtime = new KRT_Runtime(false);
@@ -93,7 +94,7 @@ namespace Keel_Editor_Core
         public static ED_Workspace Load_From(string data_dir)
         {
             KRT_Runtime runtime = new KRT_Runtime(false);
-            if (string.IsNullOrEmpty(data_dir) == true || System.IO.Directory.Exists(data_dir) == false)
+            if (string.IsNullOrEmpty(data_dir) == true || runtime.File_IO.Directory_Exists(data_dir) == false)
             {
                 return new ED_Workspace(runtime, data_dir ?? string.Empty, false, "数据目录不存在 ｜ " + data_dir, 0);
             }
@@ -101,7 +102,7 @@ namespace Keel_Editor_Core
             StringBuilder errors = new StringBuilder();
             bool loaded = true;
 
-            string? entity_path = Path_Or_Null(dir, ED_Data_Locator.Entity_File_Name);
+            string? entity_path = Path_Or_Null(runtime.File_IO, dir, ED_Data_Locator.Entity_File_Name);
             if (entity_path == null)
             {
                 loaded = false;
@@ -113,7 +114,7 @@ namespace Keel_Editor_Core
                 Append_Error(errors, runtime.Entity_Last_Error);
             }
 
-            string? map_path = Path_Or_Null(dir, ED_Data_Locator.Map_File_Name);
+            string? map_path = Path_Or_Null(runtime.File_IO, dir, ED_Data_Locator.Map_File_Name);
             if (map_path == null)
             {
                 loaded = false;
@@ -125,7 +126,7 @@ namespace Keel_Editor_Core
                 Append_Error(errors, runtime.Map_Last_Error);
             }
 
-            string? deco_path = Path_Or_Null(dir, ED_Data_Locator.Deco_File_Name);
+            string? deco_path = Path_Or_Null(runtime.File_IO, dir, ED_Data_Locator.Deco_File_Name);
             if (deco_path == null)
             {
                 loaded = false;
@@ -179,13 +180,14 @@ namespace Keel_Editor_Core
         /// <summary>
         /// 拼数据文件路径——文件不存在返回 null。
         /// </summary>
+        /// <param name="io">文件 IO 服务（经 `I_Runtime.File_IO`）。</param>
         /// <param name="data_dir">数据目录。</param>
         /// <param name="file_name">文件名。</param>
         /// <returns>绝对路径；不存在为 null。</returns>
-        private static string? Path_Or_Null(string data_dir, string file_name)
+        private static string? Path_Or_Null(I_File_IO io, string data_dir, string file_name)
         {
             string path = System.IO.Path.Combine(data_dir, file_name);
-            if (System.IO.File.Exists(path) == false)
+            if (io.Exists(path) == false)
             {
                 return null;
             }
