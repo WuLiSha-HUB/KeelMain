@@ -1,7 +1,7 @@
 ﻿# asset-spec.md — 资产口径与占位几何
 
 > 定位：外观层**资产口径的唯一权威**——世界换算 / 模型锚点 / 朝向 / 尺寸来源 / 占位几何 / 缺失回落。
-> 边界：数据集结构 → `docs/entity-set.md`；地图与装饰物文件 → `docs/map-file.md`；编辑器工程 → `docs/editor.md`。
+> 边界：数据集结构 → `docs/entity-set.md`；地图与装饰物文件 → `docs/map-file.md`；编辑器工程 → `docs/editor.md`；**资产交付形态（surface / 槽名 / 色号 / 贴图池 / 挂接点 / 动作组）→ `docs/art-asset-spec.md`**。
 > 维护：口径变更同轮登记；`TG_View` 与 `Keel_Editor` 两侧渲染必须按本文件实现，不得各自解释 `radius` / `height`。
 > 状态：定稿（2026-12-08 莎裁）· 无真实美术资产，全部走程序化占位。
 
@@ -68,6 +68,8 @@
 | `item` | 扁块 `BoxMesh` | `Size = (2r, h, 2r)` | 贴地（参考表中 `height` 取小值） |
 | `deco` | 圆柱 `CylinderMesh` | `Top/Bottom_Radius = r` · `Height = h` | 半透明（沿用现有虚影口径） |
 | `skill` / `buff` | **无几何体** | —— | 只出图标；外观挂宿主挂接点，不是独立世界物体 |
+
+**外观不随资产交付（2026-12-10 裁）：** 模型只交几何 + surface 划分 + 基线色。质感、金属反射、火烧、潮湿、下雨一律由渲染模块按运行时状态计算——槽名白名单、色号表、噪声图池、挂接点与动作组命名 → `docs/art-asset-spec.md`。
 
 **几何原点在中心** → 渲染时 `origin.y = 地面高度 + h × scale ÷ 2`（锚点在脚底，与模型口径对齐）。
 
