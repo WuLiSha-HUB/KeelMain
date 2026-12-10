@@ -7,6 +7,7 @@
 [ext_resource type="Script" uid="uid://b7bku0gvmy6y1" path="res://Scripts/EDG_Region_Pick.cs" id="5_pick"]
 [ext_resource type="Script" uid="uid://bi7drljrlu16e" path="res://Scripts/EDG_Region_Status.cs" id="6_status"]
 [ext_resource type="Script" uid="uid://ovmykjjrov7c" path="res://Scripts/EDG_Region_Debug.cs" id="7_debug"]
+[ext_resource type="Script" path="res://Scripts/EDG_Top_Bar.cs" id="8_top"]
 
 [node name="EDG_Main" type="Control" unique_id=300578288]
 layout_mode = 3
@@ -48,7 +49,7 @@ mouse_filter = 2
 [node name="EDG_Region_Types" type="PanelContainer" parent="EDG_Panel_Host" unique_id=1109116380]
 layout_mode = 0
 offset_left = 16.0
-offset_top = 16.0
+offset_top = 64.0
 offset_right = 316.0
 offset_bottom = 900.0
 script = ExtResource("3_types")
@@ -519,3 +520,69 @@ text = "高度"
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "半径取类型参数（声明对照）· 高度为软对照"
+
+[node name="EDG_Top_Bar" type="PanelContainer" parent="." unique_id=1937205581]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 56.0
+grow_horizontal = 2
+script = ExtResource("8_top")
+
+[node name="Top_Bar_Box" type="HBoxContainer" parent="EDG_Top_Bar" unique_id=1937205582]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EDG_Top_Toggle_world" type="Button" parent="EDG_Top_Bar/Top_Bar_Box" unique_id=1937205583]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+button_pressed = true
+text = "视口"
+
+[node name="EDG_Top_Toggle_types" type="Button" parent="EDG_Top_Bar/Top_Bar_Box" unique_id=1937205584]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+button_pressed = true
+text = "类型"
+
+[node name="EDG_Top_Toggle_pick" type="Button" parent="EDG_Top_Bar/Top_Bar_Box" unique_id=1937205585]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+button_pressed = true
+text = "拾取"
+
+[node name="EDG_Top_Toggle_debug" type="Button" parent="EDG_Top_Bar/Top_Bar_Box" unique_id=1937205586]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+button_pressed = true
+text = "debug"
+
+[node name="EDG_Top_Toggle_status" type="Button" parent="EDG_Top_Bar/Top_Bar_Box" unique_id=1937205587]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+button_pressed = true
+text = "状态"
+
+[node name="EDG_Top_Edit" type="Button" parent="EDG_Top_Bar/Top_Bar_Box" unique_id=1937205588]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "编辑态 关"
+
+[node name="EDG_Top_Save" type="Button" parent="EDG_Top_Bar/Top_Bar_Box" unique_id=1937205589]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "保存"
+
+[node name="EDG_Top_Undo" type="Button" parent="EDG_Top_Bar/Top_Bar_Box" unique_id=1937205590]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "撤销"

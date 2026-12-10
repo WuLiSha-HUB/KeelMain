@@ -1,6 +1,8 @@
 ﻿using Godot;
 using Keel_Editor_Core;
 using Keel_Main;
+using Type_Row = Keel_Editor_Core.ED_Edit_Model.Type_Row;
+using Instance_Row = Keel_Editor_Core.ED_Edit_Model.Instance_Row;
 
 namespace Keel_Editor
 {
@@ -32,6 +34,22 @@ namespace Keel_Editor
         /// debug 区域——三层勾选的唯一界面入口，变更经本类转给视口。
         /// </summary>
         private EDG_Region_Debug _debug = null!;
+        /// <summary>
+        /// 编辑模型——GUI 侧唯一可写副本，三个读面都以它为准。
+        /// </summary>
+        private ED_Edit_Model _model = null!;
+        /// <summary>
+        /// 编辑控制器——放置 / 删除 / 移动 / 撤销 / 保存的唯一动作面。
+        /// </summary>
+        private EDG_Edit_Ctrl _edit = null!;
+        /// <summary>
+        /// 类型面板——选中事件与编辑后刷新都要用。
+        /// </summary>
+        private EDG_Region_Types _types = null!;
+        /// <summary>
+        /// 状态栏——编辑后实例数要跟着刷新。
+        /// </summary>
+        private EDG_Region_Status _status = null!;
 
         /// <summary>
         /// 引擎就绪——装载工作区 → 配置视口 → 接线类型面板 → 按需跑冒烟。
@@ -46,17 +64,33 @@ namespace Keel_Editor
             {
                 GD.PushError("编辑器装载未就绪 ｜ " + Workspace.Last_Error);
             }
+            _model = ED_Edit_Model.From(Workspace.Runtime.Entity_Set, Workspace.Runtime.Deco_Set);
             _world = GetNode<EDG_World>("EDG_World");
-            _world.Configure(Workspace);
-            EDG_Region_Types types = GetNode<EDG_Region_Types>("EDG_Panel_Host/EDG_Region_Types");
-            types.Type_Selected += On_Type_Selected;
-            types.Bind_Workspace(Workspace);
-            EDG_Region_Pick pick = GetNode<EDG_Region_Pick>("EDG_Panel_Host/EDG_Region_Pick");
-            pick.Bind_World(_world);
-            EDG_Region_Status status = GetNode<EDG_Region_Status>("EDG_Panel_Host/EDG_Region_Status");
-            status.Bind_Workspace(Workspace);
+            _world.Configure(Workspace, _model);
+            _types = GetNode<EDG_Region_Types>("EDG_Panel_Host/EDG_Region_Types");
+            _types.Type_Selected += On_Type_Selected;
+            _types.Bind_Data(Workspace, _model);
+            _pick = GetNode<EDG_Region_Pick>("EDG_Panel_Host/EDG_Region_Pick");
+            _pick.Bind_World(_world);
+            _status = GetNode<EDG_Region_Status>("EDG_Panel_Host/EDG_Region_Status");
+            _status.Bind_Data(Workspace, _model);
             _debug = GetNode<EDG_Region_Debug>("EDG_Panel_Host/EDG_Region_Debug");
             _debug.Layers_Changed += On_Debug_Layers_Changed;
+            _edit = new EDG_Edit_Ctrl();
+            _edit.Configure(_model, _world, Workspace, _types, _status);
+            _world.Cell_Clicked += On_Cell_Clicked;
+            _world.Cell_Drag_End += On_Cell_Drag_End;
+            _top_bar = GetNode<EDG_Top_Bar>("EDG_Top_Bar");
+            _top_bar.Region_Toggled += On_Region_Toggled;
+            _top_bar.Save_Pressed += On_Save_Pressed;
+            _top_bar.Undo_Pressed += On_Undo_Pressed;
+            _top_bar.Edit_Toggled += On_Edit_Toggled;
+            if (Has_User_Arg("--editor-edit") == true)
+            {
+                _edit.Set_Enabled(true);
+            }
+            _top_bar.Set_Edit_Enabled(_edit.Get_Enabled());
+            Refresh_Edit_Buttons();
             if (Has_User_Arg("--editor-debug") == true)
             {
                 _debug.Set_Layers(true, true, true);
@@ -64,7 +98,7 @@ namespace Keel_Editor
             }
             if (Has_User_Arg("--editor-smoke") == true)
             {
-                Run_Smoke(types, pick, status);
+                Run_Smoke(_types, _pick, _status);
             }
         }
 
@@ -74,6 +108,7 @@ namespace Keel_Editor
         /// <param name="type_id">类型号（0 = 取消）。</param>
         public void On_Type_Selected(int type_id)
         {
+            _edit.Set_Selected_Type(type_id);
             if (type_id == 0)
             {
                 _world.Clear_Highlight();
@@ -88,7 +123,7 @@ namespace Keel_Editor
                 GD.PushWarning("类型高亮 ｜ 类型号 " + type_id + " 无摆放实例");
                 return;
             }
-            GD.Print("类型高亮 ｜ 类型号 " + type_id + " ｜ 实例 " + count);
+            GD.Print("类型高亮 ｜ 类型号 " + type_id + " ｜ 实例 " + count + " ｜ 点击空地即放置");
         }
 
         /// <summary>
@@ -243,12 +278,12 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 状态栏缺地图指纹";
             }
-            if (status_line.Contains("类型 " + entities.Type_Count, System.StringComparison.Ordinal) == false)
+            if (status_line.Contains("类型 " + _model.Type_Count, System.StringComparison.Ordinal) == false)
             {
                 pass = false;
                 detail = detail + " ｜ 状态栏类型数不符";
             }
-            if (status_line.Contains("装饰物实例 " + deco.Count, System.StringComparison.Ordinal) == false)
+            if (status_line.Contains("装饰物实例 " + _model.Instance_Count, System.StringComparison.Ordinal) == false)
             {
                 pass = false;
                 detail = detail + " ｜ 状态栏实例数不符";
@@ -337,6 +372,16 @@ namespace Keel_Editor
             {
                 pass = false;
                 detail = detail + " ｜ 界面勾选未随视口复位";
+            }
+            if (Run_Smoke_Bar(ref detail) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 按钮栏段未通过";
+            }
+            if (Run_Smoke_Edit(ref detail) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 编辑段未通过";
             }
             string verdict = "FAIL";
             if (pass == true)
@@ -458,6 +503,441 @@ namespace Keel_Editor
                 }
             }
             return false;
+        }
+        /// <summary>
+        /// 视口格点击——转给编辑控制器（编辑态关闭时控制器自身返回，不做事）。
+        /// </summary>
+        /// <param name="grid_x">格 X。</param>
+        /// <param name="grid_y">格 Y。</param>
+        public void On_Cell_Clicked(int grid_x, int grid_y)
+        {
+            _edit.On_Cell_Clicked(grid_x, grid_y);
+            Refresh_Edit_Buttons();
+        }
+        /// <summary>
+        /// 视口格拖拽结束——转给编辑控制器。
+        /// </summary>
+        /// <param name="grid_x">落点格 X。</param>
+        /// <param name="grid_y">落点格 Y。</param>
+        public void On_Cell_Drag_End(int grid_x, int grid_y)
+        {
+            _edit.On_Cell_Drag_End(grid_x, grid_y);
+            Refresh_Edit_Buttons();
+        }
+        /// <summary>
+        /// 快捷键——Ctrl+S 保存 / Ctrl+Z 撤销 / Delete 删除选中 / Esc 清选中。
+        /// 走 _Input 而不走 _UnhandledInput：视口也重写了后者，键盘在根节点一处收口更稳。
+        /// </summary>
+        /// <param name="event">输入事件。</param>
+        public override void _Input(InputEvent @event)
+        {
+            InputEventKey? key = @event as InputEventKey;
+            if (key == null)
+            {
+                return;
+            }
+            if (key.Pressed == false)
+            {
+                return;
+            }
+            if (key.Echo == true)
+            {
+                return;
+            }
+            if (key.Keycode == Key.S && key.CtrlPressed == true)
+            {
+                _edit.Save_Model();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (key.Keycode == Key.Z && key.CtrlPressed == true)
+            {
+                _edit.Undo_Edit();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (key.Keycode == Key.Delete)
+            {
+                _edit.Delete_Selected();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (key.Keycode == Key.Escape)
+            {
+                _edit.Clear_Selection();
+                GetViewport().SetInputAsHandled();
+            }
+        }
+        /// <summary>
+        /// 某格上是否已有实例——放置前挑空格用，与控制器同一口径（格内半开区间）。
+        /// </summary>
+        /// <param name="grid_x">格 X。</param>
+        /// <param name="grid_y">格 Y。</param>
+        /// <returns>有实例返回 true。</returns>
+        private bool Has_Instance_At(int grid_x, int grid_y)
+        {
+            if (Workspace == null)
+            {
+                return false;
+            }
+            int cell = Workspace.Runtime.Map.Cell_Size;
+            if (cell <= 0)
+            {
+                return false;
+            }
+            long low_x = (long)grid_x * cell;
+            long low_y = (long)grid_y * cell;
+            for (int i = 0; i < _model.Instance_Count; i = i + 1)
+            {
+                Instance_Row? probe = _model.Get_Instance(i);
+                if (probe == null)
+                {
+                    continue;
+                }
+                if (probe.X < low_x || probe.X >= low_x + cell)
+                {
+                    continue;
+                }
+                if (probe.Y < low_y || probe.Y >= low_y + cell)
+                {
+                    continue;
+                }
+                return true;
+            }
+            return false;
+        }
+        /// <summary>
+        /// 从起点格向外找第一个空格——冒烟用它构造「落在空地上」的编辑动作。
+        /// </summary>
+        /// <param name="start_x">起点格 X。</param>
+        /// <param name="start_y">起点格 Y。</param>
+        /// <param name="grid_x">输出——空格 X。</param>
+        /// <param name="grid_y">输出——空格 Y。</param>
+        /// <returns>找到返回 true。</returns>
+        private bool Find_Free_Cell(int start_x, int start_y, out int grid_x, out int grid_y)
+        {
+            grid_x = 0;
+            grid_y = 0;
+            if (Workspace == null)
+            {
+                return false;
+            }
+            I_Map map = Workspace.Runtime.Map;
+            for (int dy = 0; dy < 128; dy = dy + 1)
+            {
+                for (int dx = 0; dx < 128; dx = dx + 1)
+                {
+                    int candidate_x = start_x + dx;
+                    int candidate_y = start_y + dy;
+                    if (map.Is_In_Grid(candidate_x, candidate_y) == false)
+                    {
+                        continue;
+                    }
+                    if (Has_Instance_At(candidate_x, candidate_y) == true)
+                    {
+                        continue;
+                    }
+                    grid_x = candidate_x;
+                    grid_y = candidate_y;
+                    return true;
+                }
+            }
+            return false;
+        }
+        /// <summary>
+        /// 冒烟·编辑段——放置 → 选中 → 移动 → 删除 → 撤销 → 非法类型拒绝，判据交叉模型与渲染两面。
+        /// 本段不写盘：保存链路属 E2 验收（K81），冒烟只验内存链不被静默破坏。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Edit(ref string detail)
+        {
+            _edit.Set_Enabled(true);
+            int deco_type = 0;
+            int other_type = 0;
+            for (int index = 0; index < _model.Type_Count; index = index + 1)
+            {
+                Type_Row? probe = _model.Get_Type_At(index);
+                if (probe == null)
+                {
+                    continue;
+                }
+                if (probe.Category == Entity_Category.Deco && deco_type == 0)
+                {
+                    deco_type = probe.Type_Id;
+                }
+                if (probe.Category != Entity_Category.Deco && other_type == 0)
+                {
+                    other_type = probe.Type_Id;
+                }
+            }
+            if (deco_type == 0 || other_type == 0)
+            {
+                detail = detail + " ｜ 编辑段缺样本 deco=" + deco_type + " other=" + other_type;
+                return false;
+            }
+            bool pass = true;
+            int before = _model.Instance_Count;
+            int grid_x = 0;
+            int grid_y = 0;
+            if (Find_Free_Cell(0, 0, out grid_x, out grid_y) == false)
+            {
+                detail = detail + " ｜ 找不到空格用于放置";
+                return false;
+            }
+            if (_edit.Place_At(grid_x, grid_y, deco_type) != ED_Edit_Result.Edit_OK)
+            {
+                detail = detail + " ｜ 放置被拒 ｜ " + _edit.Get_Last_Message();
+                return false;
+            }
+            if (_model.Instance_Count != before + 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 放置后模型实例数 " + _model.Instance_Count + "/" + (before + 1);
+            }
+            if (_world.Get_Instance_Count() != before + 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 放置后渲染数 " + _world.Get_Instance_Count() + "/" + (before + 1);
+            }
+            if (_edit.Select_Instance_At(grid_x, grid_y) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 新实例选不中";
+            }
+            if (_world.Get_Selected_Instance() != _edit.Get_Selected_Instance())
+            {
+                pass = false;
+                detail = detail + " ｜ 选中态与视口不一致";
+            }
+            int old_x = 0;
+            Instance_Row? selected_row = _model.Get_Instance(_edit.Get_Selected_Instance());
+            if (selected_row != null)
+            {
+                old_x = selected_row.X;
+            }
+            int move_x = 0;
+            int move_y = 0;
+            if (Find_Free_Cell(grid_x + 1, grid_y, out move_x, out move_y) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 找不到目标空格用于移动";
+            }
+            else
+            {
+                if (_edit.Move_Selected(move_x, move_y) != ED_Edit_Result.Edit_OK)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 移动被拒 ｜ " + _edit.Get_Last_Message();
+                }
+                Instance_Row? moved_row = _model.Get_Instance(_edit.Get_Selected_Instance());
+                if (moved_row == null)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 移动后实例丢失";
+                }
+                else
+                {
+                    if (moved_row.X == old_x)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 移动后坐标未变";
+                    }
+                }
+            }
+            if (_edit.Place_At(grid_x, grid_y, other_type) != ED_Edit_Result.Edit_Rejected)
+            {
+                pass = false;
+                detail = detail + " ｜ 非 deco 类型放置未被拒";
+            }
+            if (_model.Instance_Count != before + 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 拒绝后实例数被改 " + _model.Instance_Count;
+            }
+            if (_edit.Delete_Selected() != ED_Edit_Result.Edit_OK)
+            {
+                pass = false;
+                detail = detail + " ｜ 删除被拒 ｜ " + _edit.Get_Last_Message();
+            }
+            if (_model.Instance_Count != before)
+            {
+                pass = false;
+                detail = detail + " ｜ 删除后实例数 " + _model.Instance_Count + "/" + before;
+            }
+            if (_world.Get_Selected_Instance() != -1)
+            {
+                pass = false;
+                detail = detail + " ｜ 删除后选中未清";
+            }
+            if (_edit.Undo_Edit() == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 撤销被拒";
+            }
+            if (_model.Instance_Count != before + 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 撤销删除后实例数 " + _model.Instance_Count + "/" + (before + 1);
+            }
+            _edit.Set_Enabled(false);
+            string edit_verdict = "FAIL";
+            if (pass == true)
+            {
+                edit_verdict = "PASS";
+            }
+            GD.Print("editor_smoke_edit ｜ 放置 / 选中 / 移动 / 删除 / 撤销 / 非法拒绝 " + edit_verdict
+                + " ｜ 实例 " + _model.Instance_Count + " ｜ 渲染 " + _world.Get_Instance_Count());
+            return pass;
+        }
+        /// <summary>
+        /// 顶部按钮栏——区域显隐与保存 / 撤销 / 编辑态三钮的唯一界面入口（K80）。
+        /// </summary>
+        private EDG_Top_Bar _top_bar = null!;
+        /// <summary>
+        /// 拾取读数区——按钮栏按区域键切显隐时要拿到它（原先是 _Ready 里的局部变量）。
+        /// </summary>
+        private EDG_Region_Pick _pick = null!;
+        /// <summary>
+        /// 区域显隐切换——按钮栏报来区域键与目标态，执行面在这一处收口。
+        /// </summary>
+        /// <param name="key">区域键（world / types / pick / debug / status）。</param>
+        /// <param name="visible">目标可见态。</param>
+        public void Toggle_Region(string key, bool visible)
+        {
+            if (key == "world")
+            {
+                _world.Visible = visible;
+                _top_bar.Set_Region_Visible(key, visible);
+                GD.Print("区域显隐 ｜ world ｜ " + visible);
+                return;
+            }
+            Control? target = null;
+            if (key == "types")
+            {
+                target = _types;
+            }
+            if (key == "pick")
+            {
+                target = _pick;
+            }
+            if (key == "debug")
+            {
+                target = _debug;
+            }
+            if (key == "status")
+            {
+                target = _status;
+            }
+            if (target == null)
+            {
+                GD.PushWarning("区域显隐 ｜ 未登记的区域键 ｜ " + key);
+                return;
+            }
+            target.Visible = visible;
+            _top_bar.Set_Region_Visible(key, visible);
+            GD.Print("区域显隐 ｜ " + key + " ｜ " + visible);
+        }
+        /// <summary>
+        /// 按钮栏区域切换——转给区域显隐出口。
+        /// </summary>
+        /// <param name="key">区域键。</param>
+        /// <param name="visible">目标可见态。</param>
+        private void On_Region_Toggled(string key, bool visible)
+        {
+            Toggle_Region(key, visible);
+        }
+        /// <summary>
+        /// 保存钮——动作面归控制器（编辑态关闭时控制器自身拒绝并出声，不写盘）。
+        /// </summary>
+        private void On_Save_Pressed()
+        {
+            _edit.Save_Model();
+            Refresh_Edit_Buttons();
+        }
+        /// <summary>
+        /// 撤销钮——栈空时控制器出声，界面只同步可用态。
+        /// </summary>
+        private void On_Undo_Pressed()
+        {
+            _edit.Undo_Edit();
+            Refresh_Edit_Buttons();
+        }
+        /// <summary>
+        /// 编辑态开关——启动参数与按钮走同一出口，界面文字同步。
+        /// </summary>
+        /// <param name="enabled">目标编辑态。</param>
+        private void On_Edit_Toggled(bool enabled)
+        {
+            _edit.Set_Enabled(enabled);
+            _top_bar.Set_Edit_Enabled(enabled);
+            Refresh_Edit_Buttons();
+        }
+        /// <summary>
+        /// 撤销钮可用态随模型刷新——栈空置灰（点击路径仍需控制器出声，置灰只是提示）。
+        /// </summary>
+        private void Refresh_Edit_Buttons()
+        {
+            _top_bar.Set_Undo_Enabled(_model.Can_Undo);
+        }
+        /// <summary>
+        /// 冒烟·按钮栏段——接线齐备、区域显隐往返、编辑态开关联动、只读态保存被拒（不写盘）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Bar(ref string detail)
+        {
+            bool pass = true;
+            if (_top_bar.Is_Wired() == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 按钮栏未接线";
+            }
+            Button types_button = _top_bar.GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_types");
+            types_button.EmitSignal(BaseButton.SignalName.Toggled, false);
+            if (_types.Visible == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 类型面板未被按钮隐藏";
+            }
+            if (_top_bar.Get_Region_Pressed("types") == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 类型钮按下态未同步";
+            }
+            types_button.EmitSignal(BaseButton.SignalName.Toggled, true);
+            if (_types.Visible == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 类型面板未被按钮恢复";
+            }
+            Button edit_button = _top_bar.GetNode<Button>("Top_Bar_Box/EDG_Top_Edit");
+            edit_button.EmitSignal(BaseButton.SignalName.Toggled, true);
+            if (_edit.Get_Enabled() == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 编辑钮未开启编辑态";
+            }
+            edit_button.EmitSignal(BaseButton.SignalName.Toggled, false);
+            if (_edit.Get_Enabled() == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 编辑钮未关闭编辑态";
+            }
+            Button save_button = _top_bar.GetNode<Button>("Top_Bar_Box/EDG_Top_Save");
+            save_button.EmitSignal(BaseButton.SignalName.Pressed);
+            if (_edit.Get_Last_Message().Contains("编辑态未开启") == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 只读态保存未被拒 ｜ " + _edit.Get_Last_Message();
+            }
+            string verdict = "FAIL";
+            if (pass == true)
+            {
+                verdict = "PASS";
+            }
+            GD.Print("editor_smoke_bar ｜ 接线 / 区域显隐往返 / 编辑态开关 / 只读保存拒绝 " + verdict + detail);
+            return pass;
         }
     }
 }

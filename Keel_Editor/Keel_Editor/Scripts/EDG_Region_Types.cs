@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Godot;
 using Keel_Editor_Core;
 using Keel_Main;
+using Type_Row = Keel_Editor_Core.ED_Edit_Model.Type_Row;
+using Instance_Row = Keel_Editor_Core.ED_Edit_Model.Instance_Row;
 
 namespace Keel_Editor
 {
@@ -97,22 +99,21 @@ namespace Keel_Editor
                 GD.PushWarning("类型面板未就绪 ｜ 刷新早于 _Ready");
                 return;
             }
-            if (Workspace == null)
+            ED_Edit_Model? model = Model;
+            if (model == null)
             {
-                GD.PushWarning("类型面板未绑定工作区");
+                GD.PushWarning("类型面板未绑定编辑模型");
                 return;
             }
-            I_Entity_Set entities = Workspace.Runtime.Entity_Set;
-            I_Deco_Set deco = Workspace.Runtime.Deco_Set;
             _instance_counts.Clear();
-            for (int i = 0; i < deco.Count; i = i + 1)
+            for (int i = 0; i < model.Instance_Count; i = i + 1)
             {
-                Deco_Instance? probe = deco.Get_Instance(i);
+                Instance_Row? probe = model.Get_Instance(i);
                 if (probe == null)
                 {
                     continue;
                 }
-                int type_id = probe.Value.Type_Id;
+                int type_id = probe.Type_Id;
                 if (_instance_counts.ContainsKey(type_id) == true)
                 {
                     _instance_counts[type_id] = _instance_counts[type_id] + 1;
@@ -128,15 +129,15 @@ namespace Keel_Editor
                 _row_type_ids[i] = 0;
             }
             int listed = 0;
-            int next_id = entities.Next_Type_Id;
-            for (int type_id = 1; type_id < next_id; type_id = type_id + 1)
+            for (int index = 0; index < model.Type_Count; index = index + 1)
             {
-                string type_key = entities.Get_Type_Key(type_id);
-                if (type_key.Length == 0)
+                Type_Row? probe = model.Get_Type_At(index);
+                if (probe == null)
                 {
                     continue;
                 }
-                int category_index = (int)entities.Get_Category(type_id);
+                int type_id = probe.Type_Id;
+                int category_index = (int)probe.Category;
                 if (category_index < 0 || category_index >= Category_Keys.Length)
                 {
                     GD.PushWarning("类型面板 ｜ 类别越界 ｜ 类型号 " + type_id + " ｜ 类别值 " + category_index);
@@ -144,14 +145,14 @@ namespace Keel_Editor
                 }
                 if (used[category_index] >= Row_Slots)
                 {
-                    GD.PushWarning("类型面板 ｜ 槽位不足 ｜ 类别 " + EDG_Text.Get_Category_Name(entities.Get_Category(type_id))
+                    GD.PushWarning("类型面板 ｜ 槽位不足 ｜ 类别 " + EDG_Text.Get_Category_Name(probe.Category)
                         + " ｜ 类型号 " + type_id + " ｜ 请扩 tscn 槽位");
                     continue;
                 }
-                int index = category_index * Row_Slots + used[category_index];
-                _row_buttons[index].Text = type_id + " · " + type_key + " · 实例 " + Count_Instances(type_id);
-                _row_buttons[index].Visible = true;
-                _row_type_ids[index] = type_id;
+                int row_index = category_index * Row_Slots + used[category_index];
+                _row_buttons[row_index].Text = type_id + " · " + probe.Type_Key + " · 实例 " + Count_Instances(type_id);
+                _row_buttons[row_index].Visible = true;
+                _row_type_ids[row_index] = type_id;
                 used[category_index] = used[category_index] + 1;
                 listed = listed + 1;
             }
@@ -161,7 +162,7 @@ namespace Keel_Editor
                 _group_labels[c].Text = EDG_Text.Get_Category_Name((Entity_Category)c) + " (" + used[c] + ")";
                 group_total = group_total + used[c];
             }
-            GD.Print("类型面板 ｜ 类型 " + listed + "/" + entities.Type_Count + " ｜ 分组计数合计 " + group_total);
+            GD.Print("类型面板 ｜ 类型 " + listed + "/" + model.Type_Count + " ｜ 分组计数合计 " + group_total);
         }
 
         /// <summary>

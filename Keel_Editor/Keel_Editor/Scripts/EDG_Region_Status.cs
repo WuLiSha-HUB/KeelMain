@@ -65,13 +65,17 @@ namespace Keel_Editor
                 GD.PushWarning("状态栏未绑定工作区");
                 return;
             }
+            ED_Edit_Model? model = Model;
+            if (model == null)
+            {
+                GD.PushWarning("状态栏未绑定编辑模型");
+                return;
+            }
             I_Map map = workspace.Runtime.Map;
-            I_Entity_Set entities = workspace.Runtime.Entity_Set;
-            I_Deco_Set deco = workspace.Runtime.Deco_Set;
             string pack = "包 " + map.Name;
             string protocol = "协议 " + KRT_Text.Protocol_Text;
-            string types = "类型 " + entities.Type_Count;
-            string instances = "装饰物实例 " + deco.Count;
+            string types = "类型 " + model.Type_Count;
+            string instances = "装饰物实例 " + model.Instance_Count;
             string hash = "地图指纹 " + map.Hash;
             _pack.Text = pack;
             _protocol.Text = protocol;

@@ -15,6 +15,11 @@ namespace Keel_Editor
         public static readonly Color Highlight = new Color(0.309804f, 0.756863f, 1.0f, 1.0f);
 
         /// <summary>
+        /// 选中实例的高亮色（主色 #0e639c）——单选模型下与类型高亮互斥，两者同时存在时选中优先。
+        /// </summary>
+        public static readonly Color Selected = new Color(0.054902f, 0.388235f, 0.611765f, 1.0f);
+
+        /// <summary>
         /// debug 阻挡格（硬对照 #f48771）——事实来源 = 地图碰撞位图。
         /// </summary>
         public static readonly Color Debug_Block = new Color(0.956863f, 0.529412f, 0.443137f, 1.0f);

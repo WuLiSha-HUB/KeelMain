@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using Godot;
 using Keel_Editor_Core;
 using Keel_Main;
+using Type_Row = Keel_Editor_Core.ED_Edit_Model.Type_Row;
+using Asset_Row = Keel_Editor_Core.ED_Edit_Model.Asset_Row;
+using Instance_Row = Keel_Editor_Core.ED_Edit_Model.Instance_Row;
 
 namespace Keel_Editor
 {
@@ -120,6 +123,34 @@ namespace Keel_Editor
         /// </summary>
         private int _highlight_type;
         /// <summary>
+        /// 每个渲染槽对应的模型实例序号——渲染会跳过尺寸非法的实例，槽序与实例序号因此必须分开记账。
+        /// </summary>
+        private int[] _slot_instance = Array.Empty<int>();
+        /// <summary>
+        /// 当前选中实例的模型序号（-1 = 无选中）——选中色优先于类型高亮。
+        /// </summary>
+        private int _selected_instance = -1;
+        /// <summary>
+        /// 左键是否按下中——松手时按位移量区分点击与拖拽。
+        /// </summary>
+        private bool _left_down;
+        /// <summary>
+        /// 左键按下时的屏幕位置——点击的格取按下点，拖拽的格取松手点。
+        /// </summary>
+        private Vector2 _left_down_position;
+        /// <summary>
+        /// 点击与拖拽的分界（像素）——位移小于它即点击。
+        /// </summary>
+        public float Left_Drag_Threshold = 4.0f;
+        /// <summary>
+        /// 格点击事件——参数为格坐标；有选中实例时控制器据此决定放置还是选中。
+        /// </summary>
+        public event Action<int, int>? Cell_Clicked;
+        /// <summary>
+        /// 格拖拽结束事件——参数为松手处的格坐标。
+        /// </summary>
+        public event Action<int, int>? Cell_Drag_End;
+        /// <summary>
         /// 地图契约——拾取读数与高度采样都从这里取，不缓存副本。
         /// </summary>
         private I_Map? _map;
@@ -141,11 +172,17 @@ namespace Keel_Editor
         /// 按已装载的地图配置世界——在工作区装载之后调用；地图为空时出声并保持空视口。
         /// </summary>
         /// <param name="workspace">编辑器工作区。</param>
-        public void Configure(ED_Workspace workspace)
+        /// <param name="model">编辑模型——实例与类型参数的唯一读源。</param>
+        public void Configure(ED_Workspace workspace, ED_Edit_Model model)
         {
             if (workspace == null)
             {
                 GD.PushWarning("视口未配置 ｜ 工作区为空");
+                return;
+            }
+            if (model == null)
+            {
+                GD.PushWarning("视口未配置 ｜ 编辑模型为空");
                 return;
             }
             I_Map map = workspace.Runtime.Map;
@@ -161,8 +198,8 @@ namespace Keel_Editor
             _half_y = _world_y * 0.5f;
             Build_Camera();
             Build_Ground(map);
-            Build_Decos(workspace);
-            Build_Debug(workspace);
+            Build_Decos(model);
+            Build_Debug(model);
             GD.Print("视口已配置 ｜ 格 " + map.Size_X + "×" + map.Size_Y
                 + " ｜ 世界 " + _world_x.ToString("0.###") + "×" + _world_y.ToString("0.###"));
             Print_Height_Range(map);
@@ -275,6 +312,11 @@ namespace Keel_Editor
                         return;
                     }
                     End_Drag();
+                    return;
+                }
+                if (button.ButtonIndex == MouseButton.Left)
+                {
+                    Handle_Left_Button(button);
                     return;
                 }
                 if (button.Pressed == false)
@@ -608,25 +650,21 @@ namespace Keel_Editor
         /// 资产路径非空即「有资产意图」——本期无真实资产，走占位并按键汇总出声；空路径是无资产常态，不出声。
         /// 判据：渲染数 == 实例数，缺失键逐条出声——只判数量会让「全是占位」被当成正常通过。
         /// </summary>
-        /// <param name="workspace">编辑器工作区。</param>
-        private void Build_Decos(ED_Workspace workspace)
+        /// <param name="model">编辑模型——实例与类型参数的唯一读源。</param>
+        private void Build_Decos(ED_Edit_Model model)
         {
-            I_Deco_Set set = workspace.Runtime.Deco_Set;
-            I_Entity_Set entities = workspace.Runtime.Entity_Set;
-            int count = set.Count;
+            int count = model.Instance_Count;
             Dictionary<string, int> missing_counts = new Dictionary<string, int>(StringComparer.Ordinal);
             Dictionary<string, string> missing_paths = new Dictionary<string, string>(StringComparer.Ordinal);
             for (int i = 0; i < count; i = i + 1)
             {
-                Deco_Instance? probe = set.Get_Instance(i);
+                Instance_Row? probe = model.Get_Instance(i);
                 if (probe == null)
                 {
                     continue;
                 }
-                Deco_Instance item = probe.Value;
-                int asset_id = entities.Get_Asset_Id(item.Type_Id);
-                string asset_key = entities.Get_Asset_Key(asset_id);
-                string asset_path = entities.Get_Asset_Path(asset_id);
+                string asset_key = Get_Asset_Key_Of(model, probe.Type_Id);
+                string asset_path = Get_Asset_Path_Of(model, probe.Type_Id);
                 if (asset_key.Length == 0 || asset_path.Length == 0)
                 {
                     continue;
@@ -647,46 +685,47 @@ namespace Keel_Editor
             mesh.CustomAabb = Build_Bounds();
             _deco_type_ids = new int[count];
             _deco_colors = new Color[count];
+            _slot_instance = new int[count];
             int placed = 0;
             for (int i = 0; i < count; i = i + 1)
             {
-                Deco_Instance? probe = set.Get_Instance(i);
+                Instance_Row? probe = model.Get_Instance(i);
                 if (probe == null)
                 {
                     continue;
                 }
-                Deco_Instance item = probe.Value;
-                long radius = entities.Get_Long(item.Type_Id, "radius");
-                long height = entities.Get_Long(item.Type_Id, "height");
-                int tint = entities.Get_Int(item.Type_Id, "tint");
+                long radius = Get_Type_Long(model, probe.Type_Id, "radius");
+                long height = Get_Type_Long(model, probe.Type_Id, "height");
+                int tint = (int)Get_Type_Long(model, probe.Type_Id, "tint");
                 float engine_radius = (float)radius / Fixed_Per_Unit;
                 float engine_height = (float)height / Fixed_Per_Unit;
                 if (engine_radius <= 0.0f || engine_height <= 0.0f)
                 {
-                    GD.PushWarning("装饰物尺寸非法 ｜ 实例 " + i + " ｜ 类型号 " + item.Type_Id
+                    GD.PushWarning("装饰物尺寸非法 ｜ 实例 " + i + " ｜ 类型号 " + probe.Type_Id
                         + " ｜ radius=" + radius + " ｜ height=" + height);
                     continue;
                 }
-                float scale = (float)item.Scale / 1000.0f;
-                float center_x = (float)item.X / Fixed_Per_Unit - _half_x;
-                float center_z = (float)item.Y / Fixed_Per_Unit - _half_y;
-                float ground_y = (float)item.Z / Fixed_Per_Unit * Height_Visual_Scale;
+                float scale = (float)probe.Scale / 1000.0f;
+                float center_x = (float)probe.X / Fixed_Per_Unit - _half_x;
+                float center_z = (float)probe.Y / Fixed_Per_Unit - _half_y;
+                float ground_y = (float)probe.Z / Fixed_Per_Unit * Height_Visual_Scale;
                 Basis basis = Basis.Identity;
-                basis = basis.Rotated(Vector3.Up, (float)item.Yaw / 1000.0f);
+                basis = basis.Rotated(Vector3.Up, (float)probe.Yaw / 1000.0f);
                 basis = basis.Scaled(new Vector3(engine_radius * scale, engine_height * scale, engine_radius * scale));
                 Vector3 origin = new Vector3(center_x, ground_y + engine_height * scale * 0.5f, center_z);
                 Color color = EDG_Placeholder.Deco_Color(tint);
                 mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
                 mesh.SetInstanceColor(placed, color);
-                _deco_type_ids[placed] = item.Type_Id;
+                _deco_type_ids[placed] = probe.Type_Id;
                 _deco_colors[placed] = color;
+                _slot_instance[placed] = i;
                 placed = placed + 1;
             }
             mesh.VisibleInstanceCount = placed;
             _deco_mesh = mesh;
             _deco_placed = placed;
-            _highlight_type = 0;
             _decos.Multimesh = mesh;
+            Apply_Deco_Colors();
             GD.Print("装饰物渲染 ｜ 实例 " + placed + "/" + count + " ｜ 全占位 ｜ 缺失键 " + missing_counts.Count);
             foreach (KeyValuePair<string, int> pair in missing_counts)
             {
@@ -697,12 +736,12 @@ namespace Keel_Editor
         /// 构建三层 debug 对照几何——按地图碰撞位图与类型参数装配，默认全部隐藏。
         /// 事实来源口径 → docs/asset-spec.md §八；E1 的半径取类型参数（声明对照，非碰撞验证）。
         /// </summary>
-        /// <param name="workspace">编辑器工作区。</param>
-        private void Build_Debug(ED_Workspace workspace)
+        /// <param name="model">编辑模型——实例与类型参数的唯一读源。</param>
+        private void Build_Debug(ED_Edit_Model model)
         {
             Build_Blocks();
-            Build_Radius_Layer(workspace);
-            Build_Height_Layer(workspace);
+            Build_Radius_Layer(model);
+            Build_Height_Layer(model);
             _blocks_on = false;
             _radii_on = false;
             _heights_on = false;
@@ -765,25 +804,23 @@ namespace Keel_Editor
         /// <summary>
         /// 半径圆柱层——E1 取类型参数 radius（声明对照）；位置 / 缩放与装饰物占位同口径。
         /// </summary>
-        /// <param name="workspace">编辑器工作区。</param>
-        private void Build_Radius_Layer(ED_Workspace workspace)
+        /// <param name="model">编辑模型——实例与类型参数的唯一读源。</param>
+        private void Build_Radius_Layer(ED_Edit_Model model)
         {
             MultiMesh mesh = new MultiMesh();
             mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
             mesh.Mesh = EDG_Debug_Shapes.Build_Radius_Mesh();
             mesh.CustomAabb = Build_Bounds();
-            I_Deco_Set set = workspace.Runtime.Deco_Set;
-            I_Entity_Set entities = workspace.Runtime.Entity_Set;
-            int count = set.Count;
+            int count = model.Instance_Count;
             int total = 0;
             for (int i = 0; i < count; i = i + 1)
             {
-                Deco_Instance? probe = set.Get_Instance(i);
+                Instance_Row? probe = model.Get_Instance(i);
                 if (probe == null)
                 {
                     continue;
                 }
-                if (entities.Get_Long(probe.Value.Type_Id, "radius") > 0)
+                if (Get_Type_Long(model, probe.Type_Id, "radius") > 0)
                 {
                     total = total + 1;
                 }
@@ -792,22 +829,21 @@ namespace Keel_Editor
             int placed = 0;
             for (int i = 0; i < count; i = i + 1)
             {
-                Deco_Instance? probe = set.Get_Instance(i);
+                Instance_Row? probe = model.Get_Instance(i);
                 if (probe == null)
                 {
                     continue;
                 }
-                Deco_Instance item = probe.Value;
-                long radius = entities.Get_Long(item.Type_Id, "radius");
+                long radius = Get_Type_Long(model, probe.Type_Id, "radius");
                 if (radius <= 0)
                 {
                     continue;
                 }
                 float engine_radius = (float)radius / Fixed_Per_Unit;
-                float scale = (float)item.Scale / 1000.0f;
-                float center_x = (float)item.X / Fixed_Per_Unit - _half_x;
-                float center_z = (float)item.Y / Fixed_Per_Unit - _half_y;
-                float ground_y = (float)item.Z / Fixed_Per_Unit * Height_Visual_Scale;
+                float scale = (float)probe.Scale / 1000.0f;
+                float center_x = (float)probe.X / Fixed_Per_Unit - _half_x;
+                float center_z = (float)probe.Y / Fixed_Per_Unit - _half_y;
+                float ground_y = (float)probe.Z / Fixed_Per_Unit * Height_Visual_Scale;
                 Basis basis = Basis.Identity.Scaled(new Vector3(engine_radius * scale, 1.0f, engine_radius * scale));
                 Vector3 origin = new Vector3(center_x, ground_y + EDG_Debug_Shapes.Radius_Lift, center_z);
                 mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
@@ -820,25 +856,23 @@ namespace Keel_Editor
         /// <summary>
         /// 高度线框层——取类型参数 height（软对照：逻辑侧从不消费）；细立柱自地面到总高。
         /// </summary>
-        /// <param name="workspace">编辑器工作区。</param>
-        private void Build_Height_Layer(ED_Workspace workspace)
+        /// <param name="model">编辑模型——实例与类型参数的唯一读源。</param>
+        private void Build_Height_Layer(ED_Edit_Model model)
         {
             MultiMesh mesh = new MultiMesh();
             mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
             mesh.Mesh = EDG_Debug_Shapes.Build_Height_Mesh();
             mesh.CustomAabb = Build_Bounds();
-            I_Deco_Set set = workspace.Runtime.Deco_Set;
-            I_Entity_Set entities = workspace.Runtime.Entity_Set;
-            int count = set.Count;
+            int count = model.Instance_Count;
             int total = 0;
             for (int i = 0; i < count; i = i + 1)
             {
-                Deco_Instance? probe = set.Get_Instance(i);
+                Instance_Row? probe = model.Get_Instance(i);
                 if (probe == null)
                 {
                     continue;
                 }
-                if (entities.Get_Long(probe.Value.Type_Id, "height") > 0)
+                if (Get_Type_Long(model, probe.Type_Id, "height") > 0)
                 {
                     total = total + 1;
                 }
@@ -847,22 +881,21 @@ namespace Keel_Editor
             int placed = 0;
             for (int i = 0; i < count; i = i + 1)
             {
-                Deco_Instance? probe = set.Get_Instance(i);
+                Instance_Row? probe = model.Get_Instance(i);
                 if (probe == null)
                 {
                     continue;
                 }
-                Deco_Instance item = probe.Value;
-                long height = entities.Get_Long(item.Type_Id, "height");
+                long height = Get_Type_Long(model, probe.Type_Id, "height");
                 if (height <= 0)
                 {
                     continue;
                 }
                 float engine_height = (float)height / Fixed_Per_Unit;
-                float scale = (float)item.Scale / 1000.0f;
-                float center_x = (float)item.X / Fixed_Per_Unit - _half_x;
-                float center_z = (float)item.Y / Fixed_Per_Unit - _half_y;
-                float ground_y = (float)item.Z / Fixed_Per_Unit * Height_Visual_Scale;
+                float scale = (float)probe.Scale / 1000.0f;
+                float center_x = (float)probe.X / Fixed_Per_Unit - _half_x;
+                float center_z = (float)probe.Y / Fixed_Per_Unit - _half_y;
+                float ground_y = (float)probe.Z / Fixed_Per_Unit * Height_Visual_Scale;
                 Basis basis = Basis.Identity.Scaled(new Vector3(EDG_Debug_Shapes.Pole_Radius, engine_height * scale, EDG_Debug_Shapes.Pole_Radius));
                 Vector3 origin = new Vector3(center_x, ground_y + engine_height * scale * 0.5f, center_z);
                 mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
@@ -943,6 +976,11 @@ namespace Keel_Editor
             }
             for (int i = 0; i < _deco_placed; i = i + 1)
             {
+                if (_slot_instance.Length > i && _slot_instance[i] == _selected_instance)
+                {
+                    mesh.SetInstanceColor(i, EDG_Colors.Selected);
+                    continue;
+                }
                 if (_highlight_type != 0 && _deco_type_ids[i] == _highlight_type)
                 {
                     mesh.SetInstanceColor(i, EDG_Colors.Highlight);
@@ -1085,6 +1123,239 @@ namespace Keel_Editor
                 return new Color(0.30f, 0.30f, 0.34f);
             }
             return new Color(0.55f, 0.42f, 0.60f);
+        }
+        /// <summary>
+        /// 左键处理——松手时按位移量分流：小位移算点击（取按下点的格），大位移算拖拽（取松手点的格）。
+        /// 视口只报格坐标，选谁 / 放什么 / 移去哪一律由控制器决定（视口不持编辑模型）。
+        /// </summary>
+        /// <param name="button">左键事件。</param>
+        private void Handle_Left_Button(InputEventMouseButton button)
+        {
+            if (button.Pressed == true)
+            {
+                _left_down = true;
+                _left_down_position = button.Position;
+                return;
+            }
+            bool pressed_before = _left_down;
+            _left_down = false;
+            if (pressed_before == false)
+            {
+                return;
+            }
+            bool dragged = false;
+            if (_left_down_position.DistanceTo(button.Position) > Left_Drag_Threshold)
+            {
+                dragged = true;
+            }
+            Vector2 point = _left_down_position;
+            if (dragged == true)
+            {
+                point = button.Position;
+            }
+            int grid_x = 0;
+            int grid_y = 0;
+            if (Pick_Cell_At(point, out grid_x, out grid_y) == false)
+            {
+                return;
+            }
+            if (dragged == true)
+            {
+                Action<int, int>? drag_handler = Cell_Drag_End;
+                if (drag_handler != null)
+                {
+                    drag_handler(grid_x, grid_y);
+                }
+                return;
+            }
+            Action<int, int>? click_handler = Cell_Clicked;
+            if (click_handler != null)
+            {
+                click_handler(grid_x, grid_y);
+            }
+        }
+        /// <summary>
+        /// 屏幕点取格坐标——命中地形才算数，未命中不出声（点在空处是常态）。
+        /// </summary>
+        /// <param name="screen_position">屏幕坐标（像素）。</param>
+        /// <param name="grid_x">输出——格 X。</param>
+        /// <param name="grid_y">输出——格 Y。</param>
+        /// <returns>命中返回 true。</returns>
+        public bool Pick_Cell_At(Vector2 screen_position, out int grid_x, out int grid_y)
+        {
+            grid_x = 0;
+            grid_y = 0;
+            EDG_Pick_Result result = Pick_From_Screen(screen_position);
+            if (result.Hit == false)
+            {
+                return false;
+            }
+            grid_x = result.Grid_X;
+            grid_y = result.Grid_Y;
+            return true;
+        }
+        /// <summary>
+        /// 一格的落点高度——四顶点平均，与 `TG_Deco_Gen.Cell_Height` 同一口径（既有实例都由它生成）。
+        /// 落点吸附地面靠这一处：编辑器只读地图顶点，运行期不再推算（口径 → docs/map-file.md §三）。
+        /// </summary>
+        /// <param name="grid_x">格 X。</param>
+        /// <param name="grid_y">格 Y。</param>
+        /// <returns>高度（千分位定点）。</returns>
+        public int Get_Cell_Height(int grid_x, int grid_y)
+        {
+            I_Map? map = _map;
+            if (map == null)
+            {
+                return 0;
+            }
+            int x0 = Clamp_Vertex(grid_x, map.Size_X);
+            int y0 = Clamp_Vertex(grid_y, map.Size_Y);
+            int x1 = Clamp_Vertex(grid_x + 1, map.Size_X);
+            int y1 = Clamp_Vertex(grid_y + 1, map.Size_Y);
+            long sum = (long)map.Get_Vertex_Height(x0, y0);
+            sum = sum + map.Get_Vertex_Height(x1, y0);
+            sum = sum + map.Get_Vertex_Height(x0, y1);
+            sum = sum + map.Get_Vertex_Height(x1, y1);
+            return (int)(sum / 4);
+        }
+        /// <summary>
+        /// 按编辑模型重建装饰物与两层声明对照——编辑一次重建一次（5345 实例量级，几毫秒）。
+        /// 重建后重放当前选中态与 debug 可见态，不把界面上已有的开关状态冲掉。
+        /// </summary>
+        /// <param name="model">编辑模型。</param>
+        public void Refresh_Decos(ED_Edit_Model model)
+        {
+            if (model == null)
+            {
+                GD.PushWarning("装饰物刷新 ｜ 编辑模型为空");
+                return;
+            }
+            Build_Decos(model);
+            Build_Radius_Layer(model);
+            Build_Height_Layer(model);
+            Set_Debug_Layers(_blocks_on, _radii_on, _heights_on);
+        }
+        /// <summary>
+        /// 选中某个实例——选中色优先于类型高亮；返回该实例是否真的渲染出来了（尺寸非法被跳过时为 false）。
+        /// </summary>
+        /// <param name="instance_index">模型实例序号（-1 = 清选中）。</param>
+        /// <returns>渲染面可见返回 true。</returns>
+        public bool Set_Selected_Instance(int instance_index)
+        {
+            _selected_instance = instance_index;
+            Apply_Deco_Colors();
+            for (int i = 0; i < _deco_placed; i = i + 1)
+            {
+                if (_slot_instance[i] == instance_index)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        /// <summary>
+        /// 清除选中实例——全部实例回到类型高亮或原色。
+        /// </summary>
+        public void Clear_Selected_Instance()
+        {
+            _selected_instance = -1;
+            Apply_Deco_Colors();
+        }
+        /// <summary>
+        /// 当前选中实例序号——冒烟断言与控制器状态判据读它。
+        /// </summary>
+        /// <returns>模型实例序号（-1 = 无选中）。</returns>
+        public int Get_Selected_Instance()
+        {
+            return _selected_instance;
+        }
+        /// <summary>
+        /// 取类型参数的文本值——模型里参数按原文本存，这里只找键不解释语义。
+        /// </summary>
+        /// <param name="model">编辑模型。</param>
+        /// <param name="type_id">类型号。</param>
+        /// <param name="key">参数键。</param>
+        /// <returns>值文本；未登记返回空串。</returns>
+        private static string Get_Type_Param_Text(ED_Edit_Model model, int type_id, string key)
+        {
+            Type_Row? type = model.Get_Type(type_id);
+            if (type == null)
+            {
+                return string.Empty;
+            }
+            for (int i = 0; i < type.Params.Count; i = i + 1)
+            {
+                if (string.Equals(type.Params[i].Key, key, StringComparison.Ordinal) == true)
+                {
+                    return type.Params[i].Value_Text;
+                }
+            }
+            return string.Empty;
+        }
+        /// <summary>
+        /// 取类型参数的整数值——缺失或不可解析一律返回 0（渲染侧把 0 当「不渲染该层」）。
+        /// </summary>
+        /// <param name="model">编辑模型。</param>
+        /// <param name="type_id">类型号。</param>
+        /// <param name="key">参数键。</param>
+        /// <returns>值；不可解析返回 0。</returns>
+        private static long Get_Type_Long(ED_Edit_Model model, int type_id, string key)
+        {
+            string text = Get_Type_Param_Text(model, type_id, key);
+            long value = 0;
+            if (long.TryParse(text, out value) == false)
+            {
+                return 0;
+            }
+            return value;
+        }
+        /// <summary>
+        /// 取类型指向的资产键——类型无资产或资产未登记返回空串。
+        /// </summary>
+        /// <param name="model">编辑模型。</param>
+        /// <param name="type_id">类型号。</param>
+        /// <returns>资产键；缺失为空串。</returns>
+        private static string Get_Asset_Key_Of(ED_Edit_Model model, int type_id)
+        {
+            Type_Row? type = model.Get_Type(type_id);
+            if (type == null || type.Asset_Id == 0)
+            {
+                return string.Empty;
+            }
+            Asset_Row? asset = model.Get_Asset(type.Asset_Id);
+            if (asset == null)
+            {
+                return string.Empty;
+            }
+            return asset.Asset_Key;
+        }
+        /// <summary>
+        /// 取类型指向的资产路径——空串表示无资产意图（走占位且不出声）。
+        /// </summary>
+        /// <param name="model">编辑模型。</param>
+        /// <param name="type_id">类型号。</param>
+        /// <returns>资源路径；缺失为空串。</returns>
+        private static string Get_Asset_Path_Of(ED_Edit_Model model, int type_id)
+        {
+            Type_Row? type = model.Get_Type(type_id);
+            if (type == null || type.Asset_Id == 0)
+            {
+                return string.Empty;
+            }
+            Asset_Row? asset = model.Get_Asset(type.Asset_Id);
+            if (asset == null)
+            {
+                return string.Empty;
+            }
+            return asset.Asset_Path;
+        }
+        /// <summary>
+        /// 当前实际渲染的装饰物实例数——冒烟据此判「模型改了、渲染跟上了」。
+        /// </summary>
+        /// <returns>渲染槽位数。</returns>
+        public int Get_Instance_Count()
+        {
+            return _deco_placed;
         }
     }
 }

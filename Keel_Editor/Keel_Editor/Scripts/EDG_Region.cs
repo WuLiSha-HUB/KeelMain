@@ -20,12 +20,24 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 绑定工作区并按当前数据刷新内容——区域被主界面与浮动窗各持一份实例，各自调用。
+        /// 编辑模型——装载完成后由根节点注入；类型与实例的读面以它为准（工作区只留地图与装载诊断）。
+        /// </summary>
+        protected ED_Edit_Model? Model
+        {
+            get;
+            private set;
+        }
+
+        /// <summary>
+        /// 一次绑定两份数据并刷新内容——区域被主界面与浮动窗各持一份实例，各自调用。
+        /// 分两次绑定会让先绑的那次刷新读到空模型（虚报告警），因此两件同时注入。
         /// </summary>
         /// <param name="workspace">编辑器工作区。</param>
-        public void Bind_Workspace(ED_Workspace workspace)
+        /// <param name="model">编辑模型。</param>
+        public void Bind_Data(ED_Workspace workspace, ED_Edit_Model model)
         {
             Workspace = workspace;
+            Model = model;
             Refresh();
         }
 

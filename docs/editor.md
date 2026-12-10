@@ -305,6 +305,8 @@ Keel/
 | 5 | 保存后 `cli check` 全绿 | 任一红即红 |
 | 6 | 撤销栈空时撤销无效且出声 | 静默即红 |
 
+**实跑入口：** `tools/run-editor-e2-check.ps1`——判据 1 / 3 / 4 / 5 在系统临时目录的副本上真机跑（仓库 `Data/` 不写入，工作副本跑完保留供复查）；判据 2 / 6 由 `Keel_Editor_Core.Tests` 承担（`Add_Type_Should_Take_Watermark_And_Never_Reuse` · `Undo_Should_Restore_And_Report_Empty_Stack`）。判据 1 的口径是**编辑 → 保存 → 重装**（place 一条 → 实例体 +18 且 SHA256 变化 → remove 回退 → dump 与基线逐行相等）。
+
 ### 13.10 与 E3 的边界
 
 E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2 保存出的数据即是 E3 的输入。
