@@ -730,6 +730,7 @@ namespace Keel_Editor
             foreach (KeyValuePair<string, int> pair in missing_counts)
             {
                 GD.PushWarning("缺失资产 ｜ " + pair.Key + " ｜ " + missing_paths[pair.Key] + " ｜ 实例 " + pair.Value);
+                EDG_Log.Add(EDG_Log.Level_Warn, "缺失资产 ｜ " + pair.Key + " ｜ " + missing_paths[pair.Key] + " ｜ 实例 " + pair.Value);
             }
         }
         /// <summary>

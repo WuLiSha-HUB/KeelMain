@@ -7,7 +7,8 @@
 [ext_resource type="Script" uid="uid://b7bku0gvmy6y1" path="res://Scripts/EDG_Region_Pick.cs" id="5_pick"]
 [ext_resource type="Script" uid="uid://bi7drljrlu16e" path="res://Scripts/EDG_Region_Status.cs" id="6_status"]
 [ext_resource type="Script" uid="uid://ovmykjjrov7c" path="res://Scripts/EDG_Region_Debug.cs" id="7_debug"]
-[ext_resource type="Script" path="res://Scripts/EDG_Top_Bar.cs" id="8_top"]
+[ext_resource type="Script" uid="uid://cctftc8yf5syc" path="res://Scripts/EDG_Top_Bar.cs" id="8_top"]
+[ext_resource type="Script" uid="uid://bstqfcndb4xk5" path="res://Scripts/EDG_Region_Log.cs" id="9_log"]
 
 [node name="EDG_Main" type="Control" unique_id=300578288]
 layout_mode = 3
@@ -521,6 +522,30 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "半径取类型参数（声明对照）· 高度为软对照"
 
+[node name="EDG_Region_Log" type="PanelContainer" parent="EDG_Panel_Host" unique_id=2026121001]
+visible = false
+layout_mode = 0
+offset_left = 1200.0
+offset_top = 64.0
+offset_right = 1900.0
+offset_bottom = 900.0
+script = ExtResource("9_log")
+
+[node name="Log_Box" type="VBoxContainer" parent="EDG_Panel_Host/EDG_Region_Log" unique_id=2026121002]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="EDG_Log_Title" type="Label" parent="EDG_Panel_Host/EDG_Region_Log/Log_Box" unique_id=2026121003]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "日志"
+
+[node name="EDG_Log_Text" type="RichTextLabel" parent="EDG_Panel_Host/EDG_Region_Log/Log_Box" unique_id=2026121005]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+text = "（暂无日志）"
+
 [node name="EDG_Top_Bar" type="PanelContainer" parent="." unique_id=1937205581]
 layout_mode = 1
 anchors_preset = 10
@@ -570,6 +595,12 @@ theme_override_font_sizes/font_size = 13
 toggle_mode = true
 button_pressed = true
 text = "状态"
+
+[node name="EDG_Top_Toggle_log" type="Button" parent="EDG_Top_Bar/Top_Bar_Box" unique_id=2026121006]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "日志"
 
 [node name="EDG_Top_Edit" type="Button" parent="EDG_Top_Bar/Top_Bar_Box" unique_id=1937205588]
 layout_mode = 2

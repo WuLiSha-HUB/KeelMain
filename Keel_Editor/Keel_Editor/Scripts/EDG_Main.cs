@@ -50,6 +50,10 @@ namespace Keel_Editor
         /// 状态栏——编辑后实例数要跟着刷新。
         /// </summary>
         private EDG_Region_Status _status = null!;
+        /// <summary>
+        /// 日志区——过程与缺失的留痕（装载 / 缺失资产 / 编辑动作 / 保存），默认隐藏。
+        /// </summary>
+        private EDG_Region_Log _log = null!;
 
         /// <summary>
         /// 引擎就绪——装载工作区 → 配置视口 → 接线类型面板 → 按需跑冒烟。
@@ -63,6 +67,11 @@ namespace Keel_Editor
             if (Workspace.Loaded == false)
             {
                 GD.PushError("编辑器装载未就绪 ｜ " + Workspace.Last_Error);
+                EDG_Log.Add(EDG_Log.Level_Err, "装载未就绪 ｜ " + Workspace.Last_Error);
+            }
+            else
+            {
+                EDG_Log.Add(EDG_Log.Level_Info, "装载就绪 ｜ 包 " + Workspace.Runtime.Map.Name);
             }
             _model = ED_Edit_Model.From(Workspace.Runtime.Entity_Set, Workspace.Runtime.Deco_Set);
             _world = GetNode<EDG_World>("EDG_World");
@@ -85,6 +94,8 @@ namespace Keel_Editor
             _top_bar.Save_Pressed += On_Save_Pressed;
             _top_bar.Undo_Pressed += On_Undo_Pressed;
             _top_bar.Edit_Toggled += On_Edit_Toggled;
+            _log = GetNode<EDG_Region_Log>("EDG_Panel_Host/EDG_Region_Log");
+            _log.Bind_Data(Workspace, _model);
             if (Has_User_Arg("--editor-edit") == true)
             {
                 _edit.Set_Enabled(true);
@@ -95,6 +106,10 @@ namespace Keel_Editor
             {
                 _debug.Set_Layers(true, true, true);
                 On_Debug_Layers_Changed();
+            }
+            if (Has_User_Arg("--editor-log-open") == true)
+            {
+                Toggle_Region("log", true);
             }
             if (Has_User_Arg("--editor-smoke") == true)
             {
@@ -382,6 +397,11 @@ namespace Keel_Editor
             {
                 pass = false;
                 detail = detail + " ｜ 编辑段未通过";
+            }
+            if (Run_Smoke_Log(ref detail) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 日志段未通过";
             }
             string verdict = "FAIL";
             if (pass == true)
@@ -829,6 +849,10 @@ namespace Keel_Editor
             {
                 target = _status;
             }
+            if (key == "log")
+            {
+                target = _log;
+            }
             if (target == null)
             {
                 GD.PushWarning("区域显隐 ｜ 未登记的区域键 ｜ " + key);
@@ -937,6 +961,48 @@ namespace Keel_Editor
                 verdict = "PASS";
             }
             GD.Print("editor_smoke_bar ｜ 接线 / 区域显隐往返 / 编辑态开关 / 只读保存拒绝 " + verdict + detail);
+            return pass;
+        }
+        /// <summary>冒烟·日志段——默认隐藏、按钮展开与收起、缓冲里有装载条目（`--editor-smoke`）。</summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Log(ref string detail)
+        {
+            bool pass = true;
+            if (_log.Visible == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 日志区默认应为隐藏";
+            }
+            Toggle_Region("log", true);
+            if (_log.Visible == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 日志区未被按钮展开";
+            }
+            if (_top_bar.Get_Region_Pressed("log") == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 日志钮按下态未同步";
+            }
+            string region_text = EDG_Log.Get_Text();
+            if (region_text.Contains("装载", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 日志区缺装载条目";
+            }
+            Toggle_Region("log", false);
+            if (_log.Visible == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 日志区未被收起";
+            }
+            string verdict = "FAIL";
+            if (pass == true)
+            {
+                verdict = "PASS";
+            }
+            GD.Print("editor_smoke_log ｜ 默认隐藏 / 展开 / 有装载条目 " + verdict + detail);
             return pass;
         }
     }

@@ -6,7 +6,6 @@ namespace Keel_Editor
     /// <summary>
     /// 区域基类——六个主区域共用的装载与刷新入口（口径 → docs/editor-ui.md §二 / §七）。
     /// 子类只在自己的 `_Ready` 取节点、在 `Refresh` 里改属性：不建树、不改节点名、不自持数据副本。
-    /// 同一区域可同时存在于主界面与浮动窗（各自一个实例，读同一份工作区数据）。
     /// </summary>
     public partial class EDG_Region : Control
     {
@@ -29,7 +28,7 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 一次绑定两份数据并刷新内容——区域被主界面与浮动窗各持一份实例，各自调用。
+        /// 一次绑定两份数据并刷新内容——六个区域各持一份实例，各自调用。
         /// 分两次绑定会让先绑的那次刷新读到空模型（虚报告警），因此两件同时注入。
         /// </summary>
         /// <param name="workspace">编辑器工作区。</param>

@@ -59,9 +59,36 @@ namespace Keel_Editor
         private bool _enabled;
 
         /// <summary>
-        /// 最近一次编辑结论——界面与冒烟读它（成功与拒绝都写，不静默）。
+        /// 结论后备字段——属性写入的唯一落点。
         /// </summary>
-        private string _last_message = string.Empty;
+        private string _message_value = string.Empty;
+
+        /// <summary>
+        /// 最近一次编辑结论——界面与冒烟读它（成功与拒绝都写，不静默）。
+        /// 写入即同步进界面日志：编辑动作的留痕只有这一处收口，各动作不再各自再写一遍。
+        /// </summary>
+        private string _last_message
+        {
+            get
+            {
+                return _message_value;
+            }
+            set
+            {
+                _message_value = value;
+                if (value.Length == 0)
+                {
+                    return;
+                }
+                if (value.Contains("失败", System.StringComparison.Ordinal) == true
+                    || value.Contains("无效", System.StringComparison.Ordinal) == true)
+                {
+                    EDG_Log.Add(EDG_Log.Level_Warn, value);
+                    return;
+                }
+                EDG_Log.Add(EDG_Log.Level_Info, value);
+            }
+        }
 
         /// <summary>
         /// 装配控制器——模型、视口、面板、工作区各注入一份，此后不换。

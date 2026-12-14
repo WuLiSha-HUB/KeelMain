@@ -47,12 +47,12 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 区域键表——顺序与节点名后缀一致（`EDG_Top_Toggle_<键首字母大写>`）。
+        /// 区域键表——六个区域，顺序与节点名后缀一致（`EDG_Top_Toggle_<键首字母大写>`）。
         /// </summary>
-        public static readonly string[] Region_Keys = { "world", "types", "pick", "debug", "status" };
+        public static readonly string[] Region_Keys = { "world", "types", "pick", "debug", "status", "log" };
 
         /// <summary>
-        /// 五个区域开关按钮——线性索引与 <see cref="Region_Keys"/> 对齐。
+        /// 区域开关按钮——线性索引与 <see cref="Region_Keys"/> 对齐。
         /// </summary>
         private Button[] _region_buttons = null!;
 
@@ -82,11 +82,13 @@ namespace Keel_Editor
             _region_buttons[2] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_pick");
             _region_buttons[3] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_debug");
             _region_buttons[4] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_status");
+            _region_buttons[5] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_log");
             _region_buttons[0].Toggled += On_World_Toggled;
             _region_buttons[1].Toggled += On_Types_Toggled;
             _region_buttons[2].Toggled += On_Pick_Toggled;
             _region_buttons[3].Toggled += On_Debug_Toggled;
             _region_buttons[4].Toggled += On_Status_Toggled;
+            _region_buttons[5].Toggled += On_Log_Toggled;
             _edit_button = GetNode<Button>("Top_Bar_Box/EDG_Top_Edit");
             _edit_button.Toggled += On_Edit_Toggled;
             _undo_button = GetNode<Button>("Top_Bar_Box/EDG_Top_Undo");
@@ -266,6 +268,14 @@ namespace Keel_Editor
         public bool Is_Wired()
         {
             return _wired;
+        }
+        /// <summary>
+        /// 日志区开关被点击。
+        /// </summary>
+        /// <param name="pressed">true = 显示。</param>
+        private void On_Log_Toggled(bool pressed)
+        {
+            Raise_Region("log", pressed);
         }
     }
 }
