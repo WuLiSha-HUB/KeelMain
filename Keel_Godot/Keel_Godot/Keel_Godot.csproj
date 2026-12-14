@@ -1,0 +1,13 @@
+﻿<Project Sdk="Godot.NET.Sdk/4.7.2">
+
+  <!-- Keel_Godot（Godot 侧外观复用库）
+       🔴 纯外观侧：只放渲染 / 输入几何 / 表现态。不引 Keel_Main、不引任何游戏工程、不碰内核数据与指令。
+       🔴 GodotSharp 由 Godot.NET.Sdk 带入，不额外引 NuGet 包。
+       准入点名制：public 面即清单，清单外出现即违规 → Project/Keel/design-godot-lib.md §二。 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Keel_Godot</RootNamespace>
+    <AssemblyName>Keel_Godot</AssemblyName>
+  </PropertyGroup>
+
+</Project>

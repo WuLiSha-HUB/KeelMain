@@ -203,6 +203,14 @@ namespace TG_View
         /// 终态包落盘路径——由 --tg-dump 给出；空串即不落盘。
         /// </summary>
         private string _dump_path = string.Empty;
+        /// <summary>
+        /// 点选自检开关——命令行 `--tg-pick-selftest`。
+        /// </summary>
+        private bool _pick_selftest;
+        /// <summary>
+        /// 点选自检是否已执行——只跑一次。
+        /// </summary>
+        private bool _pick_selftest_done;
 
         /// <summary>
         /// 进入场景树：开门面 + 取节点接线。
@@ -220,6 +228,7 @@ namespace TG_View
             _auto_quit = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-auto-quit") >= 0;
             _smoke = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-smoke") >= 0;
             _shot_mode = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-shot") >= 0;
+            _pick_selftest = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-pick-selftest") >= 0;
             if (_smoke == true)
             {
                 _auto_quit = true;
@@ -246,6 +255,7 @@ namespace TG_View
             {
                 Take_Shots();
             }
+            Run_Pick_Self_Test();
             if (_quit_requested == true)
             {
                 if (_smoke == true)
@@ -460,6 +470,63 @@ namespace TG_View
                 GD.Print("[TG] 画面帧样例：\n" + view);
             }
             Refresh_Ui(reader);
+        }
+        /// <summary>
+        /// 点选自检——场景态且已有实体时跑一次正例与负例，结果打到标准输出。
+        /// 正例：实体屏幕投影点应命中该实体编号；负例：左上角空地应未命中（0）。
+        /// </summary>
+        private void Run_Pick_Self_Test()
+        {
+            if (_pick_selftest == false || _pick_selftest_done == true)
+            {
+                return;
+            }
+            if (_world3d.Visible == false || _world3d.Entity_Count <= 0)
+            {
+                return;
+            }
+            _pick_selftest_done = true;
+            Vector2 on_entity = _world3d.Screen_Point_Of(0);
+            int hit_unit = _world3d.Pick_Unit_At(on_entity);
+            int empty_unit = _world3d.Pick_Unit_At(new Vector2(2.0f, 2.0f));
+            bool pass = hit_unit > 0 && empty_unit == 0;
+            GD.Print("[TG][pick] self_test hit=" + hit_unit.ToString()
+                + " empty=" + empty_unit.ToString()
+                + " screen=" + on_entity.X.ToString("F1") + "," + on_entity.Y.ToString("F1")
+                + " pass=" + pass.ToString());
+            if (_auto_quit == true)
+            {
+                if (pass == true)
+                {
+                    GetTree().Quit(0);
+                }
+                else
+                {
+                    GetTree().Quit(1);
+                }
+            }
+        }
+        /// <summary>
+        /// 鼠标左键点选——场景态下把屏幕点交给世界外观，命中结果打到标准输出。
+        /// 最小闭环：只验证「屏幕点 → 单元号」这条链；选中态与高亮另立条目。
+        /// </summary>
+        /// <param name="event">输入事件。</param>
+        public override void _UnhandledInput(InputEvent @event)
+        {
+            if (@event is not InputEventMouseButton button)
+            {
+                return;
+            }
+            if (button.ButtonIndex != MouseButton.Left || button.Pressed == false)
+            {
+                return;
+            }
+            if (_world3d == null || _world3d.Visible == false)
+            {
+                return;
+            }
+            int unit_id = _world3d.Pick_Unit_At(button.Position);
+            GD.Print("[pick] screen=" + button.Position.X.ToString("F1") + "," + button.Position.Y.ToString("F1") + " unit=" + unit_id.ToString());
         }
 
         /// <summary>
