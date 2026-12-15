@@ -4,7 +4,7 @@ using Godot;
 namespace Keel_Editor
 {
     /// <summary>
-    /// 顶部按钮栏——五个区域显隐开关 + 保存 / 撤销 / 编辑态三钮（K80，口径 → docs/editor-ui.md §二 / §四）。
+    /// 顶部按钮栏——五个区域显隐开关 + 保存 / 编辑态两钮（K80，口径 → docs/editor-ui.md §二 / §四；撤销钮已随撤销冻结移除，K90）。
     /// 节点全部预置在 Main.tscn，本类只接信号、只改已有节点属性——运行时零建树。
     /// 区域显隐与编辑动作的执行权归 <see cref="EDG_Main"/>：本类只报事件，不直接操作区域节点。
     /// </summary>
@@ -23,15 +23,6 @@ namespace Keel_Editor
         /// 保存按钮按下事件。
         /// </summary>
         public Action? Save_Pressed
-        {
-            get;
-            set;
-        }
-
-        /// <summary>
-        /// 撤销按钮按下事件。
-        /// </summary>
-        public Action? Undo_Pressed
         {
             get;
             set;
@@ -62,11 +53,6 @@ namespace Keel_Editor
         private Button _edit_button = null!;
 
         /// <summary>
-        /// 撤销按钮——栈空时置灰，不靠点击后报错提示。
-        /// </summary>
-        private Button _undo_button = null!;
-
-        /// <summary>
         /// 接线是否完成——未完成时不再重复接信号（_Ready 只跑一次，此处仅作自证）。
         /// </summary>
         private bool _wired;
@@ -91,11 +77,8 @@ namespace Keel_Editor
             _region_buttons[5].Toggled += On_Log_Toggled;
             _edit_button = GetNode<Button>("Top_Bar_Box/EDG_Top_Edit");
             _edit_button.Toggled += On_Edit_Toggled;
-            _undo_button = GetNode<Button>("Top_Bar_Box/EDG_Top_Undo");
-            _undo_button.Disabled = true;
             Button save = GetNode<Button>("Top_Bar_Box/EDG_Top_Save");
             save.Pressed += On_Save_Pressed;
-            _undo_button.Pressed += On_Undo_Pressed;
             _wired = true;
         }
 
@@ -187,19 +170,6 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 撤销钮被点击。
-        /// </summary>
-        private void On_Undo_Pressed()
-        {
-            Action? handler = Undo_Pressed;
-            if (handler == null)
-            {
-                return;
-            }
-            handler();
-        }
-
-        /// <summary>
         /// 同步编辑态开关的按下态与文案——启动参数、按钮点击、冒烟三处走这一条出口。
         /// </summary>
         /// <param name="enabled">当前编辑态。</param>
@@ -212,15 +182,6 @@ namespace Keel_Editor
                 return;
             }
             _edit_button.Text = "编辑态 关";
-        }
-
-        /// <summary>
-        /// 撤销钮可用态——栈空置灰（Disabled 是提示，不是判据；点击路径仍由控制器出声）。
-        /// </summary>
-        /// <param name="enabled">可撤销时 true。</param>
-        public void Set_Undo_Enabled(bool enabled)
-        {
-            _undo_button.Disabled = enabled == false;
         }
 
         /// <summary>

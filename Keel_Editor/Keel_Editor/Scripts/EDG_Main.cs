@@ -39,7 +39,7 @@ namespace Keel_Editor
         /// </summary>
         private ED_Edit_Model _model = null!;
         /// <summary>
-        /// 编辑控制器——放置 / 删除 / 移动 / 撤销 / 保存的唯一动作面。
+        /// 编辑控制器——放置 / 删除 / 移动 / 保存的唯一动作面。
         /// </summary>
         private EDG_Edit_Ctrl _edit = null!;
         /// <summary>
@@ -76,33 +76,31 @@ namespace Keel_Editor
             _model = ED_Edit_Model.From(Workspace.Runtime.Entity_Set, Workspace.Runtime.Deco_Set);
             _world = GetNode<EDG_World>("EDG_World");
             _world.Configure(Workspace, _model);
-            _types = GetNode<EDG_Region_Types>("EDG_Panel_Host/EDG_Region_Types");
+            _types = GetNode<EDG_Region_Types>("EDG_Frame/EDG_Frame_Left/EDG_Region_Types");
             _types.Type_Selected += On_Type_Selected;
             _types.Bind_Data(Workspace, _model);
-            _pick = GetNode<EDG_Region_Pick>("EDG_Panel_Host/EDG_Region_Pick");
+            _pick = GetNode<EDG_Region_Pick>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Pick");
             _pick.Bind_World(_world);
-            _status = GetNode<EDG_Region_Status>("EDG_Panel_Host/EDG_Region_Status");
+            _status = GetNode<EDG_Region_Status>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Status");
             _status.Bind_Data(Workspace, _model);
-            _debug = GetNode<EDG_Region_Debug>("EDG_Panel_Host/EDG_Region_Debug");
+            _debug = GetNode<EDG_Region_Debug>("EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar/EDG_Region_Debug");
             _debug.Layers_Changed += On_Debug_Layers_Changed;
             _edit = new EDG_Edit_Ctrl();
             _edit.Configure(_model, _world, Workspace, _types, _status);
             _world.Cell_Clicked += On_Cell_Clicked;
             _world.Instance_Clicked += On_Instance_Clicked;
             _world.Cell_Drag_End += On_Cell_Drag_End;
-            _top_bar = GetNode<EDG_Top_Bar>("EDG_Top_Bar");
+            _top_bar = GetNode<EDG_Top_Bar>("EDG_Frame/EDG_Frame_Top/EDG_Top_Bar");
             _top_bar.Region_Toggled += On_Region_Toggled;
             _top_bar.Save_Pressed += On_Save_Pressed;
-            _top_bar.Undo_Pressed += On_Undo_Pressed;
             _top_bar.Edit_Toggled += On_Edit_Toggled;
-            _log = GetNode<EDG_Region_Log>("EDG_Panel_Host/EDG_Region_Log");
+            _log = GetNode<EDG_Region_Log>("EDG_Frame/EDG_Frame_Right/EDG_Region_Log");
             _log.Bind_Data(Workspace, _model);
             if (Has_User_Arg("--editor-edit") == true)
             {
                 _edit.Set_Enabled(true);
             }
             _top_bar.Set_Edit_Enabled(_edit.Get_Enabled());
-            Refresh_Edit_Buttons();
             if (Has_User_Arg("--editor-debug") == true)
             {
                 _debug.Set_Layers(true, true, true, true);
@@ -439,6 +437,11 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 日志段未通过";
             }
+            if (Run_Smoke_Frame(ref detail) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 骨架段未通过";
+            }
             string verdict = "FAIL";
             if (pass == true)
             {
@@ -460,6 +463,63 @@ namespace Keel_Editor
                 return;
             }
             GetTree().Quit(1);
+        }
+        /// <summary>
+        /// 冒烟·骨架段——五区节点齐备、尺寸非零、互不重叠（K91 界面基线 v2 验收面）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Frame(ref string detail)
+        {
+            string[] names = new string[]
+            {
+                "EDG_Frame/EDG_Frame_Top",
+                "EDG_Frame/EDG_Frame_Bottom",
+                "EDG_Frame/EDG_Frame_Left",
+                "EDG_Frame/EDG_Frame_Right",
+                "EDG_Frame/EDG_Frame_View"
+            };
+            Rect2[] rects = new Rect2[names.Length];
+            bool pass = true;
+            for (int i = 0; i < names.Length; i = i + 1)
+            {
+                if (HasNode(names[i]) == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 骨架缺节点 " + names[i];
+                    continue;
+                }
+                Control node = GetNode<Control>(names[i]);
+                rects[i] = node.GetGlobalRect();
+                if (rects[i].Size.X <= 0.0f || rects[i].Size.Y <= 0.0f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 骨架节点无尺寸 " + names[i] + " " + rects[i].Size.ToString();
+                }
+            }
+            if (pass == true)
+            {
+                for (int i = 0; i < rects.Length; i = i + 1)
+                {
+                    for (int j = i + 1; j < rects.Length; j = j + 1)
+                    {
+                        if (rects[i].Intersects(rects[j]) == true)
+                        {
+                            pass = false;
+                            detail = detail + " ｜ 骨架重叠 " + names[i] + " × " + names[j];
+                        }
+                    }
+                }
+            }
+            GD.Print("editor_smoke_frame ｜ 五区 " + names.Length
+                + " ｜ 顶 " + rects[0].Size.Y.ToString("0")
+                + " ｜ 底 " + rects[1].Size.Y.ToString("0")
+                + " ｜ 左 " + rects[2].Size.X.ToString("0")
+                + " ｜ 右 " + rects[3].Size.X.ToString("0")
+                + " ｜ 视口 " + rects[4].Size.X.ToString("0") + "x" + rects[4].Size.Y.ToString("0")
+                + " ｜ " + (pass == true ? "PASS" : "FAIL")
+                + (pass == true ? string.Empty : detail));
+            return pass;
         }
         /// <summary>
         /// debug 勾选变更——界面是唯一入口，视口只认这里转过去的最终状态（命令行初态走同一出口）。
@@ -603,7 +663,6 @@ namespace Keel_Editor
         public void On_Cell_Clicked(int grid_x, int grid_y)
         {
             _edit.On_Cell_Clicked(grid_x, grid_y);
-            Refresh_Edit_Buttons();
         }
         /// <summary>
         /// 视口实例点击——命中点击盒的实例交给编辑控制器选中。
@@ -612,7 +671,6 @@ namespace Keel_Editor
         public void On_Instance_Clicked(int instance_index)
         {
             _edit.On_Instance_Clicked(instance_index);
-            Refresh_Edit_Buttons();
         }
         /// <summary>
         /// 视口格拖拽结束——转给编辑控制器。
@@ -622,10 +680,9 @@ namespace Keel_Editor
         public void On_Cell_Drag_End(int grid_x, int grid_y)
         {
             _edit.On_Cell_Drag_End(grid_x, grid_y);
-            Refresh_Edit_Buttons();
         }
         /// <summary>
-        /// 快捷键——Ctrl+S 保存 / Ctrl+Z 撤销 / Delete 删除选中 / Esc 清选中。
+        /// 快捷键——Ctrl+S 保存 / Delete 删除选中 / Esc 清选中。
         /// 走 _Input 而不走 _UnhandledInput：视口也重写了后者，键盘在根节点一处收口更稳。
         /// </summary>
         /// <param name="event">输入事件。</param>
@@ -647,12 +704,6 @@ namespace Keel_Editor
             if (key.Keycode == Key.S && key.CtrlPressed == true)
             {
                 _edit.Save_Model();
-                GetViewport().SetInputAsHandled();
-                return;
-            }
-            if (key.Keycode == Key.Z && key.CtrlPressed == true)
-            {
-                _edit.Undo_Edit();
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -745,7 +796,7 @@ namespace Keel_Editor
             return false;
         }
         /// <summary>
-        /// 冒烟·编辑段——放置 → 选中 → 移动 → 删除 → 撤销 → 非法类型拒绝，判据交叉模型与渲染两面。
+        /// 冒烟·编辑段——放置 → 选中 → 移动 → 删除 → 非法类型拒绝，判据交叉模型与渲染两面。
         /// 本段不写盘：保存链路属 E2 验收（K81），冒烟只验内存链不被静默破坏。
         /// </summary>
         /// <param name="detail">失败明细累加。</param>
@@ -808,8 +859,8 @@ namespace Keel_Editor
                     new_instance = candidate;
                     break;
                 }
-                // 该落点被别的点击盒挡住射线——撤销换点重放（冒烟只认「三点判定自洽」的落点）
-                _edit.Undo_Edit();
+                // 该落点被别的点击盒挡住射线——撤掉本次放置换点重放（冒烟只认「三点判定自洽」的落点）
+                _model.Remove_Instance(_model.Instance_Count - 1);
             }
             if (new_instance < 0)
             {
@@ -922,28 +973,18 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 删除后选中未清";
             }
-            if (_edit.Undo_Edit() == false)
-            {
-                pass = false;
-                detail = detail + " ｜ 撤销被拒";
-            }
-            if (_model.Instance_Count != before + 1)
-            {
-                pass = false;
-                detail = detail + " ｜ 撤销删除后实例数 " + _model.Instance_Count + "/" + (before + 1);
-            }
             _edit.Set_Enabled(false);
             string edit_verdict = "FAIL";
             if (pass == true)
             {
                 edit_verdict = "PASS";
             }
-            GD.Print("editor_smoke_edit ｜ 放置 / 选中 / 移动 / 删除 / 撤销 / 非法拒绝 " + edit_verdict
+            GD.Print("editor_smoke_edit ｜ 放置 / 选中 / 移动 / 删除 / 非法拒绝 " + edit_verdict
                 + " ｜ 实例 " + _model.Instance_Count + " ｜ 渲染 " + _world.Get_Instance_Count());
             return pass;
         }
         /// <summary>
-        /// 顶部按钮栏——区域显隐与保存 / 撤销 / 编辑态三钮的唯一界面入口（K80）。
+        /// 顶部按钮栏——区域显隐与保存 / 编辑态两钮的唯一界面入口（K80）。
         /// </summary>
         private EDG_Top_Bar _top_bar = null!;
         /// <summary>
@@ -1009,15 +1050,6 @@ namespace Keel_Editor
         private void On_Save_Pressed()
         {
             _edit.Save_Model();
-            Refresh_Edit_Buttons();
-        }
-        /// <summary>
-        /// 撤销钮——栈空时控制器出声，界面只同步可用态。
-        /// </summary>
-        private void On_Undo_Pressed()
-        {
-            _edit.Undo_Edit();
-            Refresh_Edit_Buttons();
         }
         /// <summary>
         /// 编辑态开关——启动参数与按钮走同一出口，界面文字同步。
@@ -1027,14 +1059,6 @@ namespace Keel_Editor
         {
             _edit.Set_Enabled(enabled);
             _top_bar.Set_Edit_Enabled(enabled);
-            Refresh_Edit_Buttons();
-        }
-        /// <summary>
-        /// 撤销钮可用态随模型刷新——栈空置灰（点击路径仍需控制器出声，置灰只是提示）。
-        /// </summary>
-        private void Refresh_Edit_Buttons()
-        {
-            _top_bar.Set_Undo_Enabled(_model.Can_Undo);
         }
         /// <summary>
         /// 冒烟·按钮栏段——接线齐备、区域显隐往返、编辑态开关联动、只读态保存被拒（不写盘）。

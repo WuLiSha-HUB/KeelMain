@@ -2,7 +2,7 @@
 
 > 定位：Keel 生态**第一个消费方**（工具，非游戏）——地图与实体数据的可视化 / Agent 友好编辑。
 > 边界：内核/系统模块 → `design-*.md`；数据集格式 → `docs/entity-set.md` · `docs/map-file.md`；实体池 → `docs/members/entity.md`；资产口径 → `docs/asset-spec.md`。
-> 状态：设计定稿（2026-12-08 莎裁）· E1 已落码并验收通过（2026-12-09，五条判据实跑）· **E2 设计定稿（2026-12-09，§十三）**，施工拆解 K73–K81。
+> 状态：设计定稿（2026-12-08 莎裁）· E1 已落码并验收通过（2026-12-09，五条判据实跑）· **E2 设计定稿（2026-12-09，§十三）**，施工拆解 K73–K81 · **界面基线 v2（2026-12-15 莎裁，`editor-ui.md`）——骨架重构，E2 界面施工按 v2 执行**。
 > 🔴 命名闸门：本文件内出现的类名 / 方法名均**待莎确认后方可写码**（§九）。
 
 ---
@@ -121,6 +121,8 @@ Keel/
 
 ## 七、E1 功能清单
 
+> 界面形态以 `editor-ui.md` **布局基线 v2**（2026-12-15）为准；本表只述功能与判据语义，不述布局。
+
 | # | 功能 | 判据 |
 |:--:|:--|:--|
 | 1 | 启动装载三包 | 状态栏 / CLI 摘要显示包名 / 协议 / 类型数 / 装饰物实例数 / 指纹 |
@@ -155,6 +157,7 @@ Keel/
 | 4 | 缺失资产逐条出声（不静默回落占位） | 无声即红 |
 | 5 | `cli load` / `cli check` 退出码正确 | 失败返 0 即红 |
 | 6 | Godot `--editor-smoke`（含 `--editor-debug`）摘要行 + 退出码 0 | 无摘要或非 0 即红 |
+| 7 | 界面基线 v2：五区齐备 · 窗口规格驱动 · 同键单例 · 模式切换 · 相机四参钳制 | 分层判据 → `editor-ui.md` §十二 |
 
 > **E1 实跑五条**：1 / 3 / 4 / 5 / 6（#2 移 E3；§七-4 单位占位移 E3；§七-9 界面错误槽不做）。判据 1 / 3 / 4 的取证点分散在 K61 / K69 / K68 的实测记录与冒烟摘要行。
 
@@ -200,7 +203,7 @@ Keel/
 | `deco` 实例放置 / 删除 / 移动 | 六类实体实例编辑——E2 无内核、无实体池（沿用 §三 依赖边界） |
 | 保存两包（`entity_base.txt` · `deco_base.bin`） | 多包并行管理（多包叠加属 Runtime 装载面，编辑器编辑单包） |
 | 类型号 / 资产号水位维护 | 真实美术资产 |
-| 撤销（快照式） | 重做（按需再议） |
+| 类型参数编辑（界面基线 v2 · 手动应用） | 撤销 / 重做——**冻结（2026-12-15）**，稳定后再设计 |
 
 **编辑对象**：`Data/` 下的基准两包，经 `ED_Data_Locator` 定位；编辑结果写回同两个文件。
 
@@ -275,24 +278,26 @@ Keel/
 | 已知例外 | `ED_Checker` 的源码目录枚举（`Directory.GetFiles`）仍用 `System.IO`——`I_File_IO` 无文件枚举面（只有 `List_Directories`）；该动作属**开发期静态扫描**（`cli check` 的门禁），不是数据面 IO，登记于此不扩契约 |
 | 服务根 | `KRT_File_IO.User_Data_Dir` 指操作系统数据目录，与编辑器数据目录无关——编辑器只取其原子替换 / 读写能力，服务根不使用 |
 
-### 13.7 撤销
+### 13.7 撤销（冻结 · 2026-12-15）
 
-- **快照式**：每次编辑操作**前**对 `ED_Edit_Model` 深拷贝入栈（上限 50 层，超限丢最旧）。
-- 撤销 = 弹出栈顶恢复模型并刷新视图；栈空则撤销无效（出声，不静默）。
-- 保存成功后清空撤销栈（已落盘的形态不可撤销——回退要靠重新装载）。
+- **框架内移除**：`ED_Edit_Stack` 整件 · `ED_Edit_Model` 的 `Push_Undo` / `Undo` / `Can_Undo` / `Clear_Undo` · `EDG_Edit_Ctrl.Undo_Edit` · 顶栏撤销钮与全部接线 · 冒烟编辑段撤销断言 · 单测两条撤销用例。
+- **理由**：背着撤销做布局基线重构，对状态面压力过大（2026-12-15 莎裁）。
+- **当前回退手段**：重新装载数据集——保存前未落盘的改动直接丢弃。
+- **恢复条件**：编辑器骨架与参数编辑稳定后重新设计，届时重过命名闸门与判据。
 
 ### 13.8 命名契约表（🔴 待莎逐条确认，确认后方可写码）
 
 | 面 | 提议名 | 归属 |
 |:--|:--|:--|
 | 编辑模型 | `ED_Edit_Model` | Core |
-| 撤销栈 | `ED_Edit_Stack` | Core |
+| ~~撤销栈~~ | ~~`ED_Edit_Stack`~~ → **冻结移除（2026-12-15）** | Core |
 | 实体数据集写回 | `ED_Set_Writer` | Core |
 | 装饰物二进制写回 | `ED_Deco_Writer` | Core |
 | 编辑 / 保存结果 | `ED_Edit_Result`（`Edit_OK` / `Edit_Rejected` / `Save_OK` / `Save_Validate_Failed` / `Save_Write_Failed`） | Core |
-| 模型方法 | `Place_Instance` · `Move_Instance` · `Remove_Instance` · `Add_Type` · `Remove_Type` · `Update_Type` · `Save` · `Undo` · `Can_Undo` | Core |
+| 模型方法 | `Place_Instance` · `Move_Instance` · `Remove_Instance` · `Add_Type` · `Remove_Type` · `Update_Type` · `Save`（~~`Undo` / `Can_Undo`~~ 冻结 2026-12-15） | Core |
 | CLI 命令 | `place` · `remove` · `move` · `save` | Cli |
-| 按钮栏 | `EDG_Top_Bar` | GUI（已定名） |
+| ~~按钮栏~~ | ~~`EDG_Top_Bar`~~ → **退役（v2 顶栏 = `EDG_Frame_Top`）** | GUI |
+| 界面基线 v2 新增 | 19 项（骨架 / 窗口壳 / 相机 / 配置 / 模式 / 参数行 / 浮层）→ `editor-ui.md` §十（2026-12-15 逐条确认） | GUI / Core |
 
 ### 13.9 判据（须能变红）
 
@@ -303,9 +308,9 @@ Keel/
 | 3 | 坏包不落盘：校验红 → 保存被拒 → 两文件字节哈希前后不变 | 落盘即红 |
 | 4 | 实例体整除：deco 写入字节数 % 18 == 0 | 余数非 0 即红 |
 | 5 | 保存后 `cli check` 全绿 | 任一红即红 |
-| 6 | 撤销栈空时撤销无效且出声 | 静默即红 |
+| 6 | ~~撤销栈空时撤销无效且出声~~ → **随撤销冻结移出（2026-12-15）** | —— |
 
-**实跑入口：** `tools/run-editor-e2-check.ps1`——判据 1 / 3 / 4 / 5 在系统临时目录的副本上真机跑（仓库 `Data/` 不写入，工作副本跑完保留供复查）；判据 2 / 6 由 `Keel_Editor_Core.Tests` 承担（`Add_Type_Should_Take_Watermark_And_Never_Reuse` · `Undo_Should_Restore_And_Report_Empty_Stack`）。判据 1 的口径是**编辑 → 保存 → 重装**（place 一条 → 实例体 +18 且 SHA256 变化 → remove 回退 → dump 与基线逐行相等）。
+**实跑入口：** `tools/run-editor-e2-check.ps1`——判据 1 / 3 / 4 / 5 在系统临时目录的副本上真机跑（仓库 `Data/` 不写入，工作副本跑完保留供复查）；判据 2 由 `Keel_Editor_Core.Tests` 承担（`Add_Type_Should_Take_Watermark_And_Never_Reuse`）；判据 6 随撤销冻结移出。判据 1 的口径是**编辑 → 保存 → 重装**（place 一条 → 实例体 +18 且 SHA256 变化 → remove 回退 → dump 与基线逐行相等）。
 
 ### 13.10 与 E3 的边界
 

@@ -284,49 +284,6 @@ namespace Keel_Editor_Core.Tests
         }
 
         /// <summary>
-        /// 撤销——一步回退；栈空后撤销被拒并出声。
-        /// </summary>
-        [Fact]
-        public void Undo_Should_Restore_And_Report_Empty_Stack()
-        {
-            ED_Edit_Model model = Load_Model();
-            Assert.False(model.Can_Undo);
-            Assert.Equal(ED_Edit_Result.Edit_OK, model.Place_Instance(2, 1, 2, 3));
-            Assert.True(model.Can_Undo);
-            Assert.Equal(3, model.Instance_Count);
-
-            Assert.Equal(ED_Edit_Result.Edit_OK, model.Undo());
-            Assert.Equal(2, model.Instance_Count);
-            Assert.False(model.Can_Undo);
-
-            Assert.Equal(ED_Edit_Result.Edit_Rejected, model.Undo());
-            Assert.True(model.Last_Error.Length > 0);
-        }
-
-        /// <summary>
-        /// 撤销多步——三表与水位一起回退到各自动作前。
-        /// </summary>
-        [Fact]
-        public void Undo_Should_Rollback_Multiple_Steps()
-        {
-            ED_Edit_Model model = Load_Model();
-            int type_id;
-            Assert.Equal(ED_Edit_Result.Edit_OK, model.Add_Type("grass", Entity_Category.Deco, 0, out type_id));
-            Assert.Equal(ED_Edit_Result.Edit_OK, model.Set_Param_Long(type_id, "radius", 5));
-            Assert.Equal(5, model.Next_Type_Id);
-
-            Assert.Equal(ED_Edit_Result.Edit_OK, model.Undo());
-            ED_Edit_Model.Type_Row? row = model.Get_Type(4);
-            Assert.True(row != null);
-            Assert.Empty(row!.Params);
-
-            Assert.Equal(ED_Edit_Result.Edit_OK, model.Undo());
-            Assert.True(model.Get_Type(4) == null);
-            // 水位一并回退：撤销的是「新增类型」这一步，动作前水位是 4。
-            Assert.Equal(4, model.Next_Type_Id);
-        }
-
-        /// <summary>
         /// 深拷贝——改副本不影响原件。
         /// </summary>
         [Fact]

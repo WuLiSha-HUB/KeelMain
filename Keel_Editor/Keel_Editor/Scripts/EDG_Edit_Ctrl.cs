@@ -6,7 +6,7 @@ using Instance_Row = Keel_Editor_Core.ED_Edit_Model.Instance_Row;
 namespace Keel_Editor
 {
     /// <summary>
-    /// 编辑控制器——把视口报来的格坐标翻成编辑动作（放置 / 选中 / 移动 / 删除 / 撤销 / 保存）。
+    /// 编辑控制器——把视口报来的格坐标翻成编辑动作（放置 / 选中 / 移动 / 删除 / 保存）。
     /// 只有本类写编辑模型：视口只报格事件、面板只显示、根节点只接线（语义 → docs/editor.md §13.4）。
     /// 单选模型——选中实例序号与选中类型号二选一，后者表示「放置意图」。
     /// 本类是纯 C# 对象，不挂场景树；编辑态关闭时所有编辑动作直接返回，界面行为与 E1 只读一致。
@@ -346,32 +346,6 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 撤销一步——栈空时出声（不静默无效）。
-        /// </summary>
-        /// <returns>撤销成功返回 true。</returns>
-        public bool Undo_Edit()
-        {
-            if (_enabled == false)
-            {
-                _last_message = "撤销无效 ｜ 编辑态未开启";
-                GD.PushWarning(_last_message);
-                return false;
-            }
-            if (_model.Can_Undo == false)
-            {
-                _last_message = "撤销无效 ｜ 撤销栈为空";
-                GD.PushWarning(_last_message);
-                return false;
-            }
-            _model.Undo();
-            _selected_instance = -1;
-            _last_message = "已撤销 ｜ 实例 " + _model.Instance_Count;
-            GD.Print(_last_message);
-            Refresh_All();
-            return true;
-        }
-
-        /// <summary>
         /// 清空选中——类型与实例一并清（Esc 与点击空白格走同一出口）。
         /// </summary>
         public void Clear_Selection()
@@ -431,7 +405,6 @@ namespace Keel_Editor
                 GD.PushError(_last_message);
                 return deco_result;
             }
-            _model.Clear_Undo();
             _model.Clear_Dirty();
             _last_message = "已保存两包 ｜ 类型 " + _model.Type_Count + " ｜ 资产 " + _model.Asset_Count
                 + " ｜ 实例 " + _model.Instance_Count;

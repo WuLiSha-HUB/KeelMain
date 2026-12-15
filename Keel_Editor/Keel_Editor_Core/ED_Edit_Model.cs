@@ -137,11 +137,6 @@ namespace Keel_Editor_Core
         private readonly List<Instance_Row> _instances;
 
         /// <summary>
-        /// 撤销栈——每个编辑动作前入栈一份快照。
-        /// </summary>
-        private readonly ED_Edit_Stack _undo_stack;
-
-        /// <summary>
         /// 下一个可用类型号（水位）——删除不复用。
         /// </summary>
         private int _next_type_id;
@@ -169,7 +164,6 @@ namespace Keel_Editor_Core
             _types = new List<Type_Row>();
             _assets = new List<Asset_Row>();
             _instances = new List<Instance_Row>();
-            _undo_stack = new ED_Edit_Stack();
             _next_type_id = 1;
             _next_asset_id = 1;
             _dirty = false;
@@ -338,17 +332,6 @@ namespace Keel_Editor_Core
         }
 
         /// <summary>
-        /// 撤销栈（只读用途：界面判断按钮可用性）。
-        /// </summary>
-        public bool Can_Undo
-        {
-            get
-            {
-                return _undo_stack.Can_Undo;
-            }
-        }
-
-        /// <summary>
         /// 按序号取类型行——越界返回 null。
         /// </summary>
         /// <param name="index">序号（0 起）。</param>
@@ -443,7 +426,6 @@ namespace Keel_Editor_Core
             {
                 return Reject("放置失败 ｜ 类型类别不是 deco ｜ type_id=" + type_id.ToString(CultureInfo.InvariantCulture));
             }
-            Push_Undo();
             Instance_Row row = new Instance_Row();
             row.Type_Id = type_id;
             row.X = x;
@@ -469,7 +451,6 @@ namespace Keel_Editor_Core
             {
                 return Reject("移动失败 ｜ 实例序号越界 ｜ index=" + index.ToString(CultureInfo.InvariantCulture));
             }
-            Push_Undo();
             _instances[index].X = x;
             _instances[index].Y = y;
             _instances[index].Z = z;
@@ -487,7 +468,6 @@ namespace Keel_Editor_Core
             {
                 return Reject("删除失败 ｜ 实例序号越界 ｜ index=" + index.ToString(CultureInfo.InvariantCulture));
             }
-            Push_Undo();
             _instances.RemoveAt(index);
             return Accept();
         }
@@ -516,7 +496,6 @@ namespace Keel_Editor_Core
             {
                 return Reject("新增类型失败 ｜ 资产号未登记 ｜ asset_id=" + asset_id.ToString(CultureInfo.InvariantCulture));
             }
-            Push_Undo();
             Type_Row row = new Type_Row();
             row.Type_Id = _next_type_id;
             row.Type_Key = type_key;
@@ -544,7 +523,6 @@ namespace Keel_Editor_Core
             {
                 return Reject("删除类型失败 ｜ 仍被实例引用 ｜ type_id=" + type_id.ToString(CultureInfo.InvariantCulture));
             }
-            Push_Undo();
             _types.RemoveAt(index);
             return Accept();
         }
@@ -575,7 +553,6 @@ namespace Keel_Editor_Core
             {
                 return Reject("修改类型失败 ｜ 资产号未登记 ｜ asset_id=" + asset_id.ToString(CultureInfo.InvariantCulture));
             }
-            Push_Undo();
             row.Type_Key = type_key;
             row.Asset_Id = asset_id;
             return Accept();
@@ -654,7 +631,6 @@ namespace Keel_Editor_Core
             {
                 if (string.Equals(row.Params[i].Key, key, StringComparison.Ordinal) == true)
                 {
-                    Push_Undo();
                     row.Params.RemoveAt(i);
                     return Accept();
                 }
@@ -687,7 +663,6 @@ namespace Keel_Editor_Core
                     return Reject("新增资产失败 ｜ 资源路径须为 res:// 形态 ｜ path=" + asset_path);
                 }
             }
-            Push_Undo();
             Asset_Row row = new Asset_Row();
             row.Asset_Id = _next_asset_id;
             row.Asset_Key = asset_key;
@@ -721,33 +696,8 @@ namespace Keel_Editor_Core
             {
                 return Reject("删除资产失败 ｜ 仍被类型引用 ｜ asset_id=" + asset_id.ToString(CultureInfo.InvariantCulture));
             }
-            Push_Undo();
             _assets.RemoveAt(index);
             return Accept();
-        }
-
-        /// <summary>
-        /// 撤销一步——用栈顶快照就地恢复模型。
-        /// </summary>
-        /// <returns>栈空返回 <see cref="ED_Edit_Result.Edit_Rejected"/> 并出声。</returns>
-        public ED_Edit_Result Undo()
-        {
-            ED_Edit_Model? frame = _undo_stack.Pop();
-            if (frame == null)
-            {
-                return Reject("撤销失败 ｜ 撤销栈已空");
-            }
-            Copy_From(frame);
-            _last_error = string.Empty;
-            return ED_Edit_Result.Edit_OK;
-        }
-
-        /// <summary>
-        /// 清空撤销栈——保存成功后调用（已落盘的形态不可撤销）。
-        /// </summary>
-        public void Clear_Undo()
-        {
-            _undo_stack.Clear();
         }
 
         /// <summary>
@@ -822,14 +772,6 @@ namespace Keel_Editor_Core
             _next_asset_id = source._next_asset_id;
             _dirty = source._dirty;
             _last_error = source._last_error;
-        }
-
-        /// <summary>
-        /// 入栈一份当前快照——每个编辑动作落手前调用。
-        /// </summary>
-        private void Push_Undo()
-        {
-            _undo_stack.Push(this);
         }
 
         /// <summary>
@@ -997,11 +939,9 @@ namespace Keel_Editor_Core
                 {
                     return Reject("设参数失败 ｜ 参数已存在且类型字符不同 ｜ key=" + key + " ｜ 既有=" + row.Params[i].Kind + " ｜ 新=" + kind);
                 }
-                Push_Undo();
                 row.Params[i].Value_Text = value_text;
                 return Accept();
             }
-            Push_Undo();
             Param_Row param = new Param_Row();
             param.Key = key;
             param.Kind = kind;
