@@ -1,7 +1,7 @@
 ﻿# map-file.md — 地图与装饰物文件格式
 
 > 定位：世界静态底图（`Kind:Map`）与纯外观装饰物（`Kind:Deco_Set`）的**落盘格式与装载规则**唯一权威。
-> 边界：内存查询面 → `Tree/I_Map` · `Tree/I_Deco_Set`；装载与解析 → `Runtime/KRT_Map` · `Runtime/KRT_Deco_Set`（经 `I_Runtime.Load_Map` / `Load_Deco_Set`）；系统侧视图 → `KSM_Map_Data`；视图层 `TG_View_Deco_Reader` 属遗留双份（收敛 → `editor.md` §二 已知债务）。
+> 边界：内存查询面 → `Tree/I_Map` · `Tree/I_Deco_Set`；装载与解析 → `Runtime/KRT_Map` · `Runtime/KRT_Deco_Set`（经 `I_Runtime.Load_Map` / `Load_Deco_Set`）；系统侧视图 → `KSM_Map_Data`。
 > 特权：本格式**破例走二进制**（格点数据是满铺密集矩阵，文本体积与 diff 均不可用）→ `design-persist.md` 例外登记。
 
 ---
@@ -27,14 +27,13 @@
 
 ```
 #Keel
-Protocol:0.30
+Protocol:0.34
 Kind:Map
 #Map
 Name:map_base
 Size_X:1024
 Size_Y:1024
-Cell_Size:32000
-Terrain_Scale:1
+Cell_Size:100000
 #Terrain
 1:grass|0|1000|true
 2:rock|1|0|false
@@ -46,7 +45,7 @@ Terrain_Scale:1
 | 段 | 行形态 | 说明 |
 |:--|:--|:--|
 | `#Keel` | 版本头 + `Protocol` / `Kind` | 协议只校 MAJOR；`Kind` 固定 `Map` |
-| `#Map` | `Name` / `Size_X` / `Size_Y` / `Cell_Size` / `Terrain_Scale` | 矩形地图，两向格数独立 |
+| `#Map` | `Name` / `Size_X` / `Size_Y` / `Cell_Size` | 矩形地图，两向格数独立 |
 | `#Terrain` | `<地形号>:<地形键>\|<图集索引>\|<通行代价>\|<可建造>` | 地形号从 1 起连续 |
 | `#Binary` | 标记行 | 其后**紧接**二进制体，文件在此之后不再有文本 |
 
@@ -64,7 +63,7 @@ Terrain_Scale:1
 
 | 项 | 单位 | 例 |
 |:--|:--|:--|
-| 世界坐标 / 格距 | 千分位定点（1000 = 1 世界单位） | `Cell_Size = 32000` → 一格 32 世界单位 |
+| 世界坐标 / 格距 | 千分位定点（1000 = 1 世界单位） | `Cell_Size = 100000` → 一格 100 世界单位 = 1 米（一格 = 1 引擎单位） |
 | 顶点高度 | 千分位定点，**落盘按 `Height_Store_Unit = 250` 量化**（1/4 千分位 → 1 int16 步） | 存储值 `16` ↔ 高度 `4000` |
 | 高度存储范围 | ±32767 × 250 ≈ ±819 万（≈ ±8191 世界单位） | 超出即装载拒绝 |
 
@@ -79,7 +78,7 @@ Terrain_Scale:1
 
 ```
 #Keel
-Protocol:0.32
+Protocol:0.34
 Kind:Deco_Set
 #Deco
 Name:deco_base

@@ -343,7 +343,7 @@ namespace Keel_Editor_Core.Tests
             Assert.True(workspace.Loaded, workspace.Last_Error);
             ED_Edit_Model model = ED_Edit_Model.From(workspace.Runtime.Entity_Set, workspace.Runtime.Deco_Set);
             Assert.True(model.Type_Count > 0);
-            Assert.True(model.Instance_Count > 0);
+            Assert.Equal(workspace.Runtime.Deco_Set.Count, model.Instance_Count);
 
             string dir = New_Dir();
             try

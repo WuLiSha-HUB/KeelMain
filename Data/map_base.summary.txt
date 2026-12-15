@@ -1,12 +1,12 @@
 #Keel
-Protocol:0.30
+Protocol:0.34
 Kind:Map_Summary
 #Summary
 Name:map_base
 Size_X:1024
 Size_Y:1024
-Cell_Size:32000
-File_Bytes:2756771
+Cell_Size:100000
+File_Bytes:2756772
 Solid_Cells:65710
 Height_Min:0
 Height_Max:200000

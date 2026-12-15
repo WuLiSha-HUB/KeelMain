@@ -196,7 +196,7 @@ namespace Keel_Main.Tests
             KRT_Deco_Set? set = KRT_Deco_Set.Load(data, path!, null, out error);
             Assert.True(set != null, error);
             Assert.Equal(body_length / KRT_Deco_Set.Instance_Bytes, set!.Count);
-            Assert.True(set.Count > 0, "真实文件应至少含一条实例");
+            Assert.Equal(string.Empty, set.Last_Error);
         }
 
         /// <summary>

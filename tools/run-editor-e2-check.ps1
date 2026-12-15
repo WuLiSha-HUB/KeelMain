@@ -247,9 +247,18 @@ else {
 
 # ---- 判据 3：坏包不落盘 ----
 # 坏包 = deco 字节数不被 18 整除（装载期即拒）
-$bad_stream = [System.IO.File]::Open($bad_deco_file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite)
-$bad_stream.SetLength($bad_stream.Length - 1)
-$bad_stream.Close()
+# 实例体为空时截断会切进文件头（坏包变成缺 #Binary 段）——此时改为尾部追加 1 字节
+$bad_body = Get_Binary_Body_Length $bad_deco_file
+if ($bad_body -le 0) {
+    $bad_stream = [System.IO.File]::Open($bad_deco_file, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write)
+    $bad_stream.WriteByte(0)
+    $bad_stream.Close()
+}
+else {
+    $bad_stream = [System.IO.File]::Open($bad_deco_file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite)
+    $bad_stream.SetLength($bad_stream.Length - 1)
+    $bad_stream.Close()
+}
 $bad_size = Get_Binary_Body_Length $bad_deco_file
 if ($bad_size -lt 0) {
     Fail "坏包构造失败：缺 #Binary 段"

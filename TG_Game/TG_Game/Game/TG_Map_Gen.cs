@@ -67,7 +67,7 @@ namespace TG_Game
         public const int Hill_Radius = 96;
 
         /// <summary>
-        /// 中心小丘峰高（千分位定点）——约 6 格（1 格 = 格距 32000）。
+        /// 中心小丘峰高（千分位定点）——2 米（1 格 = 格距 100000，即 1 米）。
         /// </summary>
         public const int Hill_Peak = 200000;
 

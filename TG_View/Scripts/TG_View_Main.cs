@@ -16,11 +16,6 @@ namespace TG_View
         private TG_Session _session = null!;
 
         /// <summary>
-        /// 测试世界外观——3D 空间、棋盘地面与实体圆片；只吃画面帧与门面数据。
-        /// </summary>
-        private TG_View_World3D _world3d = null!;
-
-        /// <summary>
         /// 3D 场景面板——场景态专属的操作按钮容器，非场景态整块隐藏。
         /// </summary>
         private Control _world_panel = null!;
@@ -203,22 +198,6 @@ namespace TG_View
         /// 终态包落盘路径——由 --tg-dump 给出；空串即不落盘。
         /// </summary>
         private string _dump_path = string.Empty;
-        /// <summary>
-        /// 点选自检开关——命令行 `--tg-pick-selftest`。
-        /// </summary>
-        private bool _pick_selftest;
-        /// <summary>
-        /// 点选自检是否已执行——只跑一次。
-        /// </summary>
-        private bool _pick_selftest_done;
-        /// <summary>
-        /// 判别自检的近点偏移（引擎单位）——落在数据集点击盒内（footman 半径 0.35）。
-        /// </summary>
-        private const float Pick_Near_Offset = 0.2f;
-        /// <summary>
-        /// 判别自检的远点偏移（引擎单位）——旧渲染尺寸盒（半径 4.8）内、数据集点击盒外。
-        /// </summary>
-        private const float Pick_Far_Offset = 1.0f;
 
         /// <summary>
         /// 进入场景树：开门面 + 取节点接线。
@@ -236,14 +215,11 @@ namespace TG_View
             _auto_quit = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-auto-quit") >= 0;
             _smoke = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-smoke") >= 0;
             _shot_mode = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-shot") >= 0;
-            _pick_selftest = System.Array.IndexOf(OS.GetCmdlineArgs(), "--tg-pick-selftest") >= 0;
             if (_smoke == true)
             {
                 _auto_quit = true;
             }
-            _world3d = GetNode<TG_View_World3D>("World3D");
             _session = new TG_Session();
-            _world3d.Configure();
             Resolve_Nodes();
         }
 
@@ -263,7 +239,6 @@ namespace TG_View
             {
                 Take_Shots();
             }
-            Run_Pick_Self_Test();
             if (_quit_requested == true)
             {
                 if (_smoke == true)
@@ -429,14 +404,6 @@ namespace TG_View
             _btn_delete_all.Pressed += On_Delete_All_Pressed;
             _btn_back_list = GetNode<Button>("WorldPanel/Btn_Back_List");
             _btn_back_list.Pressed += On_Back_List_Pressed;
-            Button cam_up = GetNode<Button>("WorldPanel/Btn_Cam_Up");
-            cam_up.Pressed += On_Cam_Up_Pressed;
-            Button cam_down = GetNode<Button>("WorldPanel/Btn_Cam_Down");
-            cam_down.Pressed += On_Cam_Down_Pressed;
-            Button cam_left = GetNode<Button>("WorldPanel/Btn_Cam_Left");
-            cam_left.Pressed += On_Cam_Left_Pressed;
-            Button cam_right = GetNode<Button>("WorldPanel/Btn_Cam_Right");
-            cam_right.Pressed += On_Cam_Right_Pressed;
             _btn_enter_world = GetNode<Button>("ListPanel/Btn_Enter_World");
             _btn_enter_world.Pressed += On_Enter_World_Pressed;
 
@@ -455,7 +422,6 @@ namespace TG_View
             }
             _last_view = view;
             _frame_label.Text = Truncate(view, 720);
-            _world3d.Sync(view);
             TG_View_Frame_Reader reader = new TG_View_Frame_Reader(view);
             _quit_requested = reader.Get_Int("cats.cmd", "退出请求") == 1;
             if (_smoke == true)
@@ -464,8 +430,7 @@ namespace TG_View
                     + " test_list=" + reader.Has_Section("state.test_list").ToString()
                     + " world=" + reader.Has_Section("state.world").ToString()
                     + " info=" + reader.Has_Section("modal.info").ToString()
-                    + " scroll=" + reader.Get_Int("modal.info", "滚动位置").ToString()
-                    + " entities=" + TG_View_World3D.Count_Entities(view).ToString();
+                    + " scroll=" + reader.Get_Int("modal.info", "滚动位置").ToString();
                 if (string.Equals(key, _smoke_key, System.StringComparison.Ordinal) == false)
                 {
                     _smoke_key = key;
@@ -479,68 +444,6 @@ namespace TG_View
             }
             Refresh_Ui(reader);
         }
-        /// <summary>
-        /// 点选自检——场景态且已有实体时跑一次正例与负例，结果打到标准输出。
-        /// 正例：实体屏幕投影点应命中该实体编号；负例：左上角空地应未命中（0）。
-        /// </summary>
-        private void Run_Pick_Self_Test()
-        {
-            if (_pick_selftest == false || _pick_selftest_done == true)
-            {
-                return;
-            }
-            if (_world3d.Visible == false || _world3d.Entity_Count <= 0)
-            {
-                return;
-            }
-            _pick_selftest_done = true;
-            Vector2 on_entity = _world3d.Screen_Point_Of(0);
-            int hit_unit = _world3d.Pick_Unit_At(on_entity);
-            int empty_unit = _world3d.Pick_Unit_At(new Vector2(2.0f, 2.0f));
-            int near_unit = _world3d.Pick_Unit_At(_world3d.Screen_Point_Offset_Of(0, Pick_Near_Offset));
-            int far_unit = _world3d.Pick_Unit_At(_world3d.Screen_Point_Offset_Of(0, Pick_Far_Offset));
-            bool pass = hit_unit > 0 && empty_unit == 0 && near_unit > 0 && far_unit == 0;
-            GD.Print("[TG][pick] self_test hit=" + hit_unit.ToString()
-                + " empty=" + empty_unit.ToString()
-                + " near=" + near_unit.ToString()
-                + " far=" + far_unit.ToString()
-                + " screen=" + on_entity.X.ToString("F1") + "," + on_entity.Y.ToString("F1")
-                + " pass=" + pass.ToString());
-            if (_auto_quit == true)
-            {
-                if (pass == true)
-                {
-                    GetTree().Quit(0);
-                }
-                else
-                {
-                    GetTree().Quit(1);
-                }
-            }
-        }
-        /// <summary>
-        /// 鼠标左键点选——场景态下把屏幕点交给世界外观，命中结果打到标准输出。
-        /// 最小闭环：只验证「屏幕点 → 单元号」这条链；选中态与高亮另立条目。
-        /// </summary>
-        /// <param name="event">输入事件。</param>
-        public override void _UnhandledInput(InputEvent @event)
-        {
-            if (@event is not InputEventMouseButton button)
-            {
-                return;
-            }
-            if (button.ButtonIndex != MouseButton.Left || button.Pressed == false)
-            {
-                return;
-            }
-            if (_world3d == null || _world3d.Visible == false)
-            {
-                return;
-            }
-            int unit_id = _world3d.Pick_Unit_At(button.Position);
-            GD.Print("[pick] screen=" + button.Position.X.ToString("F1") + "," + button.Position.Y.ToString("F1") + " unit=" + unit_id.ToString());
-        }
-
         /// <summary>
         /// 按画面帧调整控件——显隐与内容全部由串决定，外观层只做解析与呈现。
         /// </summary>
@@ -556,7 +459,6 @@ namespace TG_View
             _list_panel.Visible = test_list;
             _info_layer.Visible = info;
             _world_panel.Visible = world;
-            _world3d.Visible = world;
             _backdrop.Visible = world == false;
 
             if (test_list == true)
@@ -657,26 +559,6 @@ namespace TG_View
         private void On_Back_List_Pressed()
         {
             _session.Stash_Intent(TG_Intent.Open_List);
-        }
-        /// <summary>镜头上移——纯外观层，不发指令。</summary>
-        private void On_Cam_Up_Pressed()
-        {
-            _world3d.Pan(0.0f, _world3d.Get_Pan_Step());
-        }
-        /// <summary>镜头下移——纯外观层，不发指令。</summary>
-        private void On_Cam_Down_Pressed()
-        {
-            _world3d.Pan(0.0f, -_world3d.Get_Pan_Step());
-        }
-        /// <summary>镜头左移——纯外观层，不发指令。</summary>
-        private void On_Cam_Left_Pressed()
-        {
-            _world3d.Pan(-_world3d.Get_Pan_Step(), 0.0f);
-        }
-        /// <summary>镜头右移——纯外观层，不发指令。</summary>
-        private void On_Cam_Right_Pressed()
-        {
-            _world3d.Pan(_world3d.Get_Pan_Step(), 0.0f);
         }
 
         /// <summary>

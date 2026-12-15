@@ -158,7 +158,6 @@ namespace Keel_Editor
             }
             I_Entity_Set entities = Workspace.Runtime.Entity_Set;
             I_Map map = Workspace.Runtime.Map;
-            I_Deco_Set deco = Workspace.Runtime.Deco_Set;
             int deco_type = 0;
             int other_type = 0;
             int next_id = entities.Next_Type_Id;
@@ -176,6 +175,30 @@ namespace Keel_Editor
                 if (is_deco == false && other_type == 0)
                 {
                     other_type = type_id;
+                }
+            }
+            if (deco_type == 0)
+            {
+                // 数据集中装饰物实例可为空——冒烟自放一条作断言样本（只改内存模型，不写盘）
+                for (int type_id = 1; type_id < next_id; type_id = type_id + 1)
+                {
+                    if (entities.Get_Type_Key(type_id).Length == 0)
+                    {
+                        continue;
+                    }
+                    if (entities.Get_Category(type_id) == Entity_Category.Deco)
+                    {
+                        deco_type = type_id;
+                        break;
+                    }
+                }
+                if (deco_type != 0)
+                {
+                    if (_edit.Place_At(map.Size_X / 2, map.Size_Y / 2, deco_type) != ED_Edit_Result.Edit_OK)
+                    {
+                        Fail_Smoke("冒烟样本放置被拒 ｜ " + _edit.Get_Last_Message());
+                        return;
+                    }
                 }
             }
             if (deco_type == 0 || other_type == 0)
@@ -334,18 +357,18 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 阻挡格零实例";
             }
-            if (debug_radii <= 0 || debug_radii > deco.Count)
+            if (debug_radii <= 0 || debug_radii > _model.Instance_Count)
             {
                 pass = false;
                 detail = detail + " ｜ 半径层实例数异常 " + debug_radii;
             }
-            if (debug_heights <= 0 || debug_heights > deco.Count)
+            if (debug_heights <= 0 || debug_heights > _model.Instance_Count)
             {
                 pass = false;
                 detail = detail + " ｜ 高度层实例数异常 " + debug_heights;
             }
             int debug_picks = debug_pick_box + debug_pick_cylinder;
-            if (debug_picks <= 0 || debug_picks > deco.Count)
+            if (debug_picks <= 0 || debug_picks > _model.Instance_Count)
             {
                 pass = false;
                 detail = detail + " ｜ 点击盒层实例数异常 " + debug_picks;

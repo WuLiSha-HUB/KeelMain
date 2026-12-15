@@ -11,12 +11,12 @@ namespace Keel_Main
     public sealed class KSM_Map_Data
     {
         /// <summary>
-        /// 默认格距（千分位定点）——32 世界单位，即 32 厘米。
+        /// 默认格距（千分位定点）——100 世界单位，即 1 米（一格对应引擎内 1 米）。
         /// </summary>
-        public const int Default_Cell_Size = 32000;
+        public const int Default_Cell_Size = 100000;
 
         /// <summary>
-        /// 默认地图边长（格数）——1024 × 1024 格，边长 32768 世界单位。
+        /// 默认地图边长（格数）——1024 × 1024 格，边长 102400 世界单位（1024 米）。
         /// </summary>
         public const int Default_Size = 1024;
 

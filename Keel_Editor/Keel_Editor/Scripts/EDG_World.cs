@@ -24,10 +24,10 @@ namespace Keel_Editor
         public const float Fixed_Per_Unit = 100000.0f;
 
         /// <summary>
-        /// 高度的可视放大系数——地形起伏换算后不足百分之一格宽，渲染时放大便于肉眼验收。
-        /// 只影响呈现，不参与任何判定（与 TG 侧同口径）。
+        /// 高度的可视放大系数——把地形起伏放大 2 倍便于肉眼验收（格距 1 米 · 峰高 2 米 → 可视 4 米）。
+        /// 只影响呈现，不参与任何判定。
         /// </summary>
-        public const float Height_Visual_Scale = 8.0f;
+        public const float Height_Visual_Scale = 2.0f;
 
         /// <summary>
         /// 地面网格的显示分辨率（长边格数）——地形色与高度按显示格聚合，不为每逻辑格建面片（与 TG 侧同口径）。
