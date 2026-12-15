@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Godot;
 using Keel_Editor_Core;
+using Keel_Godot;
 using Keel_Main;
 using Type_Row = Keel_Editor_Core.ED_Edit_Model.Type_Row;
 using Asset_Row = Keel_Editor_Core.ED_Edit_Model.Asset_Row;
@@ -83,6 +84,14 @@ namespace Keel_Editor
         /// </summary>
         private MultiMeshInstance3D _heights = null!;
         /// <summary>
+        /// 点击盒方柱线框层节点——形状为方柱（`pick_shape=false`）的实例。
+        /// </summary>
+        private MultiMeshInstance3D _picks_box = null!;
+        /// <summary>
+        /// 点击盒圆柱线框层节点——形状为圆柱（`pick_shape=true`）的实例。
+        /// </summary>
+        private MultiMeshInstance3D _picks_cylinder = null!;
+        /// <summary>
         /// 阻挡格已提交实例数——冒烟据此区分「层关」与「层开但零实例」。
         /// </summary>
         private int _block_placed;
@@ -95,6 +104,14 @@ namespace Keel_Editor
         /// </summary>
         private int _height_placed;
         /// <summary>
+        /// 点击盒方柱线框已提交实例数。
+        /// </summary>
+        private int _pick_box_placed;
+        /// <summary>
+        /// 点击盒圆柱线框已提交实例数。
+        /// </summary>
+        private int _pick_cylinder_placed;
+        /// <summary>
         /// 阻挡层当前可见态。
         /// </summary>
         private bool _blocks_on;
@@ -106,6 +123,10 @@ namespace Keel_Editor
         /// 高度层当前可见态。
         /// </summary>
         private bool _heights_on;
+        /// <summary>
+        /// 点击盒层当前可见态（方柱与圆柱两节点同开同关）。
+        /// </summary>
+        private bool _picks_on;
         /// <summary>
         /// 每个实例槽位的类型号——高亮按类型号筛选。
         /// </summary>
@@ -126,6 +147,51 @@ namespace Keel_Editor
         /// 每个渲染槽对应的模型实例序号——渲染会跳过尺寸非法的实例，槽序与实例序号因此必须分开记账。
         /// </summary>
         private int[] _slot_instance = Array.Empty<int>();
+        /// <summary>
+        /// 实例点击盒表——与 debug 点击盒线框同源同参（`pick_shape` / `pick_radius` / `pick_height`）；
+        /// `Unit_Id` 段装「模型实例序号 + 1」，0 留给未命中（与 `KGV_Pick_Query` 的哨兵一致）。
+        /// </summary>
+        private KGV_Pick_Box[] _pick_boxes = Array.Empty<KGV_Pick_Box>();
+        /// <summary>
+        /// 实例点击盒有效条数——`_pick_boxes` 的遍历上界。
+        /// </summary>
+        private int _pick_box_count;
+        /// <summary>
+        /// 模型实例序号 → 是否圆柱形状（true = 圆柱网格，false = 方柱网格）——预选黄框选形用。
+        /// </summary>
+        private bool[] _pick_cylinder_of_instance = Array.Empty<bool>();
+        /// <summary>
+        /// 模型实例序号 → 该实例点击盒的实例变换——预选黄框覆盖层按它摆位。
+        /// </summary>
+        private Transform3D[] _pick_transform_of_instance = Array.Empty<Transform3D>();
+        /// <summary>
+        /// 预选（hover）黄框覆盖节点——悬停实例的点击盒线框叠画一层，材质色插值即红→黄→红渐变。
+        /// </summary>
+        private MeshInstance3D _pick_hover = null!;
+        /// <summary>
+        /// 预选黄框的方柱线框网格（黄色材质）。
+        /// </summary>
+        private ArrayMesh _hover_box_mesh = null!;
+        /// <summary>
+        /// 预选黄框的圆柱线框网格（黄色材质）。
+        /// </summary>
+        private ArrayMesh _hover_cylinder_mesh = null!;
+        /// <summary>
+        /// 当前预选（hover）实例的模型序号（-1 = 无）。
+        /// </summary>
+        private int _hover_instance = -1;
+        /// <summary>
+        /// hover 渐变计时——累计秒数，跑满一个循环（红→黄→红）归零。
+        /// </summary>
+        private double _hover_blink_time;
+        /// <summary>
+        /// hover 黄框覆盖层的材质——红↔黄渐变即改它的反照率色。
+        /// </summary>
+        private StandardMaterial3D? _hover_material;
+        /// <summary>
+        /// hover 渐变半周期（秒）——红→黄 0.25 s，一个循环 0.5 s。
+        /// </summary>
+        public const double Hover_Blink_Period = 0.25;
         /// <summary>
         /// 当前选中实例的模型序号（-1 = 无选中）——选中色优先于类型高亮。
         /// </summary>
@@ -151,6 +217,10 @@ namespace Keel_Editor
         /// </summary>
         public event Action<int, int>? Cell_Drag_End;
         /// <summary>
+        /// 实例点击事件——左键点击命中点击盒时发出，参数为模型实例序号（命中即不再发 <see cref="Cell_Clicked"/>）。
+        /// </summary>
+        public event Action<int>? Instance_Clicked;
+        /// <summary>
         /// 地图契约——拾取读数与高度采样都从这里取，不缓存副本。
         /// </summary>
         private I_Map? _map;
@@ -166,6 +236,9 @@ namespace Keel_Editor
             _blocks = GetNode<MultiMeshInstance3D>("EDG_World_Blocks");
             _radii = GetNode<MultiMeshInstance3D>("EDG_World_Radii");
             _heights = GetNode<MultiMeshInstance3D>("EDG_World_Heights");
+            _picks_box = GetNode<MultiMeshInstance3D>("EDG_World_Picks_Box");
+            _picks_cylinder = GetNode<MultiMeshInstance3D>("EDG_World_Picks_Cylinder");
+            _pick_hover = GetNode<MeshInstance3D>("EDG_World_Pick_Hover");
         }
 
         /// <summary>
@@ -248,7 +321,8 @@ namespace Keel_Editor
         /// </summary>
         public const float Zoom_Step = 0.06f;
         /// <summary>
-        /// 每帧推进键盘平移——WASD 直判物理键码（不走 action：未定义的 action 静默恒 false，headless 验不到）。
+        /// 每帧推进键盘平移（WASD 直判物理键码，不走 action：未定义的 action 静默恒 false，headless 验不到）
+        /// 与 hover 预选闪烁计时。
         /// </summary>
         /// <param name="delta">帧间隔（秒）。</param>
         public override void _Process(double delta)
@@ -258,6 +332,7 @@ namespace Keel_Editor
             bool forward = Input.IsPhysicalKeyPressed(Key.W);
             bool backward = Input.IsPhysicalKeyPressed(Key.S);
             Pan_By_Keys(left, right, forward, backward, (float)delta);
+            Update_Hover_Blink(delta);
         }
         /// <summary>
         /// 按四个方向键的按下态施加平移——WASD 的位移规则单点，真机（读实体键态）与冒烟（直接给态）走同一条出口。
@@ -339,11 +414,12 @@ namespace Keel_Editor
             {
                 return;
             }
-            if (_dragging == false)
+            if (_dragging == true)
             {
+                Drag(motion.Relative);
                 return;
             }
-            Drag(motion.Relative);
+            Set_Hover_Instance(Pick_Instance_At(motion.Position));
         }
         /// <summary>
         /// 平移镜头——沿相机本地轴：right 为正右、up 为正屏幕上，与俯角无关。
@@ -743,13 +819,18 @@ namespace Keel_Editor
             Build_Blocks();
             Build_Radius_Layer(model);
             Build_Height_Layer(model);
+            Build_Pick_Layer(model);
             _blocks_on = false;
             _radii_on = false;
             _heights_on = false;
+            _picks_on = false;
             _blocks.Visible = false;
             _radii.Visible = false;
             _heights.Visible = false;
+            _picks_box.Visible = false;
+            _picks_cylinder.Visible = false;
             GD.Print("debug 对照层 ｜ 阻挡 " + _block_placed + " ｜ 半径 " + _radius_placed + " ｜ 高度 " + _height_placed
+                + " ｜ 点击盒 方柱 " + _pick_box_placed + " 圆柱 " + _pick_cylinder_placed
                 + " ｜ 默认隐藏 ｜ 半径取类型参数（声明对照，非碰撞验证）");
         }
         /// <summary>
@@ -907,35 +988,278 @@ namespace Keel_Editor
             _height_placed = placed;
         }
         /// <summary>
-        /// 设置三层可见态——命令行初态与界面勾选走同一出口，逐层独立可关。
+        /// 点击盒线框层——按类型三参（pick_shape / pick_radius / pick_height）建红框：
+        /// 方柱 12 条边与圆柱上下两圆 + 四根高度线各占一个节点，形状决定落哪一个。
+        /// 同轮建实例点击盒表（与线框同源同参）——点选判定与线框对得上号靠这一份。
+        /// </summary>
+        /// <param name="model">编辑模型——实例与类型参数的唯一读源。</param>
+        private void Build_Pick_Layer(ED_Edit_Model model)
+        {
+            MultiMesh box_mesh = new MultiMesh();
+            box_mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
+            box_mesh.Mesh = EDG_Debug_Shapes.Build_Pick_Box_Mesh();
+            box_mesh.CustomAabb = Build_Bounds();
+            MultiMesh cylinder_mesh = new MultiMesh();
+            cylinder_mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
+            cylinder_mesh.Mesh = EDG_Debug_Shapes.Build_Pick_Cylinder_Mesh();
+            cylinder_mesh.CustomAabb = Build_Bounds();
+            int count = model.Instance_Count;
+            _pick_boxes = new KGV_Pick_Box[count];
+            _pick_box_count = 0;
+            _pick_cylinder_of_instance = new bool[count];
+            _pick_transform_of_instance = new Transform3D[count];
+            int box_total = 0;
+            int cylinder_total = 0;
+            for (int i = 0; i < count; i = i + 1)
+            {
+                Instance_Row? probe = model.Get_Instance(i);
+                if (probe == null)
+                {
+                    continue;
+                }
+                if (Get_Type_Long(model, probe.Type_Id, "pick_radius") <= 0)
+                {
+                    continue;
+                }
+                if (Get_Type_Long(model, probe.Type_Id, "pick_height") <= 0)
+                {
+                    continue;
+                }
+                if (Get_Type_Bool(model, probe.Type_Id, "pick_shape") == true)
+                {
+                    cylinder_total = cylinder_total + 1;
+                }
+                else
+                {
+                    box_total = box_total + 1;
+                }
+            }
+            box_mesh.InstanceCount = box_total;
+            cylinder_mesh.InstanceCount = cylinder_total;
+            int box_placed = 0;
+            int cylinder_placed = 0;
+            for (int i = 0; i < count; i = i + 1)
+            {
+                Instance_Row? probe = model.Get_Instance(i);
+                if (probe == null)
+                {
+                    continue;
+                }
+                long pick_radius = Get_Type_Long(model, probe.Type_Id, "pick_radius");
+                long pick_height = Get_Type_Long(model, probe.Type_Id, "pick_height");
+                if (pick_radius <= 0 || pick_height <= 0)
+                {
+                    continue;
+                }
+                float engine_radius = (float)pick_radius / Fixed_Per_Unit;
+                float engine_height = (float)pick_height / Fixed_Per_Unit;
+                float scale = (float)probe.Scale / 1000.0f;
+                float center_x = (float)probe.X / Fixed_Per_Unit - _half_x;
+                float center_z = (float)probe.Y / Fixed_Per_Unit - _half_y;
+                float ground_y = (float)probe.Z / Fixed_Per_Unit * Height_Visual_Scale;
+                Basis basis = Basis.Identity.Scaled(new Vector3(engine_radius * scale, engine_height * scale, engine_radius * scale));
+                Vector3 origin = new Vector3(center_x, ground_y, center_z);
+                Transform3D transform = new Transform3D(basis, origin);
+                bool is_cylinder = Get_Type_Bool(model, probe.Type_Id, "pick_shape");
+                KGV_Pick_Shape shape = KGV_Pick_Shape.Box;
+                _pick_cylinder_of_instance[i] = is_cylinder;
+                _pick_transform_of_instance[i] = transform;
+                if (is_cylinder == true)
+                {
+                    shape = KGV_Pick_Shape.Cylinder;
+                    cylinder_mesh.SetInstanceTransform(cylinder_placed, transform);
+                    cylinder_placed = cylinder_placed + 1;
+                }
+                else
+                {
+                    box_mesh.SetInstanceTransform(box_placed, transform);
+                    box_placed = box_placed + 1;
+                }
+                _pick_boxes[_pick_box_count] = new KGV_Pick_Box(i + 1, shape, origin, engine_radius * scale, engine_height * scale);
+                _pick_box_count = _pick_box_count + 1;
+            }
+            box_mesh.VisibleInstanceCount = box_placed;
+            cylinder_mesh.VisibleInstanceCount = cylinder_placed;
+            _picks_box.Multimesh = box_mesh;
+            _picks_cylinder.Multimesh = cylinder_mesh;
+            _pick_box_placed = box_placed;
+            _pick_cylinder_placed = cylinder_placed;
+            _hover_material = EDG_Debug_Shapes.Build_Pick_Hover_Material();
+            _hover_box_mesh = EDG_Debug_Shapes.Build_Pick_Box_Mesh();
+            _hover_box_mesh.SurfaceSetMaterial(0, _hover_material);
+            _hover_cylinder_mesh = EDG_Debug_Shapes.Build_Pick_Cylinder_Mesh();
+            _hover_cylinder_mesh.SurfaceSetMaterial(0, _hover_material);
+            _pick_hover.Mesh = null;
+            _pick_hover.Visible = false;
+            _hover_instance = -1;
+            _hover_blink_time = 0.0;
+        }
+        /// <summary>
+        /// 点击选实例——屏幕点投射线，对全部实例的点击盒求交，取最近命中的模型实例序号。
+        /// 与 debug 点击盒线框同源同参（`KGV_Pick_Query`）。
+        /// </summary>
+        /// <param name="screen_position">屏幕坐标（像素）。</param>
+        /// <returns>模型实例序号；未命中返回 -1。</returns>
+        public int Pick_Instance_At(Vector2 screen_position)
+        {
+            if (_camera == null || _pick_box_count <= 0)
+            {
+                return -1;
+            }
+            ReadOnlySpan<KGV_Pick_Box> boxes = new ReadOnlySpan<KGV_Pick_Box>(_pick_boxes, 0, _pick_box_count);
+            int hit = KGV_Pick_Query.Pick_Unit(_camera, screen_position, boxes);
+            if (hit <= 0)
+            {
+                return -1;
+            }
+            return hit - 1;
+        }
+        /// <summary>
+        /// 预选（hover）实例——-1 清预选；否则该实例的线框在红黄之间交替闪烁。
+        /// </summary>
+        /// <param name="instance_index">模型实例序号（-1 = 无预选）。</param>
+        public void Set_Hover_Instance(int instance_index)
+        {
+            if (instance_index < 0 || instance_index >= _pick_transform_of_instance.Length)
+            {
+                instance_index = -1;
+            }
+            if (instance_index == _hover_instance)
+            {
+                return;
+            }
+            _hover_instance = instance_index;
+            _hover_blink_time = 0.0;
+            Apply_Hover_Overlay();
+        }
+        /// <summary>
+        /// 当前预选（hover）实例的模型序号（-1 = 无）。
+        /// </summary>
+        /// <returns>模型实例序号。</returns>
+        public int Get_Hover_Instance()
+        {
+            return _hover_instance;
+        }
+        /// <summary>
+        /// hover 渐变——每帧推进计时并按三角波插值覆盖层材质色（红 → 黄 → 红，一圈 2 × Hover_Blink_Period）。
+        /// </summary>
+        /// <param name="delta">帧间隔（秒）。</param>
+        private void Update_Hover_Blink(double delta)
+        {
+            if (_hover_instance < 0)
+            {
+                return;
+            }
+            double cycle = Hover_Blink_Period * 2.0;
+            _hover_blink_time = _hover_blink_time + delta;
+            if (_hover_blink_time >= cycle)
+            {
+                _hover_blink_time = _hover_blink_time - cycle;
+            }
+            Apply_Hover_Color();
+        }
+        /// <summary>
+        /// 按当前预选态刷新黄框覆盖层——未预选或点击盒层关时隐藏；可见时套用当前插值色。
+        /// </summary>
+        private void Apply_Hover_Overlay()
+        {
+            if (_hover_instance < 0 || _picks_on == false)
+            {
+                _pick_hover.Visible = false;
+                return;
+            }
+            if (_pick_cylinder_of_instance[_hover_instance] == true)
+            {
+                _pick_hover.Mesh = _hover_cylinder_mesh;
+            }
+            else
+            {
+                _pick_hover.Mesh = _hover_box_mesh;
+            }
+            _pick_hover.Transform = _pick_transform_of_instance[_hover_instance];
+            _pick_hover.Visible = true;
+            Apply_Hover_Color();
+        }
+        /// <summary>
+        /// 按计时给覆盖层材质上插值色——三角波：0 处红、半圈黄、一圈回红（与底框红同色，接缝无跳变）。
+        /// </summary>
+        private void Apply_Hover_Color()
+        {
+            if (_hover_material == null)
+            {
+                return;
+            }
+            double cycle = Hover_Blink_Period * 2.0;
+            double phase = _hover_blink_time;
+            if (phase < 0.0)
+            {
+                phase = 0.0;
+            }
+            if (phase >= cycle)
+            {
+                phase = phase - cycle;
+            }
+            float weight = (float)(1.0 - System.Math.Abs(2.0 * phase / cycle - 1.0));
+            _hover_material.AlbedoColor = EDG_Colors.Debug_Pick.Lerp(EDG_Colors.Debug_Pick_Hover, weight);
+        }
+        /// <summary>
+        /// 实例底面中心横向偏移点的屏幕投影——盒判冒烟判别用（盒内 / 盒外各取一点）。
+        /// </summary>
+        /// <param name="instance_index">模型实例序号。</param>
+        /// <param name="offset_x">世界 X 偏移（引擎单位）。</param>
+        /// <returns>屏幕点；无该实例的点击盒时返回零向量。</returns>
+        public Vector2 Screen_Point_Of_Instance(int instance_index, float offset_x)
+        {
+            if (_camera == null || instance_index < 0)
+            {
+                return Vector2.Zero;
+            }
+            for (int i = 0; i < _pick_box_count; i = i + 1)
+            {
+                if (_pick_boxes[i].Unit_Id != instance_index + 1)
+                {
+                    continue;
+                }
+                Vector3 point = _pick_boxes[i].Bottom + new Vector3(offset_x, 0.0f, 0.0f);
+                return _camera.UnprojectPosition(point);
+            }
+            return Vector2.Zero;
+        }
+        /// <summary>
+        /// 设置四层可见态——命令行初态与界面勾选走同一出口，逐层独立可关。
         /// </summary>
         /// <param name="blocks">阻挡格层。</param>
         /// <param name="radii">半径圆柱层。</param>
         /// <param name="heights">高度线框层。</param>
-        public void Set_Debug_Layers(bool blocks, bool radii, bool heights)
+        /// <param name="picks">点击盒线框层（方柱与圆柱两节点同开同关）。</param>
+        public void Set_Debug_Layers(bool blocks, bool radii, bool heights, bool picks)
         {
             _blocks_on = blocks;
             _radii_on = radii;
             _heights_on = heights;
+            _picks_on = picks;
             _blocks.Visible = blocks;
             _radii.Visible = radii;
             _heights.Visible = heights;
+            _picks_box.Visible = picks;
+            _picks_cylinder.Visible = picks;
+            Apply_Hover_Overlay();
         }
         /// <summary>
-        /// 三层当前可见态——冒烟断言读它，与节点 Visible 双面核对。
+        /// 四层当前可见态——冒烟断言读它，与节点 Visible 双面核对。
         /// </summary>
-        /// <returns>三层可见态。</returns>
-        public (bool Blocks, bool Radii, bool Heights) Get_Debug_Visible()
+        /// <returns>四层可见态。</returns>
+        public (bool Blocks, bool Radii, bool Heights, bool Picks) Get_Debug_Visible()
         {
-            return (_blocks_on, _radii_on, _heights_on);
+            return (_blocks_on, _radii_on, _heights_on, _picks_on);
         }
         /// <summary>
-        /// 三层已提交实例数——区分「层关」与「层开但零实例」。
+        /// 已提交实例数——区分「层关」与「层开但零实例」；点击盒按形状分两项。
         /// </summary>
-        /// <returns>三层实例数。</returns>
-        public (int Blocks, int Radii, int Heights) Get_Debug_Counts()
+        /// <returns>阻挡 / 半径 / 高度 / 点击盒方柱 / 点击盒圆柱 实例数。</returns>
+        public (int Blocks, int Radii, int Heights, int Pick_Box, int Pick_Cylinder) Get_Debug_Counts()
         {
-            return (_block_placed, _radius_placed, _height_placed);
+            return (_block_placed, _radius_placed, _height_placed, _pick_box_placed, _pick_cylinder_placed);
         }
         /// <summary>
         /// 高亮某类型的全部摆放实例——其余实例恢复原色；返回命中的实例数（0 即该类型无摆放实例）。
@@ -1154,6 +1478,19 @@ namespace Keel_Editor
             {
                 point = button.Position;
             }
+            if (dragged == false)
+            {
+                int hit_instance = Pick_Instance_At(point);
+                if (hit_instance >= 0)
+                {
+                    Action<int>? instance_handler = Instance_Clicked;
+                    if (instance_handler != null)
+                    {
+                        instance_handler(hit_instance);
+                    }
+                    return;
+                }
+            }
             int grid_x = 0;
             int grid_y = 0;
             if (Pick_Cell_At(point, out grid_x, out grid_y) == false)
@@ -1234,7 +1571,8 @@ namespace Keel_Editor
             Build_Decos(model);
             Build_Radius_Layer(model);
             Build_Height_Layer(model);
-            Set_Debug_Layers(_blocks_on, _radii_on, _heights_on);
+            Build_Pick_Layer(model);
+            Set_Debug_Layers(_blocks_on, _radii_on, _heights_on, _picks_on);
         }
         /// <summary>
         /// 选中某个实例——选中色优先于类型高亮；返回该实例是否真的渲染出来了（尺寸非法被跳过时为 false）。
@@ -1309,6 +1647,18 @@ namespace Keel_Editor
                 return 0;
             }
             return value;
+        }
+        /// <summary>
+        /// 取类型参数的布尔值——只有字面 `true` 为真，缺失或不可解析返回 false。
+        /// </summary>
+        /// <param name="model">编辑模型。</param>
+        /// <param name="type_id">类型号。</param>
+        /// <param name="key">参数键。</param>
+        /// <returns>布尔值。</returns>
+        private static bool Get_Type_Bool(ED_Edit_Model model, int type_id, string key)
+        {
+            string text = Get_Type_Param_Text(model, type_id, key);
+            return string.Equals(text, "true", StringComparison.Ordinal);
         }
         /// <summary>
         /// 取类型指向的资产键——类型无资产或资产未登记返回空串。

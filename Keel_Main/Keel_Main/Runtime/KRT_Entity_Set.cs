@@ -1138,15 +1138,15 @@ namespace Keel_Main
             switch (category)
             {
                 case Entity_Category.Deco:
-                    return new string[] { "radius", "height" };
+                    return new string[] { "radius", "height", "pick_shape", "pick_radius", "pick_height" };
                 case Entity_Category.Breakable:
-                    return new string[] { "radius", "height", "hp_max", "block" };
+                    return new string[] { "radius", "height", "hp_max", "block", "pick_shape", "pick_radius", "pick_height" };
                 case Entity_Category.Pawn:
-                    return new string[] { "radius", "height", "hp_max", "move_speed", "slot_count" };
+                    return new string[] { "radius", "height", "hp_max", "move_speed", "slot_count", "pick_shape", "pick_radius", "pick_height" };
                 case Entity_Category.Projectile:
                     return new string[] { "radius", "height", "speed", "life_ms" };
                 case Entity_Category.Item:
-                    return new string[] { "radius", "height" };
+                    return new string[] { "radius", "height", "pick_shape", "pick_radius", "pick_height" };
                 case Entity_Category.Skill:
                     return new string[] { "cd_ms", "cast_ms", "range" };
                 case Entity_Category.Buff:

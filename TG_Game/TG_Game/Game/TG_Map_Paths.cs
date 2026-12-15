@@ -31,6 +31,11 @@ namespace TG_Game
         public const string Deco_Summary_Name = "deco_base.summary.txt";
 
         /// <summary>
+        /// 实体数据集文件名——`Kind:Entity_Set`，类型参数与点击盒三参数的唯一来源。
+        /// </summary>
+        public const string Entity_File_Name = "entity_base.txt";
+
+        /// <summary>
         /// 自可执行目录向上溯的层数上限。
         /// </summary>
         public const int Upward_Limit = 10;
@@ -97,6 +102,16 @@ namespace TG_Game
         public static string Get_Deco_Summary(I_File_IO io)
         {
             return Path.Combine(Resolve_Data_Dir(io), Deco_Summary_Name);
+        }
+
+        /// <summary>
+        /// 实体数据集文件绝对路径。
+        /// </summary>
+        /// <param name="io">文件 IO。</param>
+        /// <returns>实体数据集文件路径。</returns>
+        public static string Get_Entity_File(I_File_IO io)
+        {
+            return Path.Combine(Resolve_Data_Dir(io), Entity_File_Name);
         }
 
         /// <summary>

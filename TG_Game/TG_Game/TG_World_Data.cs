@@ -16,6 +16,12 @@ namespace TG_Game
         private static I_Map? _map;
 
         /// <summary>
+        /// 已装载的实体数据集——装配期注入，未注入即取数报错。
+        /// 外观层只经本类的值面取类型参数（bool / int），不认 Keel 类型。
+        /// </summary>
+        private static I_Entity_Set? _entity_set;
+
+        /// <summary>
         /// 注入已装载的地图——由宿主在装配期调用一次。
         /// </summary>
         /// <param name="map">地图数据源。</param>
@@ -26,6 +32,62 @@ namespace TG_Game
                 throw new System.ArgumentNullException("map", "地图未装载，无法注入世界数据");
             }
             _map = map;
+        }
+
+        /// <summary>
+        /// 注入已装载的实体数据集——由宿主在装配期调用一次。
+        /// </summary>
+        /// <param name="entity_set">实体数据集查询面。</param>
+        public static void Attach_Entity_Set(I_Entity_Set entity_set)
+        {
+            if (entity_set == null)
+            {
+                throw new System.ArgumentNullException("entity_set", "实体数据集未装载，无法注入类型表");
+            }
+            _entity_set = entity_set;
+        }
+
+        /// <summary>
+        /// 取类型的点击盒形状——`true` = 圆柱 · `false` = 方柱（口径 → `docs/entity-set.md` §三）。
+        /// </summary>
+        /// <param name="type_id">数据集类型号。</param>
+        /// <returns>形状；类型未登记或参数缺失时返回 false 并出声。</returns>
+        public static bool Get_Pick_Shape(int type_id)
+        {
+            return Require_Entity_Set().Get_Bool(type_id, "pick_shape");
+        }
+
+        /// <summary>
+        /// 取类型的点击盒半径（千分位定点）——圆柱半径 / 方柱半边长。
+        /// </summary>
+        /// <param name="type_id">数据集类型号。</param>
+        /// <returns>半径；类型未登记或参数缺失时返回 0 并出声。</returns>
+        public static int Get_Pick_Radius(int type_id)
+        {
+            return Require_Entity_Set().Get_Int(type_id, "pick_radius");
+        }
+
+        /// <summary>
+        /// 取类型的点击盒高度（千分位定点）——底面中心起向上。
+        /// </summary>
+        /// <param name="type_id">数据集类型号。</param>
+        /// <returns>高度；类型未登记或参数缺失时返回 0 并出声。</returns>
+        public static int Get_Pick_Height(int type_id)
+        {
+            return Require_Entity_Set().Get_Int(type_id, "pick_height");
+        }
+
+        /// <summary>
+        /// 取已装载的实体数据集；未注入即抛错。
+        /// </summary>
+        /// <returns>实体数据集查询面。</returns>
+        private static I_Entity_Set Require_Entity_Set()
+        {
+            if (_entity_set == null)
+            {
+                throw new System.InvalidOperationException("实体数据集未注入 ｜ 须先经 I_Runtime.Load_Entity_Set 装载并 Attach_Entity_Set");
+            }
+            return _entity_set;
         }
 
         /// <summary>

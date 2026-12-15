@@ -34,8 +34,11 @@ namespace Keel_Editor_Core.Tests
                 + "#Types\n1:tree|breakable|1\n2:rock|deco|0\n3:bush|deco|0\n"
                 + "#Params\n"
                 + "1:1|radius|l|150000\n1:2|height|l|600000\n1:3|hp_max|l|100000\n1:4|block|b|true\n"
+                + "1:5|pick_shape|b|true\n1:6|pick_radius|i|150000\n1:7|pick_height|i|600000\n"
                 + "2:1|radius|l|100000\n2:2|height|l|120000\n"
-                + "3:1|radius|l|80000\n3:2|height|l|90000\n";
+                + "2:3|pick_shape|b|true\n2:4|pick_radius|i|100000\n2:5|pick_height|i|120000\n"
+                + "3:1|radius|l|80000\n3:2|height|l|90000\n"
+                + "3:3|pick_shape|b|true\n3:4|pick_radius|i|80000\n3:5|pick_height|i|90000\n";
         }
 
         /// <summary>
@@ -251,14 +254,14 @@ namespace Keel_Editor_Core.Tests
             Assert.Equal(ED_Edit_Result.Edit_Rejected, model.Set_Param_Int(2, "tint_hint", 1));
             ED_Edit_Model.Type_Row? row = model.Get_Type(2);
             Assert.True(row != null);
-            Assert.Equal(3, row!.Params.Count);
-            Assert.Equal("tint_hint", row.Params[2].Key);
-            Assert.Equal("9", row.Params[2].Value_Text);
+            Assert.Equal(6, row!.Params.Count);
+            Assert.Equal("tint_hint", row.Params[5].Key);
+            Assert.Equal("9", row.Params[5].Value_Text);
 
             Assert.Equal(ED_Edit_Result.Edit_OK, model.Remove_Param(2, "radius"));
-            Assert.Equal(2, row!.Params.Count);
+            Assert.Equal(5, row!.Params.Count);
             Assert.Equal("height", row.Params[0].Key);
-            Assert.Equal("tint_hint", row.Params[1].Key);
+            Assert.Equal("tint_hint", row.Params[4].Key);
             Assert.Equal(ED_Edit_Result.Edit_Rejected, model.Remove_Param(2, "radius"));
         }
 
@@ -340,8 +343,8 @@ namespace Keel_Editor_Core.Tests
             Assert.True(source_row != null);
             Assert.True(copy_row != null);
             copy_row!.Params.Add(new ED_Edit_Model.Param_Row());
-            Assert.Equal(2, source_row!.Params.Count);
-            Assert.Equal(3, copy_row.Params.Count);
+            Assert.Equal(5, source_row!.Params.Count);
+            Assert.Equal(6, copy_row.Params.Count);
         }
     }
 }

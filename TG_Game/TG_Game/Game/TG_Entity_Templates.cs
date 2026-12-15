@@ -14,6 +14,11 @@ namespace TG_Game
         public const string Entity_Test = "tg.entity.test";
 
         /// <summary>
+        /// 数据集类型号——测试实体锚定的实体集类型（`footman` · pawn）；点击盒三参数按它取。
+        /// </summary>
+        public const int Test_Type_Id = 4;
+
+        /// <summary>
         /// 模板表——本游戏全部可创建实体。
         /// </summary>
         private static readonly KE_Entity_Template[] _all = Build();

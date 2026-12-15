@@ -42,7 +42,9 @@ namespace Keel_Main.Tests
                 + "#Types\n1:tree|breakable|1\n2:rock|deco|0\n"
                 + "#Params\n"
                 + "1:1|radius|l|150000\n1:2|height|l|600000\n1:3|hp_max|l|100000\n1:4|block|b|true\n"
-                + "2:1|radius|l|100000\n2:2|height|l|120000\n";
+                + "1:5|pick_shape|b|true\n1:6|pick_radius|i|150000\n1:7|pick_height|i|600000\n"
+                + "2:1|radius|l|100000\n2:2|height|l|120000\n"
+                + "2:3|pick_shape|b|false\n2:4|pick_radius|i|100000\n2:5|pick_height|i|120000\n";
         }
 
         /// <summary>
@@ -69,7 +71,11 @@ namespace Keel_Main.Tests
             Assert.Equal(150000L, set.Get_Long(1, "radius"));
             Assert.Equal(600000L, set.Get_Long(1, "height"));
             Assert.True(set.Get_Bool(1, "block"));
-            Assert.Equal(4, set.Get_Param_Count(1));
+            Assert.True(set.Get_Bool(1, "pick_shape"));
+            Assert.Equal(150000, set.Get_Int(1, "pick_radius"));
+            Assert.Equal(600000, set.Get_Int(1, "pick_height"));
+            Assert.False(set.Get_Bool(2, "pick_shape"));
+            Assert.Equal(7, set.Get_Param_Count(1));
             Assert.Equal("radius", set.Get_Param_Key(1, 0));
             Assert.True(set.Has_Param(2, "height"));
             Assert.False(set.Has_Param(2, "hp_max"));
@@ -122,7 +128,8 @@ namespace Keel_Main.Tests
                 + "#EntitySet\nName:a\nNext_Type_Id:2\n"
                 + "#Assets\n3:first|res://a.tscn\n7:second|\n"
                 + "#Types\n1:tree|breakable|3\n"
-                + "#Params\n1:1|radius|l|1000\n1:2|height|l|2000\n1:3|hp_max|l|3000\n1:4|block|b|false\n";
+                + "#Params\n1:1|radius|l|1000\n1:2|height|l|2000\n1:3|hp_max|l|3000\n1:4|block|b|false\n"
+                + "1:5|pick_shape|b|true\n1:6|pick_radius|i|1000\n1:7|pick_height|i|2000\n";
             string error;
             KRT_Entity_Set? set = KRT_Entity_Set.Load(Utf8(text), "entity.txt", null, out error);
             Assert.True(set != null, error);
@@ -172,7 +179,8 @@ namespace Keel_Main.Tests
             string text = Head()
                 + "#EntitySet\nName:t\n"
                 + "#Types\n2:rock|deco|0\n"
-                + "#Params\n2:1|radius|l|1\n2:2|height|l|1\n";
+                + "#Params\n2:1|radius|l|1\n2:2|height|l|1\n"
+                + "2:3|pick_shape|b|true\n2:4|pick_radius|i|1\n2:5|pick_height|i|1\n";
             string error;
             KRT_Entity_Set? set = KRT_Entity_Set.Load(Utf8(text), "e.txt", null, out error);
             Assert.True(set != null, error);
@@ -265,10 +273,84 @@ namespace Keel_Main.Tests
                 + "#Types\n1:sword|item|0\n2:slash|skill|0\n"
                 + "#Params\n"
                 + "1:1|radius|l|1\n1:2|height|l|1\n1:3|grant_buff|i|2\n"
+                + "1:4|pick_shape|b|true\n1:5|pick_radius|i|1\n1:6|pick_height|i|1\n"
                 + "2:1|cd_ms|i|1000\n2:2|cast_ms|i|100\n2:3|range|l|100\n";
             string error;
             Assert.Null(KRT_Entity_Set.Load(Utf8(text), "e.txt", null, out error));
             Assert.Contains("引用类别不符", error);
+        }
+
+        /// <summary>
+        /// 缺点击盒参数——四类之一缺任一键即整包拒。
+        /// </summary>
+        [Fact]
+        public void Load_Should_Reject_Missing_Pick_Param()
+        {
+            string text = Head()
+                + "#EntitySet\nName:t\nNext_Type_Id:2\n"
+                + "#Types\n1:rock|deco|0\n"
+                + "#Params\n1:1|radius|l|1\n1:2|height|l|1\n"
+                + "1:3|pick_shape|b|true\n1:4|pick_radius|i|1\n";
+            string error;
+            Assert.Null(KRT_Entity_Set.Load(Utf8(text), "e.txt", null, out error));
+            Assert.Contains("缺必填参数", error);
+            Assert.Contains("pick_height", error);
+        }
+
+        /// <summary>
+        /// 排除类带点击盒参数——`projectile` / `buff` 出现即整包拒。
+        /// </summary>
+        [Fact]
+        public void Load_Should_Reject_Pick_Param_On_Excluded_Category()
+        {
+            string projectile = Head()
+                + "#EntitySet\nName:t\nNext_Type_Id:2\n"
+                + "#Types\n1:bolt|projectile|0\n"
+                + "#Params\n1:1|radius|l|1\n1:2|height|l|1\n1:3|speed|l|1\n1:4|life_ms|i|1\n"
+                + "1:5|pick_shape|b|true\n";
+            string error;
+            Assert.Null(KRT_Entity_Set.Load(Utf8(projectile), "e.txt", null, out error));
+            Assert.Contains("参数键不属本类别", error);
+
+            string buff = Head()
+                + "#EntitySet\nName:t\nNext_Type_Id:2\n"
+                + "#Types\n1:hp|buff|0\n"
+                + "#Params\n1:1|mod_target|s|hp_max\n1:2|mod_op|s|add\n"
+                + "1:3|duration_ms|i|0\n1:4|stack_max|i|1\n1:5|dispellable|b|true\n"
+                + "1:6|pick_radius|i|1\n";
+            Assert.Null(KRT_Entity_Set.Load(Utf8(buff), "e.txt", null, out error));
+            Assert.Contains("参数键不属本类别", error);
+        }
+
+        /// <summary>
+        /// 四类带齐点击盒三参数即通过——形状布尔两向可读，半径与高度按 int 取。
+        /// </summary>
+        [Fact]
+        public void Load_Should_Accept_Four_Pick_Categories()
+        {
+            string text = Head()
+                + "#EntitySet\nName:t\nNext_Type_Id:5\n"
+                + "#Types\n1:ornament|deco|0\n2:tree|breakable|0\n3:hero|pawn|0\n4:blade|item|0\n"
+                + "#Params\n"
+                + "1:1|radius|l|1\n1:2|height|l|1\n1:3|pick_shape|b|false\n1:4|pick_radius|i|10\n1:5|pick_height|i|20\n"
+                + "2:1|radius|l|1\n2:2|height|l|1\n2:3|hp_max|l|1\n2:4|block|b|true\n"
+                + "2:5|pick_shape|b|true\n2:6|pick_radius|i|30\n2:7|pick_height|i|40\n"
+                + "3:1|radius|l|1\n3:2|height|l|1\n3:3|hp_max|l|1\n3:4|move_speed|l|1\n3:5|slot_count|i|1\n"
+                + "3:6|pick_shape|b|true\n3:7|pick_radius|i|50\n3:8|pick_height|i|60\n"
+                + "4:1|radius|l|1\n4:2|height|l|1\n4:3|pick_shape|b|true\n4:4|pick_radius|i|70\n4:5|pick_height|i|80\n";
+            string error;
+            KRT_Entity_Set? set = KRT_Entity_Set.Load(Utf8(text), "e.txt", null, out error);
+            Assert.True(set != null, error);
+            Assert.False(set!.Get_Bool(1, "pick_shape"));
+            Assert.Equal(10, set.Get_Int(1, "pick_radius"));
+            Assert.Equal(20, set.Get_Int(1, "pick_height"));
+            Assert.True(set.Get_Bool(2, "pick_shape"));
+            Assert.Equal(30, set.Get_Int(2, "pick_radius"));
+            Assert.Equal(40, set.Get_Int(2, "pick_height"));
+            Assert.Equal(50, set.Get_Int(3, "pick_radius"));
+            Assert.Equal(60, set.Get_Int(3, "pick_height"));
+            Assert.Equal(70, set.Get_Int(4, "pick_radius"));
+            Assert.Equal(80, set.Get_Int(4, "pick_height"));
         }
 
         /// <summary>
@@ -297,8 +379,13 @@ namespace Keel_Main.Tests
             Assert.Equal(1, set.Get_Asset_Id(migrated));
             int footman = set.Find_Type("footman");
             Assert.Equal(Entity_Category.Pawn, set.Get_Category(footman));
-            Assert.Equal(5, set.Get_Param_Count(footman));
+            Assert.Equal(8, set.Get_Param_Count(footman));
             Assert.Equal(6, set.Get_Int(footman, "slot_count"));
+            Assert.True(set.Get_Bool(footman, "pick_shape"));
+            Assert.Equal(35000, set.Get_Int(footman, "pick_radius"));
+            Assert.Equal(180000, set.Get_Int(footman, "pick_height"));
+            int fireball = set.Find_Type("fireball");
+            Assert.False(set.Has_Param(fireball, "pick_shape"));
             Assert.Equal(string.Empty, set.Last_Error);
         }
 

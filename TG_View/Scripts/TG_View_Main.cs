@@ -211,6 +211,14 @@ namespace TG_View
         /// 点选自检是否已执行——只跑一次。
         /// </summary>
         private bool _pick_selftest_done;
+        /// <summary>
+        /// 判别自检的近点偏移（引擎单位）——落在数据集点击盒内（footman 半径 0.35）。
+        /// </summary>
+        private const float Pick_Near_Offset = 0.2f;
+        /// <summary>
+        /// 判别自检的远点偏移（引擎单位）——旧渲染尺寸盒（半径 4.8）内、数据集点击盒外。
+        /// </summary>
+        private const float Pick_Far_Offset = 1.0f;
 
         /// <summary>
         /// 进入场景树：开门面 + 取节点接线。
@@ -489,9 +497,13 @@ namespace TG_View
             Vector2 on_entity = _world3d.Screen_Point_Of(0);
             int hit_unit = _world3d.Pick_Unit_At(on_entity);
             int empty_unit = _world3d.Pick_Unit_At(new Vector2(2.0f, 2.0f));
-            bool pass = hit_unit > 0 && empty_unit == 0;
+            int near_unit = _world3d.Pick_Unit_At(_world3d.Screen_Point_Offset_Of(0, Pick_Near_Offset));
+            int far_unit = _world3d.Pick_Unit_At(_world3d.Screen_Point_Offset_Of(0, Pick_Far_Offset));
+            bool pass = hit_unit > 0 && empty_unit == 0 && near_unit > 0 && far_unit == 0;
             GD.Print("[TG][pick] self_test hit=" + hit_unit.ToString()
                 + " empty=" + empty_unit.ToString()
+                + " near=" + near_unit.ToString()
+                + " far=" + far_unit.ToString()
                 + " screen=" + on_entity.X.ToString("F1") + "," + on_entity.Y.ToString("F1")
                 + " pass=" + pass.ToString());
             if (_auto_quit == true)

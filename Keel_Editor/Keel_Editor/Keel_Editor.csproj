@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Godot.NET.Sdk/4.7.2">
 
   <!-- 编辑器界面层（Godot 工程形态）。
-       引 Core（数据面），不引 TG_Game / TG_View——编辑器不依赖测试游戏。
+       引 Core（数据面）+ Keel_Godot（外观复用库：点击盒拾取），不引 TG_Game / TG_View——编辑器不依赖测试游戏。
        本层只做渲染 / 拾取 / 镜头 / 面板：数据一律经 Core 取得，不自行解析任何格式。
        TFM 兼容：Godot 4.7.2-stable.mono + net10.0（与 TG_View 同一实测口径）。 -->
   <PropertyGroup>
@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Keel_Editor_Core\Keel_Editor_Core.csproj" />
+    <ProjectReference Include="..\..\Keel_Godot\Keel_Godot\Keel_Godot.csproj" />
   </ItemGroup>
 
 </Project>

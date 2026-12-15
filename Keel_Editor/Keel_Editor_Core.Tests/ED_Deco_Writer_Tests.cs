@@ -34,8 +34,11 @@ namespace Keel_Editor_Core.Tests
                 + "#Types\n1:tree|breakable|1\n2:rock|deco|0\n3:bush|deco|0\n"
                 + "#Params\n"
                 + "1:1|radius|l|150000\n1:2|height|l|600000\n1:3|hp_max|l|100000\n1:4|block|b|true\n"
+                + "1:5|pick_shape|b|true\n1:6|pick_radius|i|150000\n1:7|pick_height|i|600000\n"
                 + "2:1|radius|l|100000\n2:2|height|l|120000\n"
-                + "3:1|radius|l|80000\n3:2|height|l|90000\n";
+                + "2:3|pick_shape|b|true\n2:4|pick_radius|i|100000\n2:5|pick_height|i|120000\n"
+                + "3:1|radius|l|80000\n3:2|height|l|90000\n"
+                + "3:3|pick_shape|b|true\n3:4|pick_radius|i|80000\n3:5|pick_height|i|90000\n";
         }
 
         /// <summary>

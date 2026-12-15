@@ -87,15 +87,24 @@ Name:base
 | `deco` | `radius` | l | ✓ | 占位半径 |
 | | `height` | l | ✓ | 占位高度 |
 | | `tint` | i | | 配色号（`0` = 按类别色；占位期区分树种 / 岩石） |
+| | `pick_shape` | b | ✓ | 点击盒形状（`true` = 圆柱 · `false` = 方柱） |
+| | `pick_radius` | i | ✓ | 点击盒半径（圆柱半径 / 方柱半边长） |
+| | `pick_height` | i | ✓ | 点击盒高度（底面中心向上） |
 | `breakable` | `radius` | l | ✓ | 碰撞半径 |
 | | `height` | l | ✓ | 外观高度（渲染占位） |
 | | `hp_max` | l | ✓ | 最大生命 |
 | | `block` | b | ✓ | 是否阻挡通行（`true` = 阻挡） |
+| | `pick_shape` | b | ✓ | 点击盒形状（`true` = 圆柱 · `false` = 方柱） |
+| | `pick_radius` | i | ✓ | 点击盒半径（圆柱半径 / 方柱半边长） |
+| | `pick_height` | i | ✓ | 点击盒高度（底面中心向上） |
 | `pawn` | `radius` | l | ✓ | 碰撞半径 |
 | | `height` | l | ✓ | 外观高度（渲染占位） |
 | | `hp_max` | l | ✓ | 最大生命 |
 | | `move_speed` | l | ✓ | 移动速度（千分位 / 秒） |
 | | `slot_count` | i | ✓ | 技能槽位数 |
+| | `pick_shape` | b | ✓ | 点击盒形状（`true` = 圆柱 · `false` = 方柱） |
+| | `pick_radius` | i | ✓ | 点击盒半径（圆柱半径 / 方柱半边长） |
+| | `pick_height` | i | ✓ | 点击盒高度（底面中心向上） |
 | `projectile` | `radius` | l | ✓ | 视检半径 |
 | | `height` | l | ✓ | 外观高度（渲染占位） |
 | | `speed` | l | ✓ | 飞行速度（千分位 / 秒） |
@@ -104,6 +113,9 @@ Name:base
 | | `height` | l | ✓ | 外观高度（渲染占位） |
 | | `grant_buff` | i | | 持有期间施加的 buff 类型号（`0` = 无） |
 | | `grant_skill` | i | | 持有期间授予的技能类型号（`0` = 无） |
+| | `pick_shape` | b | ✓ | 点击盒形状（`true` = 圆柱 · `false` = 方柱） |
+| | `pick_radius` | i | ✓ | 点击盒半径（圆柱半径 / 方柱半边长） |
+| | `pick_height` | i | ✓ | 点击盒高度（底面中心向上） |
 | `skill` | `cd_ms` | i | ✓ | 冷却（毫秒） |
 | | `cast_ms` | i | ✓ | 施法时长（毫秒） |
 | | `range` | l | ✓ | 施法距离 |
@@ -113,6 +125,8 @@ Name:base
 | | `duration_ms` | i | ✓ | 持续时间（`0` = 永久） |
 | | `stack_max` | i | ✓ | 叠层上限（`1` = 不叠加） |
 | | `dispellable` | b | ✓ | 是否可被驱散 |
+
+**点击盒三参数**（`deco` / `breakable` / `pawn` / `item` 四类必填）：`pick_shape` 二选一存 `b`（`true` = 圆柱 · `false` = 方柱，不设第三种形状）；`pick_radius` = 圆柱半径 / 方柱半边长，`pick_height` 从底面中心向上，均为千分位定点 `i`。`projectile` / `skill` / `buff` 三类不设点击盒参数——出现在这三类上即「参数键不属本类别」整包拒；这三类也不允许在编辑器单独摆放，只由内核生命周期内被引用者创建。点击盒与碰撞 / 渲染尺寸不同源，见 `Project/Keel/design-pick.md` §二。
 
 ## 四、buff 修正口径
 
@@ -203,6 +217,8 @@ Name:base
 | 11 | `deco` 类型号被 `deco_base.bin` 引用时存在 | `deco 实例类型号越界` |
 | 12 | 参数号在类型内从 1 连续 | `参数号必须从 1 连续` |
 | 13 | 引用型参数（`grant_buff` / `grant_skill`）指向的类型存在且类别匹配 | `引用类型不存在` / `引用类别不符` |
+
+> 点击盒三参数（`pick_shape` / `pick_radius` / `pick_height`）落在第 8 / 9 条射程内（允许集 + 必填），不单列校验条。
 
 ## 九、第一期边界
 

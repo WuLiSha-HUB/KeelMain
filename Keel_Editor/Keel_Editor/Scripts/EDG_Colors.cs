@@ -3,7 +3,7 @@
 namespace Keel_Editor
 {
     /// <summary>
-    /// 编辑器自持色常量——只放「必须由代码读取」的颜色：视口类型高亮与 debug 对照三层。
+    /// 编辑器自持色常量——只放「必须由代码读取」的颜色：视口类型高亮与 debug 对照四层。
     /// 界面主题色一律只存于 `Themes/EDG_Theme.tres`——代码与场景不写界面裸色值
     /// （口径 → docs/editor-ui.md §五；debug 三色与视口高亮属例外，见同节「三色 CH4 没有」）。
     /// </summary>
@@ -33,5 +33,15 @@ namespace Keel_Editor
         /// debug 高度线框（软对照 #dcdcaa）——逻辑侧从不消费 height。
         /// </summary>
         public static readonly Color Debug_Height = new Color(0.862745f, 0.862745f, 0.666667f, 1.0f);
+
+        /// <summary>
+        /// debug 点击盒（红色线框 #ff0000）——与渲染 / 碰撞尺寸不同源，取类型参数 pick_shape / pick_radius / pick_height。
+        /// </summary>
+        public static readonly Color Debug_Pick = new Color(1.0f, 0.0f, 0.0f, 1.0f);
+
+        /// <summary>
+        /// debug 点击盒预选渐变档（黄 #ffd900）—— hover 预选中的盒线框在红与黄之间插值渐变（红→黄→红）。
+        /// </summary>
+        public static readonly Color Debug_Pick_Hover = new Color(1.0f, 0.85f, 0.0f, 1.0f);
     }
 }

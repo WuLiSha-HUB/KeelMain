@@ -52,6 +52,12 @@ namespace TG_Game
             {
                 throw new System.InvalidOperationException("地图装载失败 ｜ path=" + map_path + " ｜ " + runtime.Map_Last_Error);
             }
+            string entity_path = TG_Map_Paths.Get_Entity_File(file_io);
+            if (runtime.Load_Entity_Set(entity_path) == false)
+            {
+                throw new System.InvalidOperationException("实体数据集装载失败 ｜ path=" + entity_path + " ｜ " + runtime.Entity_Last_Error);
+            }
+            TG_World_Data.Attach_Entity_Set(runtime.Entity_Set);
             string deco_path = TG_Map_Paths.Get_Deco_File(file_io);
             if (file_io.Exists(deco_path) == false)
             {

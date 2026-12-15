@@ -90,17 +90,13 @@ namespace TG_View
         /// </summary>
         private MultiMeshInstance3D _decos = null!;
         /// <summary>
-        /// 实体实例对应的单元号——点选结果输出的编号。
-        /// </summary>
-        private int[] _entity_units = new int[Entity_Pool_Size];
-        /// <summary>
-        /// 实体实例点击盒的底面中心（引擎坐标）。
+        /// 实体实例的底面中心（引擎坐标）——点选与屏幕投影共用。
         /// </summary>
         private Vector3[] _entity_bottoms = new Vector3[Entity_Pool_Size];
         /// <summary>
-        /// 实体实例点击盒的半径（引擎单位，取渲染实际尺寸）。
+        /// 实体实例的点击盒——形状 / 半径 / 高取数据集类型三参（`docs/entity-set.md` §三），与渲染尺寸不同源。
         /// </summary>
-        private float[] _entity_radii = new float[Entity_Pool_Size];
+        private KGV_Pick_Box[] _entity_boxes = new KGV_Pick_Box[Entity_Pool_Size];
         /// <summary>
         /// 当前有效实体实例数——点选遍历用。
         /// </summary>
@@ -182,7 +178,7 @@ namespace TG_View
         }
         /// <summary>
         /// 点选——屏幕点取最近的实体单元号；未命中返回 0。
-        /// 盒取渲染实际尺寸（圆柱，底面在落点，高为圆片厚度），与画面同源。
+        /// 点击盒取数据集类型三参（形状 / 半径 / 高），与渲染尺寸不同源。
         /// </summary>
         /// <param name="screen">屏幕点。</param>
         /// <returns>命中的单元号；未命中 0。</returns>
@@ -192,12 +188,7 @@ namespace TG_View
             {
                 return 0;
             }
-            KGV_Pick_Box[] boxes = new KGV_Pick_Box[_entity_count];
-            for (int index = 0; index < _entity_count; index = index + 1)
-            {
-                boxes[index] = new KGV_Pick_Box(_entity_units[index], KGV_Pick_Shape.Cylinder, _entity_bottoms[index], _entity_radii[index], Entity_Height);
-            }
-            return KGV_Pick_Query.Pick_Unit(_camera, screen, boxes);
+            return KGV_Pick_Query.Pick_Unit(_camera, screen, new ReadOnlySpan<KGV_Pick_Box>(_entity_boxes, 0, _entity_count));
         }
         /// <summary>
         /// 框选——底面中心投影落在屏幕矩形内的实体单元号，写入调用方缓冲。
@@ -211,12 +202,7 @@ namespace TG_View
             {
                 return 0;
             }
-            KGV_Pick_Box[] boxes = new KGV_Pick_Box[_entity_count];
-            for (int index = 0; index < _entity_count; index = index + 1)
-            {
-                boxes[index] = new KGV_Pick_Box(_entity_units[index], KGV_Pick_Shape.Cylinder, _entity_bottoms[index], _entity_radii[index], Entity_Height);
-            }
-            return KGV_Pick_Query.Box_Select(_camera, screen, boxes, unit_ids);
+            return KGV_Pick_Query.Box_Select(_camera, screen, new ReadOnlySpan<KGV_Pick_Box>(_entity_boxes, 0, _entity_count), unit_ids);
         }
         /// <summary>
         /// 当前有效实体实例数。
@@ -240,6 +226,21 @@ namespace TG_View
                 return Vector2.Zero;
             }
             return _camera.UnprojectPosition(_entity_bottoms[index]);
+        }
+        /// <summary>
+        /// 实体底面中心横向偏移点的屏幕投影——点选判别自检用：证点击盒取数据集三参而非渲染尺寸。
+        /// </summary>
+        /// <param name="index">实例下标。</param>
+        /// <param name="offset_x">世界 X 偏移（引擎单位）。</param>
+        /// <returns>屏幕点；相机或下标无效时返回零向量。</returns>
+        public Vector2 Screen_Point_Offset_Of(int index, float offset_x)
+        {
+            if (_camera == null || index < 0 || index >= _entity_count)
+            {
+                return Vector2.Zero;
+            }
+            Vector3 point = _entity_bottoms[index] + new Vector3(offset_x, 0.0f, 0.0f);
+            return _camera.UnprojectPosition(point);
         }
 
         /// <summary>
@@ -572,13 +573,13 @@ namespace TG_View
             return new Aabb(new Vector3(-_half_x, -top, -_half_y), new Vector3(_world_x, top * 2.0f, _world_y));
         }
 
-        /// <summary>应用一条实体行——格式「实例号|单元号|X|Y|Z|半径」，写到指定实例下标并留存点选数据（单元号 / 底面中心 / 盒半径）。</summary>
+        /// <summary>应用一条实体行——格式「槽号|单元号|X|Y|Z|半径|类型号」，写到指定实例下标并留存点选数据（底面中心 / 点击盒）。</summary>
         /// <param name="slot">实例下标。</param>
         /// <param name="payload">Entity 冒号后的正文。</param>
         private void Apply_Entity(int slot, string payload)
         {
             string[] parts = payload.Split('|');
-            if (parts.Length < 6)
+            if (parts.Length < 7)
             {
                 return;
             }
@@ -598,9 +599,18 @@ namespace TG_View
             _entity_mesh.SetInstanceTransform(slot, new Transform3D(basis, origin));
             if (slot < Entity_Pool_Size)
             {
-                _entity_units[slot] = (int)Parse_Long(parts[1]);
-                _entity_bottoms[slot] = new Vector3(engine_x, 0.0f, engine_z);
-                _entity_radii[slot] = shown;
+                int unit_id = (int)Parse_Long(parts[1]);
+                int type_id = (int)Parse_Long(parts[6]);
+                KGV_Pick_Shape shape = KGV_Pick_Shape.Box;
+                if (TG_World_Data.Get_Pick_Shape(type_id) == true)
+                {
+                    shape = KGV_Pick_Shape.Cylinder;
+                }
+                float box_radius = (float)TG_World_Data.Get_Pick_Radius(type_id) / Fixed_Per_Unit;
+                float box_height = (float)TG_World_Data.Get_Pick_Height(type_id) / Fixed_Per_Unit;
+                Vector3 bottom = new Vector3(engine_x, 0.0f, engine_z);
+                _entity_bottoms[slot] = bottom;
+                _entity_boxes[slot] = new KGV_Pick_Box(unit_id, shape, bottom, box_radius, box_height);
             }
         }
 

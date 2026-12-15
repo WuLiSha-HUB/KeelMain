@@ -88,6 +88,7 @@ namespace Keel_Editor
             _edit = new EDG_Edit_Ctrl();
             _edit.Configure(_model, _world, Workspace, _types, _status);
             _world.Cell_Clicked += On_Cell_Clicked;
+            _world.Instance_Clicked += On_Instance_Clicked;
             _world.Cell_Drag_End += On_Cell_Drag_End;
             _top_bar = GetNode<EDG_Top_Bar>("EDG_Top_Bar");
             _top_bar.Region_Toggled += On_Region_Toggled;
@@ -104,7 +105,7 @@ namespace Keel_Editor
             Refresh_Edit_Buttons();
             if (Has_User_Arg("--editor-debug") == true)
             {
-                _debug.Set_Layers(true, true, true);
+                _debug.Set_Layers(true, true, true, true);
                 On_Debug_Layers_Changed();
             }
             if (Has_User_Arg("--editor-log-open") == true)
@@ -313,21 +314,21 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 两包指纹相同（疑似串用）";
             }
-            (bool db0, bool dr0, bool dh0) = _world.Get_Debug_Visible();
-            if (db0 == true || dr0 == true || dh0 == true)
+            (bool db0, bool dr0, bool dh0, bool dp0) = _world.Get_Debug_Visible();
+            if (db0 == true || dr0 == true || dh0 == true || dp0 == true)
             {
                 pass = false;
                 detail = detail + " ｜ debug 层默认应为关";
             }
-            _debug.Set_Layers(true, true, true);
+            _debug.Set_Layers(true, true, true, true);
             On_Debug_Layers_Changed();
-            (bool db1, bool dr1, bool dh1) = _world.Get_Debug_Visible();
-            if (db1 == false || dr1 == false || dh1 == false)
+            (bool db1, bool dr1, bool dh1, bool dp1) = _world.Get_Debug_Visible();
+            if (db1 == false || dr1 == false || dh1 == false || dp1 == false)
             {
                 pass = false;
-                detail = detail + " ｜ debug 三层未全开";
+                detail = detail + " ｜ debug 四层未全开";
             }
-            (int debug_blocks, int debug_radii, int debug_heights) = _world.Get_Debug_Counts();
+            (int debug_blocks, int debug_radii, int debug_heights, int debug_pick_box, int debug_pick_cylinder) = _world.Get_Debug_Counts();
             if (debug_blocks <= 0)
             {
                 pass = false;
@@ -343,9 +344,16 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 高度层实例数异常 " + debug_heights;
             }
+            int debug_picks = debug_pick_box + debug_pick_cylinder;
+            if (debug_picks <= 0 || debug_picks > deco.Count)
+            {
+                pass = false;
+                detail = detail + " ｜ 点击盒层实例数异常 " + debug_picks;
+            }
             Color block_color = Read_Layer_Color("EDG_World_Blocks");
             Color radius_color = Read_Layer_Color("EDG_World_Radii");
             Color height_color = Read_Layer_Color("EDG_World_Heights");
+            Color pick_color = Read_Layer_Color("EDG_World_Picks_Cylinder");
             if (Is_Same_Rgb(block_color, EDG_Colors.Debug_Block) == false)
             {
                 pass = false;
@@ -361,29 +369,34 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 高度层色不符（应为软对照色）";
             }
+            if (Is_Same_Rgb(pick_color, EDG_Colors.Debug_Pick) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 点击盒层色不符（应为红）得 " + pick_color.ToString();
+            }
             if (Is_Same_Rgb(radius_color, height_color) == true)
             {
                 pass = false;
                 detail = detail + " ｜ 半径与高度同色（软硬未分色）";
             }
-            _debug.Set_Layers(true, false, false);
+            _debug.Set_Layers(true, false, false, false);
             On_Debug_Layers_Changed();
-            (bool db2, bool dr2, bool dh2) = _world.Get_Debug_Visible();
-            if (db2 == false || dr2 == true || dh2 == true)
+            (bool db2, bool dr2, bool dh2, bool dp2) = _world.Get_Debug_Visible();
+            if (db2 == false || dr2 == true || dh2 == true || dp2 == true)
             {
                 pass = false;
                 detail = detail + " ｜ 分层开关不独立";
             }
-            _debug.Set_Layers(false, false, false);
+            _debug.Set_Layers(false, false, false, false);
             On_Debug_Layers_Changed();
-            (bool db3, bool dr3, bool dh3) = _world.Get_Debug_Visible();
-            if (db3 == true || dr3 == true || dh3 == true)
+            (bool db3, bool dr3, bool dh3, bool dp3) = _world.Get_Debug_Visible();
+            if (db3 == true || dr3 == true || dh3 == true || dp3 == true)
             {
                 pass = false;
                 detail = detail + " ｜ 全关后仍有层可见";
             }
-            (bool ub, bool ur, bool uh) = _debug.Get_Layers();
-            if (ub == true || ur == true || uh == true)
+            (bool ub, bool ur, bool uh, bool up) = _debug.Get_Layers();
+            if (ub == true || ur == true || uh == true || up == true)
             {
                 pass = false;
                 detail = detail + " ｜ 界面勾选未随视口复位";
@@ -415,7 +428,8 @@ namespace Keel_Editor
                 + " ｜ 缩放位移 " + zoom_moved.ToString("0.###")
                 + " ｜ 拾取 " + pick_text
                 + " ｜ 状态 " + status_line
-                + " ｜ debug 阻挡 " + debug_blocks + " 半径 " + debug_radii + " 高度 " + debug_heights + detail);
+                + " ｜ debug 阻挡 " + debug_blocks + " 半径 " + debug_radii + " 高度 " + debug_heights
+                + " 点击盒 方柱 " + debug_pick_box + " 圆柱 " + debug_pick_cylinder + detail);
             ProcessMode = ProcessModeEnum.Disabled;
             if (pass == true)
             {
@@ -429,11 +443,12 @@ namespace Keel_Editor
         /// </summary>
         private void On_Debug_Layers_Changed()
         {
-            (bool blocks, bool radii, bool heights) = _debug.Get_Layers();
-            _world.Set_Debug_Layers(blocks, radii, heights);
+            (bool blocks, bool radii, bool heights, bool picks) = _debug.Get_Layers();
+            _world.Set_Debug_Layers(blocks, radii, heights, picks);
             GD.Print("debug 开关 ｜ 阻挡 " + Debug_State_Text(blocks)
                 + " ｜ 半径 " + Debug_State_Text(radii)
-                + " ｜ 高度 " + Debug_State_Text(heights));
+                + " ｜ 高度 " + Debug_State_Text(heights)
+                + " ｜ 点击盒 " + Debug_State_Text(picks));
         }
         /// <summary>
         /// 开关态文本——日志与冒烟共用同一写法。
@@ -467,16 +482,21 @@ namespace Keel_Editor
                 return new Color(0.0f, 0.0f, 0.0f, 0.0f);
             }
             PrimitiveMesh? primitive = shape as PrimitiveMesh;
-            if (primitive == null)
+            if (primitive != null)
+            {
+                StandardMaterial3D? material = primitive.Material as StandardMaterial3D;
+                if (material == null)
+                {
+                    return new Color(0.0f, 0.0f, 0.0f, 0.0f);
+                }
+                return material.AlbedoColor;
+            }
+            StandardMaterial3D? surface_material = shape.SurfaceGetMaterial(0) as StandardMaterial3D;
+            if (surface_material == null)
             {
                 return new Color(0.0f, 0.0f, 0.0f, 0.0f);
             }
-            StandardMaterial3D? material = primitive.Material as StandardMaterial3D;
-            if (material == null)
-            {
-                return new Color(0.0f, 0.0f, 0.0f, 0.0f);
-            }
-            return material.AlbedoColor;
+            return surface_material.AlbedoColor;
         }
         /// <summary>
         /// 比两色 RGB（忽略 alpha）——影子淡入淡出的透明度不影响分色判据。
@@ -494,6 +514,34 @@ namespace Keel_Editor
                 return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// 取类型的点击盒半径（引擎单位）——冒烟判别用（模型里存的是千分位定点）。
+        /// </summary>
+        /// <param name="type_id">类型号。</param>
+        /// <returns>半径（引擎单位）；未登记或不可解析返回 0。</returns>
+        private float Get_Pick_Radius_Engine(int type_id)
+        {
+            Type_Row? type = _model.Get_Type(type_id);
+            if (type == null)
+            {
+                return 0.0f;
+            }
+            for (int i = 0; i < type.Params.Count; i = i + 1)
+            {
+                if (string.Equals(type.Params[i].Key, "pick_radius", System.StringComparison.Ordinal) == false)
+                {
+                    continue;
+                }
+                long value = 0;
+                if (long.TryParse(type.Params[i].Value_Text, out value) == false)
+                {
+                    return 0.0f;
+                }
+                return (float)value / EDG_World.Fixed_Per_Unit;
+            }
+            return 0.0f;
         }
 
         /// <summary>
@@ -532,6 +580,15 @@ namespace Keel_Editor
         public void On_Cell_Clicked(int grid_x, int grid_y)
         {
             _edit.On_Cell_Clicked(grid_x, grid_y);
+            Refresh_Edit_Buttons();
+        }
+        /// <summary>
+        /// 视口实例点击——命中点击盒的实例交给编辑控制器选中。
+        /// </summary>
+        /// <param name="instance_index">模型实例序号。</param>
+        public void On_Instance_Clicked(int instance_index)
+        {
+            _edit.On_Instance_Clicked(instance_index);
             Refresh_Edit_Buttons();
         }
         /// <summary>
@@ -700,14 +757,40 @@ namespace Keel_Editor
             int before = _model.Instance_Count;
             int grid_x = 0;
             int grid_y = 0;
-            if (Find_Free_Cell(0, 0, out grid_x, out grid_y) == false)
+            int new_instance = -1;
+            if (Workspace == null)
             {
-                detail = detail + " ｜ 找不到空格用于放置";
+                detail = detail + " ｜ 工作区未就绪";
                 return false;
             }
-            if (_edit.Place_At(grid_x, grid_y, deco_type) != ED_Edit_Result.Edit_OK)
+            I_Map smoke_map = Workspace.Runtime.Map;
+            float pick_radius = Get_Pick_Radius_Engine(deco_type);
+            for (int attempt = 0; attempt < 24 && new_instance < 0; attempt = attempt + 1)
             {
-                detail = detail + " ｜ 放置被拒 ｜ " + _edit.Get_Last_Message();
+                if (Find_Free_Cell(smoke_map.Size_X / 2 + attempt * 64, smoke_map.Size_Y / 2, out grid_x, out grid_y) == false)
+                {
+                    continue;
+                }
+                if (_edit.Place_At(grid_x, grid_y, deco_type) != ED_Edit_Result.Edit_OK)
+                {
+                    detail = detail + " ｜ 放置被拒 ｜ " + _edit.Get_Last_Message();
+                    return false;
+                }
+                int candidate = _model.Instance_Count - 1;
+                int probe_center = _world.Pick_Instance_At(_world.Screen_Point_Of_Instance(candidate, 0.0f));
+                int probe_near = _world.Pick_Instance_At(_world.Screen_Point_Of_Instance(candidate, pick_radius * 0.5f));
+                int probe_far = _world.Pick_Instance_At(_world.Screen_Point_Of_Instance(candidate, pick_radius * 1.5f));
+                if (probe_center == candidate && probe_near == candidate && probe_far == -1)
+                {
+                    new_instance = candidate;
+                    break;
+                }
+                // 该落点被别的点击盒挡住射线——撤销换点重放（冒烟只认「三点判定自洽」的落点）
+                _edit.Undo_Edit();
+            }
+            if (new_instance < 0)
+            {
+                detail = detail + " ｜ 找不到可被盒判命中的空格用于放置";
                 return false;
             }
             if (_model.Instance_Count != before + 1)
@@ -720,7 +803,33 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 放置后渲染数 " + _world.Get_Instance_Count() + "/" + (before + 1);
             }
-            if (_edit.Select_Instance_At(grid_x, grid_y) == false)
+            int center_hit = _world.Pick_Instance_At(_world.Screen_Point_Of_Instance(new_instance, 0.0f));
+            if (center_hit != new_instance)
+            {
+                pass = false;
+                detail = detail + " ｜ 盒判中心未命中 ｜ 得 " + center_hit + " / 期 " + new_instance;
+            }
+            int near_hit = _world.Pick_Instance_At(_world.Screen_Point_Of_Instance(new_instance, pick_radius * 0.5f));
+            if (near_hit != new_instance)
+            {
+                pass = false;
+                detail = detail + " ｜ 盒判 0.5r 未命中（应超出所在格仍中）｜ 得 " + near_hit;
+            }
+            int far_hit = _world.Pick_Instance_At(_world.Screen_Point_Of_Instance(new_instance, pick_radius * 1.5f));
+            if (far_hit != -1)
+            {
+                pass = false;
+                detail = detail + " ｜ 盒判 1.5r 仍命中 ｜ 得 " + far_hit;
+            }
+            _world.Set_Hover_Instance(center_hit);
+            if (_world.Get_Hover_Instance() != center_hit)
+            {
+                pass = false;
+                detail = detail + " ｜ 预选态未生效";
+            }
+            _world.Set_Hover_Instance(-1);
+            _edit.On_Instance_Clicked(center_hit);
+            if (_edit.Get_Selected_Instance() != new_instance)
             {
                 pass = false;
                 detail = detail + " ｜ 新实例选不中";

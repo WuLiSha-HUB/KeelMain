@@ -173,7 +173,8 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 格点击——有实例即选中；无实例且有放置意图即放置；否则取消选中。
+        /// 格点击——未命中点击盒的落点：有选中实例即取消选中，有放置意图即放置，否则出声。
+        /// 选中实例走点击盒判定（<see cref="On_Instance_Clicked"/>），格内实例不再按格直接选中。
         /// 选中实例时点空白格只取消选中、不放置（放置要再点一次，避免误放）。
         /// </summary>
         /// <param name="grid_x">格 X。</param>
@@ -182,12 +183,6 @@ namespace Keel_Editor
         {
             if (_enabled == false)
             {
-                return;
-            }
-            int found = Find_Instance_At(grid_x, grid_y);
-            if (found >= 0)
-            {
-                Select_Instance(found);
                 return;
             }
             if (_selected_instance >= 0)
@@ -204,6 +199,23 @@ namespace Keel_Editor
                 return;
             }
             Place_At(grid_x, grid_y, _selected_type);
+        }
+
+        /// <summary>
+        /// 点击选中实例——左键命中点击盒时由视口发来。
+        /// </summary>
+        /// <param name="instance_index">模型实例序号。</param>
+        public void On_Instance_Clicked(int instance_index)
+        {
+            if (_enabled == false)
+            {
+                return;
+            }
+            if (_model == null || instance_index < 0 || instance_index >= _model.Instance_Count)
+            {
+                return;
+            }
+            Select_Instance(instance_index);
         }
 
         /// <summary>
@@ -262,25 +274,6 @@ namespace Keel_Editor
             GD.Print(_last_message);
             Refresh_All();
             return result;
-        }
-
-        /// <summary>
-        /// 选中指定格上的实例——同格多实例取绘制序最后一条。
-        /// </summary>
-        /// <param name="grid_x">格 X。</param>
-        /// <param name="grid_y">格 Y。</param>
-        /// <returns>命中返回 true。</returns>
-        public bool Select_Instance_At(int grid_x, int grid_y)
-        {
-            int found = Find_Instance_At(grid_x, grid_y);
-            if (found < 0)
-            {
-                _last_message = "选中失败 ｜ 该格无实例 ｜ (" + grid_x + "," + grid_y + ")";
-                GD.PushWarning(_last_message);
-                return false;
-            }
-            Select_Instance(found);
-            return true;
         }
 
         /// <summary>
@@ -485,46 +478,6 @@ namespace Keel_Editor
             }
             _selected_instance = -1;
             _world.Clear_Selected_Instance();
-        }
-
-        /// <summary>
-        /// 找某格上的实例——取绘制序最后一条（视觉上盖在最上层的那条）。
-        /// </summary>
-        /// <param name="grid_x">格 X。</param>
-        /// <param name="grid_y">格 Y。</param>
-        /// <returns>实例序号；无命中返回 -1。</returns>
-        private int Find_Instance_At(int grid_x, int grid_y)
-        {
-            if (_model == null || _map == null)
-            {
-                return -1;
-            }
-            int cell = _map.Cell_Size;
-            if (cell <= 0)
-            {
-                return -1;
-            }
-            long low_x = (long)grid_x * cell;
-            long low_y = (long)grid_y * cell;
-            int found = -1;
-            for (int i = 0; i < _model.Instance_Count; i = i + 1)
-            {
-                Instance_Row? probe = _model.Get_Instance(i);
-                if (probe == null)
-                {
-                    continue;
-                }
-                if (probe.X < low_x || probe.X >= low_x + cell)
-                {
-                    continue;
-                }
-                if (probe.Y < low_y || probe.Y >= low_y + cell)
-                {
-                    continue;
-                }
-                found = i;
-            }
-            return found;
         }
 
         /// <summary>

@@ -34,8 +34,11 @@ namespace Keel_Editor_Core.Tests
                 + "#Types\n1:tree|breakable|1\n2:rock|deco|0\n3:bush|deco|0\n"
                 + "#Params\n"
                 + "1:1|radius|l|150000\n1:2|height|l|600000\n1:3|hp_max|l|100000\n1:4|block|b|true\n"
+                + "1:5|pick_shape|b|true\n1:6|pick_radius|i|150000\n1:7|pick_height|i|600000\n"
                 + "2:1|radius|l|100000\n2:2|height|l|120000\n"
-                + "3:1|radius|l|80000\n3:2|height|l|90000\n";
+                + "2:3|pick_shape|b|true\n2:4|pick_radius|i|100000\n2:5|pick_height|i|120000\n"
+                + "3:1|radius|l|80000\n3:2|height|l|90000\n"
+                + "3:3|pick_shape|b|true\n3:4|pick_radius|i|80000\n3:5|pick_height|i|90000\n";
         }
 
         /// <summary>
@@ -148,6 +151,9 @@ namespace Keel_Editor_Core.Tests
                 Assert.Equal(ED_Edit_Result.Edit_OK, model.Add_Type("grass", Entity_Category.Deco, 1, out type_id));
                 Assert.Equal(ED_Edit_Result.Edit_OK, model.Set_Param_Long(type_id, "radius", 50000));
                 Assert.Equal(ED_Edit_Result.Edit_OK, model.Set_Param_Long(type_id, "height", 60000));
+                Assert.Equal(ED_Edit_Result.Edit_OK, model.Set_Param_Bool(type_id, "pick_shape", true));
+                Assert.Equal(ED_Edit_Result.Edit_OK, model.Set_Param_Int(type_id, "pick_radius", 50000));
+                Assert.Equal(ED_Edit_Result.Edit_OK, model.Set_Param_Int(type_id, "pick_height", 60000));
 
                 string error;
                 ED_Edit_Result result = ED_Set_Writer.Write(model, path, io, out error);
@@ -162,7 +168,10 @@ namespace Keel_Editor_Core.Tests
                 Assert.Equal("grass", parsed.Get_Type_Key(type_id));
                 Assert.Equal(50000, parsed.Get_Long(type_id, "radius"));
                 Assert.Equal(60000, parsed.Get_Long(type_id, "height"));
-                Assert.Equal(2, parsed.Get_Param_Count(type_id));
+                Assert.True(parsed.Get_Bool(type_id, "pick_shape"));
+                Assert.Equal(50000, parsed.Get_Int(type_id, "pick_radius"));
+                Assert.Equal(60000, parsed.Get_Int(type_id, "pick_height"));
+                Assert.Equal(5, parsed.Get_Param_Count(type_id));
 
                 string[] leftovers = Directory.GetFiles(dir, "*.tmp");
                 Assert.Empty(leftovers);

@@ -97,6 +97,7 @@ namespace TG_Game
                 + "|" + position.Y.ToString()
                 + "|" + position.Z.ToString()
                 + "|" + radius.ToString()
+                + "|" + TG_Entity_Templates.Test_Type_Id.ToString()
                 + "\n";
         }
 
@@ -110,7 +111,7 @@ namespace TG_Game
         }
 
         /// <summary>
-        /// 画面片段——本实体在空间里的槽号、单元号、位置与半径。
+        /// 画面片段——本实体在空间里的槽号、单元号、位置、半径与数据集类型号。
         /// </summary>
         /// <returns>View 串。</returns>
         public override string Get_View()

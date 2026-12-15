@@ -26,6 +26,11 @@ namespace Keel_Editor
         private CheckBox _heights = null!;
 
         /// <summary>
+        /// 点击盒线框勾选框。
+        /// </summary>
+        private CheckBox _picks = null!;
+
+        /// <summary>
         /// 程序化设值中——抑制回发事件，避免「设值 → 事件 → 再设值」回环。
         /// </summary>
         private bool _applying;
@@ -43,33 +48,37 @@ namespace Keel_Editor
             _blocks = GetNode<CheckBox>("Debug_Box/EDG_Debug_Blocks");
             _radii = GetNode<CheckBox>("Debug_Box/EDG_Debug_Radii");
             _heights = GetNode<CheckBox>("Debug_Box/EDG_Debug_Heights");
+            _picks = GetNode<CheckBox>("Debug_Box/EDG_Debug_Picks");
             _blocks.Toggled += On_Toggled;
             _radii.Toggled += On_Toggled;
             _heights.Toggled += On_Toggled;
+            _picks.Toggled += On_Toggled;
         }
 
         /// <summary>
-        /// 按给定状态设置三个勾选框——程序化设值不回发事件，调用方自行应用一次。
+        /// 按给定状态设置四个勾选框——程序化设值不回发事件，调用方自行应用一次。
         /// </summary>
         /// <param name="blocks">阻挡格。</param>
         /// <param name="radii">半径圆柱。</param>
         /// <param name="heights">高度线框。</param>
-        public void Set_Layers(bool blocks, bool radii, bool heights)
+        /// <param name="picks">点击盒线框。</param>
+        public void Set_Layers(bool blocks, bool radii, bool heights, bool picks)
         {
             _applying = true;
             _blocks.ButtonPressed = blocks;
             _radii.ButtonPressed = radii;
             _heights.ButtonPressed = heights;
+            _picks.ButtonPressed = picks;
             _applying = false;
         }
 
         /// <summary>
         /// 当前勾选状态——根节点据此驱动视口，冒烟据此断言界面真实态。
         /// </summary>
-        /// <returns>三层勾选状态。</returns>
-        public (bool Blocks, bool Radii, bool Heights) Get_Layers()
+        /// <returns>四层勾选状态。</returns>
+        public (bool Blocks, bool Radii, bool Heights, bool Picks) Get_Layers()
         {
-            return (_blocks.ButtonPressed, _radii.ButtonPressed, _heights.ButtonPressed);
+            return (_blocks.ButtonPressed, _radii.ButtonPressed, _heights.ButtonPressed, _picks.ButtonPressed);
         }
 
         /// <summary>

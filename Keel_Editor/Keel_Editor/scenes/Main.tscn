@@ -38,6 +38,12 @@ fov = 60.0
 
 [node name="EDG_World_Heights" type="MultiMeshInstance3D" parent="EDG_World" unique_id=1569309530]
 
+[node name="EDG_World_Picks_Box" type="MultiMeshInstance3D" parent="EDG_World" unique_id=2026121502]
+
+[node name="EDG_World_Picks_Cylinder" type="MultiMeshInstance3D" parent="EDG_World" unique_id=2026121503]
+
+[node name="EDG_World_Pick_Hover" type="MeshInstance3D" parent="EDG_World" unique_id=2026121504]
+
 [node name="EDG_Panel_Host" type="Control" parent="." unique_id=1585832746]
 layout_mode = 1
 anchors_preset = 15
@@ -516,6 +522,11 @@ text = "半径"
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "高度"
+
+[node name="EDG_Debug_Picks" type="CheckBox" parent="EDG_Panel_Host/EDG_Region_Debug/Debug_Box" unique_id=2026121501]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "点击盒"
 
 [node name="EDG_Debug_Note" type="Label" parent="EDG_Panel_Host/EDG_Region_Debug/Debug_Box" unique_id=672459264]
 layout_mode = 2
