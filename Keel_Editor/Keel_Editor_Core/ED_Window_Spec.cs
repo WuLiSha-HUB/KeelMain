@@ -3,7 +3,7 @@
 namespace Keel_Editor_Core
 {
     /// <summary>
-    /// 窗口规格——调用方描述一个窗口的全部输入：窗口键、标题、位置尺寸初值与条目列表。
+    /// 窗口规格——调用方描述一个窗口的全部输入：窗口键、标题、尺寸初值与条目列表（弹出位置取鼠标点，不属规格）。
     /// 口径 → docs/editor-ui.md §四（窗口键 = 同键单例的键）。
     /// </summary>
     public sealed class ED_Window_Spec
@@ -17,16 +17,6 @@ namespace Keel_Editor_Core
         /// 窗口标题——自绘标题栏的显示文本。
         /// </summary>
         public string Title { get; set; } = string.Empty;
-
-        /// <summary>
-        /// 位置初值 X——配置无该窗口记录时使用。
-        /// </summary>
-        public int X { get; set; }
-
-        /// <summary>
-        /// 位置初值 Y——配置无该窗口记录时使用。
-        /// </summary>
-        public int Y { get; set; }
 
         /// <summary>
         /// 尺寸初值——宽度。

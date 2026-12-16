@@ -1,5 +1,4 @@
-﻿using System;
-using Godot;
+﻿using Godot;
 using Keel_Editor_Core;
 
 namespace Keel_Editor
@@ -7,20 +6,11 @@ namespace Keel_Editor
     /// <summary>
     /// 窗口壳——自绘标题栏 / 关闭钮 / 拖动 / 内容槽（口径 → docs/editor-ui.md §二 / §四）。
     /// 壳结构预置在 EDG_Window.tscn；条目按钮按规格生成（数量无上限，无法预置）。
-    /// 关闭 = 隐藏（保尺寸位置与内容），不销毁；销毁归注册表统一处置。
+    /// 关闭 = 隐藏（保内容与尺寸），不销毁；销毁归注册表统一处置。
+    /// 弹出位置归注册表（每次打开落在鼠标点）；本类不落盘、不报位置事件。
     /// </summary>
     public partial class EDG_Window : Window
     {
-        /// <summary>
-        /// 关闭事件——参数为窗口键；壳已自行隐藏。
-        /// </summary>
-        public Action<string>? Close_Requested { get; set; }
-
-        /// <summary>
-        /// 位置尺寸变化事件——拖动结束或尺寸变化后报出（参数为窗口键）。
-        /// </summary>
-        public Action<string>? Rect_Changed { get; set; }
-
         /// <summary>
         /// 窗口键——规格注入后固定。
         /// </summary>
@@ -47,11 +37,6 @@ namespace Keel_Editor
         private VBoxContainer _items = null!;
 
         /// <summary>
-        /// 上次已报出的位置尺寸——拖动过程逐帧比对，松键后变化才报（拖完一次写一次配置）。
-        /// </summary>
-        private ED_Window_Rect _last_rect;
-
-        /// <summary>
         /// 进入场景树——取预置节点并接信号（壳节点不重建）。
         /// </summary>
         public override void _Ready()
@@ -62,30 +47,10 @@ namespace Keel_Editor
             _items = GetNode<VBoxContainer>("EDG_Window_Body/EDG_Window_Layout/EDG_Window_Items");
             _close.Pressed += On_Close_Pressed;
             _title_bar.GuiInput += On_Title_Bar_Gui_Input;
-            _last_rect = Get_Window_Rect();
         }
 
         /// <summary>
-        /// 每帧检查位置尺寸——左键未按下且与上次不同即报出（拖动结束的那一帧触发一次）。
-        /// </summary>
-        /// <param name="delta">帧间隔（未用）。</param>
-        public override void _Process(double delta)
-        {
-            if (Input.IsMouseButtonPressed(MouseButton.Left) == true)
-            {
-                return;
-            }
-            if (Position.X == _last_rect.X && Position.Y == _last_rect.Y
-                && Size.X == _last_rect.Width && Size.Y == _last_rect.Height)
-            {
-                return;
-            }
-            _last_rect = Get_Window_Rect();
-            Raise_Rect_Changed();
-        }
-
-        /// <summary>
-        /// 按规格装配——标题、条目与位置尺寸初值。
+        /// 按规格装配——标题、条目与尺寸（位置由注册表按鼠标点另设）。
         /// </summary>
         /// <param name="spec">窗口规格。</param>
         public void Bind_Spec(ED_Window_Spec spec)
@@ -94,12 +59,7 @@ namespace Keel_Editor
             Title = spec.Title;
             _title.Text = spec.Title;
             Set_Items(spec.Items);
-            ED_Window_Rect rect = new ED_Window_Rect();
-            rect.X = spec.X;
-            rect.Y = spec.Y;
-            rect.Width = spec.Width;
-            rect.Height = spec.Height;
-            Set_Window_Rect(rect);
+            Size = new Vector2I(spec.Width, spec.Height);
         }
 
         /// <summary>
@@ -171,14 +131,13 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 写窗口位置尺寸——同时刷新比对快照，自己设置时不误报变化。
+        /// 写窗口位置尺寸——注册表按鼠标点定位时用；不报变化事件。
         /// </summary>
         /// <param name="rect">位置尺寸。</param>
         public void Set_Window_Rect(ED_Window_Rect rect)
         {
             Position = new Vector2I(rect.X, rect.Y);
             Size = new Vector2I(rect.Width, rect.Height);
-            _last_rect = rect;
         }
 
         /// <summary>
@@ -196,12 +155,11 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 关闭钮被点击——隐藏窗口（保尺寸位置与内容），随后报出关闭事件。
+        /// 关闭钮被点击——隐藏窗口（保内容与尺寸），不销毁。
         /// </summary>
         private void On_Close_Pressed()
         {
             Hide();
-            Raise_Close_Requested();
         }
 
         /// <summary>
@@ -219,32 +177,6 @@ namespace Keel_Editor
             {
                 StartDrag();
             }
-        }
-
-        /// <summary>
-        /// 报出关闭事件。
-        /// </summary>
-        private void Raise_Close_Requested()
-        {
-            Action<string>? handler = Close_Requested;
-            if (handler == null)
-            {
-                return;
-            }
-            handler(_window_key);
-        }
-
-        /// <summary>
-        /// 报出位置尺寸变化事件。
-        /// </summary>
-        private void Raise_Rect_Changed()
-        {
-            Action<string>? handler = Rect_Changed;
-            if (handler == null)
-            {
-                return;
-            }
-            handler(_window_key);
         }
     }
 }

@@ -9,7 +9,7 @@ namespace Keel_Editor_Core.Tests
     public sealed class ED_Window_Spec_Tests
     {
         /// <summary>
-        /// 规格默认值——键与标题为空串，位置零，尺寸 320×420，条目为空数组（非 null）。
+        /// 规格默认值——键与标题为空串，尺寸 320×420，条目为空数组（非 null）。
         /// </summary>
         [Fact]
         public void Spec_Defaults_Should_Be_Stable()
@@ -17,8 +17,6 @@ namespace Keel_Editor_Core.Tests
             ED_Window_Spec spec = new ED_Window_Spec();
             Assert.Equal(string.Empty, spec.Key);
             Assert.Equal(string.Empty, spec.Title);
-            Assert.Equal(0, spec.X);
-            Assert.Equal(0, spec.Y);
             Assert.Equal(320, spec.Width);
             Assert.Equal(420, spec.Height);
             Assert.NotNull(spec.Items);

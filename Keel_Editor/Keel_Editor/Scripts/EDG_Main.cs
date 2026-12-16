@@ -81,16 +81,6 @@ namespace Keel_Editor
         private EDG_Right_Tabs _right_tabs = null!;
 
         /// <summary>
-        /// 编辑器配置——窗口位置尺寸落盘面（K92）。
-        /// </summary>
-        private ED_Editor_Config _config = null!;
-
-        /// <summary>
-        /// 配置文件显式路径——null 用默认单点（冒烟换独立路径时不碰用户配置）。
-        /// </summary>
-        private string? _config_path;
-
-        /// <summary>
         /// 窗口注册表——无限窗口的唯一入口（K92）。
         /// </summary>
         private EDG_Window_Registry _windows = null!;
@@ -133,7 +123,6 @@ namespace Keel_Editor
             _right_tabs = GetNode<EDG_Right_Tabs>("EDG_Frame/EDG_Frame_Right/EDG_Right_Tabs");
             _right_tabs.Page_Selected += On_Page_Selected;
             _right_tabs.Set_Active("mode");
-            _config = new ED_Editor_Config();
             _windows = GetNode<EDG_Window_Registry>("EDG_Window_Registry");
             Reload_Data();
             if (Has_User_Arg("--editor-edit") == true)
@@ -207,13 +196,6 @@ namespace Keel_Editor
             }
             _edit.Configure(_model, _world, Workspace, _status);
             _log.Bind_Data(Workspace, _model);
-            _config.Load(Workspace.Runtime.File_IO);
-            if (_config.Last_Error.Length > 0)
-            {
-                GD.PushWarning("编辑器配置 ｜ " + _config.Last_Error);
-                EDG_Log.Add(EDG_Log.Level_Warn, _config.Last_Error);
-            }
-            _windows.Configure(_config, Workspace.Runtime.File_IO);
             On_Debug_Layers_Changed();
         }
         /// <summary>
@@ -989,16 +971,6 @@ namespace Keel_Editor
         private const string Setting_Window_Key = "setting";
 
         /// <summary>
-        /// 窗口位置初值 X。
-        /// </summary>
-        private const int Window_Default_X = 340;
-
-        /// <summary>
-        /// 窗口位置初值 Y。
-        /// </summary>
-        private const int Window_Default_Y = 70;
-
-        /// <summary>
         /// 窗口尺寸初值宽。
         /// </summary>
         private const int Window_Default_Width = 300;
@@ -1012,16 +984,6 @@ namespace Keel_Editor
         /// 参数窗口键前缀——`param.&lt;类型号&gt;`。
         /// </summary>
         private const string Param_Window_Prefix = "param.";
-
-        /// <summary>
-        /// 参数窗口位置初值 X。
-        /// </summary>
-        private const int Param_Window_Default_X = 660;
-
-        /// <summary>
-        /// 参数窗口位置初值 Y。
-        /// </summary>
-        private const int Param_Window_Default_Y = 70;
 
         /// <summary>
         /// 参数窗口尺寸初值宽。
@@ -1111,8 +1073,6 @@ namespace Keel_Editor
             ED_Window_Spec spec = new ED_Window_Spec();
             spec.Key = Window_Key_Prefix + key;
             spec.Title = EDG_Text.Get_Category_Name(category);
-            spec.X = Window_Default_X;
-            spec.Y = Window_Default_Y;
             spec.Width = Window_Default_Width;
             spec.Height = Window_Default_Height;
             spec.Items = Build_Category_Items(category);
@@ -1186,8 +1146,6 @@ namespace Keel_Editor
             ED_Window_Spec spec = new ED_Window_Spec();
             spec.Key = key;
             spec.Title = "参数 · " + row.Type_Key;
-            spec.X = Param_Window_Default_X;
-            spec.Y = Param_Window_Default_Y;
             spec.Width = Param_Window_Default_Width;
             spec.Height = Param_Window_Default_Height;
             spec.Items = System.Array.Empty<ED_Window_Item>();
@@ -1271,22 +1229,19 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 打开 setting 窗口——配置项条目（初始位形 / 主题 / 相机默认）+ 一键恢复默认设置。
+        /// 打开 setting 窗口——配置项条目（初始位形 / 主题 / 相机默认）。
         /// </summary>
         private void Open_Setting_Window()
         {
             ED_Window_Spec spec = new ED_Window_Spec();
             spec.Key = Setting_Window_Key;
             spec.Title = "设置";
-            spec.X = Window_Default_X;
-            spec.Y = Window_Default_Y;
             spec.Width = Window_Default_Width;
             spec.Height = Window_Default_Height;
-            ED_Window_Item[] items = new ED_Window_Item[4];
+            ED_Window_Item[] items = new ED_Window_Item[3];
             items[0] = Build_Setting_Item("initial_state", "初始位形：默认", null);
             items[1] = Build_Setting_Item("theme", "主题：ch4-dark", null);
             items[2] = Build_Setting_Item("camera_default", "相机默认：距离 500 · 俯仰 30° · 偏航 0°", null);
-            items[3] = Build_Setting_Item("reset_default", "恢复默认设置", On_Setting_Reset_Item);
             spec.Items = items;
             _windows.Open_Window(spec);
         }
@@ -1309,61 +1264,8 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 一键恢复默认设置——先收起全部窗口（关窗会写配置），再删配置文件并重读，已建窗口回默认位。
-        /// </summary>
-        /// <param name="key">条目键（未用）。</param>
-        private void On_Setting_Reset_Item(string key)
-        {
-            ED_Workspace? workspace = Workspace;
-            if (workspace == null)
-            {
-                GD.PushWarning("恢复默认设置 ｜ 工作区缺失");
-                return;
-            }
-            for (int i = 0; i < All_Window_Keys.Length; i = i + 1)
-            {
-                string window_key = All_Window_Keys[i];
-                if (_windows.Has_Window(window_key) == true)
-                {
-                    _windows.Close_Window(window_key);
-                }
-            }
-            I_File_IO io = workspace.Runtime.File_IO;
-            string? path = _config_path;
-            if (path == null)
-            {
-                path = ED_Editor_Config.Get_Default_Path(io);
-            }
-            if (io.Exists(path) == true)
-            {
-                io.Delete(path);
-            }
-            string last = path + io.Last_Suffix;
-            if (io.Exists(last) == true)
-            {
-                io.Delete(last);
-            }
-            _config.Load(io, _config_path);
-            for (int i = 0; i < All_Window_Keys.Length; i = i + 1)
-            {
-                EDG_Window? window = _windows.Get_Window(All_Window_Keys[i]);
-                if (window == null)
-                {
-                    continue;
-                }
-                ED_Window_Rect rect = new ED_Window_Rect();
-                rect.X = Window_Default_X;
-                rect.Y = Window_Default_Y;
-                rect.Width = Window_Default_Width;
-                rect.Height = Window_Default_Height;
-                window.Set_Window_Rect(rect);
-            }
-            GD.Print("设置 ｜ 已恢复默认设置");
-        }
-
-        /// <summary>
         /// 冒烟·左列段——8 钮可开 · 类别窗口条目与该类别类型数一致 · 合计等于类型总数 ·
-        /// setting 窗 4 条 · 恢复默认后配置清零且窗口回默认位（K93 验收面）。
+        /// setting 窗 3 条 · 弹出左上角 = 鼠标点（同键再开重定 · K105 验收面）。
         /// </summary>
         /// <param name="detail">失败明细累加。</param>
         /// <returns>全通过返回 true。</returns>
@@ -1381,16 +1283,8 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 左列未接线";
             }
-            I_File_IO io = workspace.Runtime.File_IO;
-            string smoke_path = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, "keel_editor", "smoke_left.txt");
-            ED_Editor_Config saved_config = _config;
-            string? saved_path = _config_path;
-            ED_Editor_Config left_config = new ED_Editor_Config();
-            left_config.Load(io, smoke_path);
-            _config = left_config;
-            _config_path = smoke_path;
-            _windows.Configure(_config, io);
-            // [段1] 8 钮逐个按下 → 8 个窗口全开 + 类别条目数一致
+            // [段1] 8 钮逐个按下 → 8 个窗口全开 + 类别条目数一致 + 弹出左上角 = 鼠标点
+            Vector2I mouse = DisplayServer.MouseGetPosition();
             int total_items = 0;
             for (int i = 0; i < EDG_Left_Column.Button_Keys.Length; i = i + 1)
             {
@@ -1415,14 +1309,20 @@ namespace Keel_Editor
                     detail = detail + " ｜ 窗口实例缺失 " + window_key;
                     continue;
                 }
+                ED_Window_Rect placed = window.Get_Window_Rect();
+                if (placed.X != mouse.X || placed.Y != mouse.Y)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 弹出位置非鼠标点 " + window_key + " (" + placed.X + "," + placed.Y + ")";
+                }
                 VBoxContainer box = window.GetNode<VBoxContainer>("EDG_Window_Body/EDG_Window_Layout/EDG_Window_Items");
                 int listed = box.GetChildCount();
                 if (key == Setting_Window_Key)
                 {
-                    if (listed != 4)
+                    if (listed != 3)
                     {
                         pass = false;
-                        detail = detail + " ｜ 设置窗条目 " + listed + "/4";
+                        detail = detail + " ｜ 设置窗条目 " + listed + "/3";
                     }
                     continue;
                 }
@@ -1446,80 +1346,54 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 类型合计 " + total_items + "/" + _model.Type_Count;
             }
-            // [段2] 恢复默认——先把一个窗口挪位并收起（写配置），再触发一键恢复
-            EDG_Window? moved_window = _windows.Get_Window("cat.breakable");
-            if (moved_window != null)
-            {
-                ED_Window_Rect moved = new ED_Window_Rect();
-                moved.X = 500;
-                moved.Y = 200;
-                moved.Width = 320;
-                moved.Height = 400;
-                moved_window.Set_Window_Rect(moved);
-                _windows.Close_Window("cat.breakable");
-            }
-            EDG_Window? setting_window = _windows.Get_Window(Setting_Window_Key);
-            if (setting_window == null)
-            {
-                pass = false;
-                detail = detail + " ｜ 设置窗缺失";
-            }
-            else
-            {
-                VBoxContainer setting_box = setting_window.GetNode<VBoxContainer>("EDG_Window_Body/EDG_Window_Layout/EDG_Window_Items");
-                if (setting_box.GetChildCount() < 4)
-                {
-                    pass = false;
-                    detail = detail + " ｜ 设置窗缺恢复条目";
-                }
-                else
-                {
-                    Button reset = setting_box.GetChild<Button>(3);
-                    reset.EmitSignal(BaseButton.SignalName.Pressed);
-                }
-            }
-            if (_config.Window_Rect_Count != 0)
-            {
-                pass = false;
-                detail = detail + " ｜ 恢复后配置仍有 " + _config.Window_Rect_Count + " 条";
-            }
-            if (io.Exists(smoke_path) == true)
-            {
-                pass = false;
-                detail = detail + " ｜ 恢复后配置文件仍在";
-            }
-            for (int i = 0; i < All_Window_Keys.Length; i = i + 1)
-            {
-                EDG_Window? window = _windows.Get_Window(All_Window_Keys[i]);
-                if (window == null)
-                {
-                    continue;
-                }
-                if (window.Visible == true)
-                {
-                    pass = false;
-                    detail = detail + " ｜ 恢复后窗口未收起 " + All_Window_Keys[i];
-                }
-            }
-            // [段3] 再按 breakable → 同键窗口回到默认位
-            Button breakable_button = _left.GetNode<Button>("EDG_Left_Btn_breakable");
-            breakable_button.EmitSignal(BaseButton.SignalName.Pressed);
+            // [段2] 同键再开——挪位并收起后按钮 → 同一实例 · 已显示 · 左上角回鼠标点 · 尺寸不变
             EDG_Window? reopened = _windows.Get_Window("cat.breakable");
             if (reopened == null)
             {
                 pass = false;
-                detail = detail + " ｜ 恢复后未能再开窗";
+                detail = detail + " ｜ breakable 窗缺失";
             }
             else
             {
-                ED_Window_Rect got = reopened.Get_Window_Rect();
-                if (got.X != Window_Default_X || got.Y != Window_Default_Y)
+                ED_Window_Rect before = reopened.Get_Window_Rect();
+                ED_Window_Rect moved = new ED_Window_Rect();
+                moved.X = 500;
+                moved.Y = 200;
+                moved.Width = before.Width;
+                moved.Height = before.Height;
+                reopened.Set_Window_Rect(moved);
+                _windows.Close_Window("cat.breakable");
+                if (reopened.Visible == true)
                 {
                     pass = false;
-                    detail = detail + " ｜ 恢复后未回默认位 (" + got.X + "," + got.Y + ")";
+                    detail = detail + " ｜ 关窗后仍可见";
+                }
+                Button breakable_button = _left.GetNode<Button>("EDG_Left_Btn_breakable");
+                breakable_button.EmitSignal(BaseButton.SignalName.Pressed);
+                EDG_Window? again = _windows.Get_Window("cat.breakable");
+                if (again != reopened)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 同键再开不是同一实例";
+                }
+                if (reopened.Visible == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 同键再开未显示";
+                }
+                ED_Window_Rect got = reopened.Get_Window_Rect();
+                if (got.X != mouse.X || got.Y != mouse.Y)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 再开位置非鼠标点 (" + got.X + "," + got.Y + ")";
+                }
+                if (got.Width != before.Width || got.Height != before.Height)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 再开尺寸变了 " + got.Width + "x" + got.Height + "/" + before.Width + "x" + before.Height;
                 }
             }
-            // [段4] 左列位形——8 钮宽 100（列宽约 1/3）· 靠左 · 整列上下居中
+            // [段3] 左列位形——8 钮宽 100（列宽约 1/3）· 靠左 · 整列上下居中
             Control left_frame = GetNode<Control>("EDG_Frame/EDG_Frame_Left");
             Rect2 left_rect = left_frame.GetGlobalRect();
             float stack_top = float.MaxValue;
@@ -1559,19 +1433,8 @@ namespace Keel_Editor
             GD.Print("editor_smoke_left ｜ 钮 " + EDG_Left_Column.Button_Keys.Length
                 + " ｜ 窗口 " + All_Window_Keys.Length
                 + " ｜ 条目 " + total_items
-                + " ｜ 设置 4 ｜ 恢复默认 " + (pass == true ? "PASS" : "FAIL") + detail);
-            _windows.Configure(saved_config, io);
-            _config = saved_config;
-            _config_path = saved_path;
-            string smoke_last = smoke_path + io.Last_Suffix;
-            if (io.Exists(smoke_path) == true)
-            {
-                io.Delete(smoke_path);
-            }
-            if (io.Exists(smoke_last) == true)
-            {
-                io.Delete(smoke_last);
-            }
+                + " ｜ 设置 3 ｜ 弹位 " + mouse.X + "," + mouse.Y
+                + " ｜ " + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }
 
@@ -1647,16 +1510,7 @@ namespace Keel_Editor
                 detail = detail + " ｜ 找不到四种类型字符齐备的类型";
                 return false;
             }
-            // 独立冒烟配置路径——窗口位置落盘不碰用户真实配置
             I_File_IO io = workspace.Runtime.File_IO;
-            ED_Editor_Config saved_config = _config;
-            string? saved_path = _config_path;
-            string smoke_path = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, "keel_editor", "smoke_param.txt");
-            ED_Editor_Config param_config = new ED_Editor_Config();
-            param_config.Load(io, smoke_path);
-            _config = param_config;
-            _config_path = smoke_path;
-            _windows.Configure(_config, io);
             // [段2] 左列类别钮 → 类别窗口 → 类型条目 → 参数窗口
             Button left_button = _left.GetNode<Button>("EDG_Left_Btn_" + category_key);
             left_button.EmitSignal(BaseButton.SignalName.Pressed);
@@ -1916,19 +1770,6 @@ namespace Keel_Editor
             {
                 io.Delete_Directory(copy_dir);
             }
-            // 复原配置与清理冒烟配置
-            _windows.Configure(saved_config, io);
-            _config = saved_config;
-            _config_path = saved_path;
-            if (io.Exists(smoke_path) == true)
-            {
-                io.Delete(smoke_path);
-            }
-            string smoke_last = smoke_path + io.Last_Suffix;
-            if (io.Exists(smoke_last) == true)
-            {
-                io.Delete(smoke_last);
-            }
             GD.Print("editor_smoke_param ｜ 类型 " + target_id
                 + " ｜ 行 " + rows_expected
                 + " ｜ 数值 " + numeric_rows + " 布尔 " + bool_rows + " 文本 " + text_rows
@@ -1936,26 +1777,20 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
-        /// 冒烟·窗口段——无限窗口机制验收面（K92）：同键单例 · 条目条数一致 · 回调挂接 · 关闭隐藏不销毁 · 位置跨重启恢复。
-        /// 用独立的冒烟配置路径，不碰用户真实配置；跑完即删。
+        /// 冒烟·窗口段——无限窗口机制验收面：同键单例 · 条目条数一致 · 回调挂接 · 关闭隐藏不销毁 ·
+        /// 弹出左上角 = 鼠标点（同键再开重定 · K105 验收面）。
         /// </summary>
         /// <param name="detail">失败明细累加。</param>
         /// <returns>全通过返回 true。</returns>
         private bool Run_Smoke_Window(ref string detail)
         {
-            ED_Workspace? workspace = Workspace;
-            if (workspace == null)
+            if (Workspace == null)
             {
                 detail = detail + " ｜ 工作区缺失";
                 return false;
             }
-            I_File_IO io = workspace.Runtime.File_IO;
-            string smoke_dir = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, "keel_editor");
-            string smoke_path = System.IO.Path.Combine(smoke_dir, "smoke_config.txt");
-            ED_Editor_Config smoke_config = new ED_Editor_Config();
-            smoke_config.Load(io, smoke_path);
-            _windows.Configure(smoke_config, io);
             bool pass = true;
+            Vector2I mouse = DisplayServer.MouseGetPosition();
             string key = "smoke.window";
             bool clicked = false;
             ED_Window_Item first = new ED_Window_Item();
@@ -1969,8 +1804,6 @@ namespace Keel_Editor
             ED_Window_Spec spec = new ED_Window_Spec();
             spec.Key = key;
             spec.Title = "冒烟窗口";
-            spec.X = 100;
-            spec.Y = 120;
             spec.Width = 320;
             spec.Height = 400;
             spec.Items = new ED_Window_Item[] { first, second };
@@ -1979,13 +1812,23 @@ namespace Keel_Editor
             if (opened == null)
             {
                 detail = detail + " ｜ 窗口未打开";
-                _windows.Configure(_config, io);
                 return false;
             }
             if (_windows.Get_Window_Count() != 1)
             {
                 pass = false;
                 detail = detail + " ｜ 首开窗口数 " + _windows.Get_Window_Count();
+            }
+            ED_Window_Rect placed = opened.Get_Window_Rect();
+            if (placed.X != mouse.X || placed.Y != mouse.Y)
+            {
+                pass = false;
+                detail = detail + " ｜ 弹出位置非鼠标点 (" + placed.X + "," + placed.Y + ")";
+            }
+            if (placed.Width != spec.Width || placed.Height != spec.Height)
+            {
+                pass = false;
+                detail = detail + " ｜ 尺寸 " + placed.Width + "x" + placed.Height + "/" + spec.Width + "x" + spec.Height;
             }
             EDG_Window? again = _windows.Open_Window(spec);
             if (again != opened)
@@ -2014,7 +1857,7 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 条目回调未触发";
             }
-            // [段2] 改位置 → 关闭（隐藏不销毁）→ 配置落盘
+            // [段2] 改位置 → 关闭（隐藏不销毁）→ 同键再开 → 左上角回鼠标点
             ED_Window_Rect moved = new ED_Window_Rect();
             moved.X = 210;
             moved.Y = 230;
@@ -2032,56 +1875,28 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 关闭后窗口数 " + _windows.Get_Window_Count();
             }
-            // [段3] 跨重启恢复——重读配置 + 全新注册表按配置重开窗口
-            ED_Editor_Config reloaded = new ED_Editor_Config();
-            reloaded.Load(io, smoke_path);
-            ED_Window_Rect restored;
-            if (reloaded.Try_Get_Window_Rect(key, out restored) == false)
+            again = _windows.Open_Window(spec);
+            if (again != opened)
             {
                 pass = false;
-                detail = detail + " ｜ 配置未记录窗口位置";
-                restored = moved;
+                detail = detail + " ｜ 同键再开不是同一实例";
             }
-            else if (restored.X != moved.X || restored.Y != moved.Y || restored.Width != moved.Width || restored.Height != moved.Height)
+            if (opened.Visible == false)
             {
                 pass = false;
-                detail = detail + " ｜ 配置位置尺寸不符";
+                detail = detail + " ｜ 同键再开未显示";
             }
-            EDG_Window_Registry fresh = new EDG_Window_Registry();
-            AddChild(fresh);
-            fresh.Configure(reloaded, io);
-            EDG_Window? fresh_window = fresh.Open_Window(spec);
-            if (fresh_window == null)
+            ED_Window_Rect back = opened.Get_Window_Rect();
+            if (back.X != mouse.X || back.Y != mouse.Y)
             {
                 pass = false;
-                detail = detail + " ｜ 重启后窗口未打开";
-            }
-            else
-            {
-                ED_Window_Rect got = fresh_window.Get_Window_Rect();
-                if (got.X != moved.X || got.Y != moved.Y || got.Width != moved.Width || got.Height != moved.Height)
-                {
-                    pass = false;
-                    detail = detail + " ｜ 重启后位置未恢复 (" + got.X + "," + got.Y + ")";
-                }
+                detail = detail + " ｜ 再开位置非鼠标点 (" + back.X + "," + back.Y + ")";
             }
             GD.Print("editor_smoke_window ｜ 窗口 " + _windows.Get_Window_Count()
                 + " ｜ 条目 " + items_box.GetChildCount()
-                + " ｜ 恢复 " + restored.X + "," + restored.Y
+                + " ｜ 弹位 " + back.X + "," + back.Y
                 + " ｜ " + (pass == true ? "PASS" : "FAIL")
                 + (pass == true ? string.Empty : detail));
-            fresh.QueueFree();
-            _windows.Configure(_config, io);
-            if (io.Exists(smoke_path) == true)
-            {
-                io.Delete(smoke_path);
-            }
-            // [段4] 清理最后一致副本——冒烟不留痕（含原子覆写留下的 .last）
-            string smoke_last = smoke_path + io.Last_Suffix;
-            if (io.Exists(smoke_last) == true)
-            {
-                io.Delete(smoke_last);
-            }
             return pass;
         }
         /// <summary>
@@ -2850,7 +2665,7 @@ namespace Keel_Editor
         }
         /// <summary>
         /// 真机探针（`--editor-probe`）——headless 恒假的物理属性只在真机判：
-        /// `is_embedded == false` · 窗口 id ≥ 1 · 位置跨重启恢复（K98 · 分层判据第三层）。
+        /// `is_embedded == false` · 窗口 id ≥ 1 · 弹出左上角 = 鼠标点（K105 · 分层判据第三层）。
         /// </summary>
         private void Run_Probe()
         {
@@ -2861,25 +2676,19 @@ namespace Keel_Editor
             }
             bool pass = true;
             string detail = string.Empty;
-            I_File_IO io = Workspace.Runtime.File_IO;
-            string probe_dir = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, "keel_editor");
-            string probe_path = System.IO.Path.Combine(probe_dir, "probe_config.txt");
-            ED_Editor_Config probe_config = new ED_Editor_Config();
-            probe_config.Load(io, probe_path);
-            _windows.Configure(probe_config, io);
             string key = "probe.window";
+            // 读鼠标点——断言用期望 = 鼠标点经屏内钳制（与注册表同规则的独立算法）
+            Vector2I mouse = DisplayServer.MouseGetPosition();
             ED_Window_Spec spec = new ED_Window_Spec();
             spec.Key = key;
             spec.Title = "探针窗口";
-            spec.X = 120;
-            spec.Y = 140;
             spec.Width = 320;
             spec.Height = 220;
             spec.Items = new ED_Window_Item[0];
             EDG_Window? window = _windows.Open_Window(spec);
             bool embedded = true;
             int window_id = 0;
-            string restored_text = "无";
+            string placed_text = "无";
             if (window == null)
             {
                 pass = false;
@@ -2889,6 +2698,8 @@ namespace Keel_Editor
             {
                 embedded = window.IsEmbedded();
                 window_id = window.GetWindowId();
+                ED_Window_Rect got = window.Get_Window_Rect();
+                placed_text = got.X + "," + got.Y;
                 if (embedded == true)
                 {
                     pass = false;
@@ -2899,53 +2710,41 @@ namespace Keel_Editor
                     pass = false;
                     detail = detail + " ｜ 窗口 id " + window_id;
                 }
-                ED_Window_Rect moved = new ED_Window_Rect();
-                moved.X = 300;
-                moved.Y = 320;
-                moved.Width = 340;
-                moved.Height = 240;
-                window.Set_Window_Rect(moved);
-                _windows.Close_Window(key);
-                ED_Editor_Config reloaded = new ED_Editor_Config();
-                reloaded.Load(io, probe_path);
-                EDG_Window_Registry fresh = new EDG_Window_Registry();
-                AddChild(fresh);
-                fresh.Configure(reloaded, io);
-                EDG_Window? again = fresh.Open_Window(spec);
-                if (again == null)
+                int expect_x = mouse.X;
+                int expect_y = mouse.Y;
+                Rect2I usable = DisplayServer.ScreenGetUsableRect();
+                if (usable.Size.X > 0 && usable.Size.Y > 0)
+                {
+                    if (expect_x > usable.Size.X - spec.Width)
+                    {
+                        expect_x = usable.Size.X - spec.Width;
+                    }
+                    if (expect_y > usable.Size.Y - spec.Height)
+                    {
+                        expect_y = usable.Size.Y - spec.Height;
+                    }
+                    if (expect_x < 0)
+                    {
+                        expect_x = 0;
+                    }
+                    if (expect_y < 0)
+                    {
+                        expect_y = 0;
+                    }
+                }
+                if (got.X != expect_x || got.Y != expect_y)
                 {
                     pass = false;
-                    detail = detail + " ｜ 重启后探针窗口未打开";
+                    detail = detail + " ｜ 弹出位置非鼠标点 (" + got.X + "," + got.Y + ")/(" + expect_x + "," + expect_y + ")";
                 }
-                else
-                {
-                    ED_Window_Rect got = again.Get_Window_Rect();
-                    restored_text = got.X + "," + got.Y;
-                    if (got.X != moved.X || got.Y != moved.Y || got.Width != moved.Width || got.Height != moved.Height)
-                    {
-                        pass = false;
-                        detail = detail + " ｜ 重启后位置未恢复 (" + got.X + "," + got.Y + ")";
-                    }
-                    fresh.Close_Window(key);
-                }
-                fresh.QueueFree();
-                _windows.Configure(_config, io);
-                if (io.Exists(probe_path) == true)
-                {
-                    io.Delete(probe_path);
-                }
-                string probe_last = probe_path + io.Last_Suffix;
-                if (io.Exists(probe_last) == true)
-                {
-                    io.Delete(probe_last);
-                }
+                _windows.Close_Window(key);
             }
             string verdict = "FAIL";
             if (pass == true)
             {
                 verdict = "PASS";
             }
-            GD.Print("editor_probe ｜ 嵌入 " + embedded + " ｜ 窗口 id " + window_id + " ｜ 恢复 " + restored_text
+            GD.Print("editor_probe ｜ 嵌入 " + embedded + " ｜ 窗口 id " + window_id + " ｜ 弹位 " + placed_text
                 + " ｜ " + verdict + detail);
             ProcessMode = ProcessModeEnum.Disabled;
             if (pass == true)

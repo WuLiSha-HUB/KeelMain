@@ -2,13 +2,13 @@
 using System.Collections.Generic;
 using Godot;
 using Keel_Editor_Core;
-using Keel_Main;
 
 namespace Keel_Editor
 {
     /// <summary>
-    /// 窗口注册表——无限窗口的唯一入口：同键单例 · 前置 · 关闭隐藏 · 位置落盘（口径 → docs/editor-ui.md §四）。
+    /// 窗口注册表——无限窗口的唯一入口：同键单例 · 前置 · 关闭隐藏 · 弹出位置取鼠标点（口径 → docs/editor-ui.md §四）。
     /// 窗口壳由 EDG_Window.tscn 实例化，挂在注册表节点下；壳内容由规格驱动，注册表不另造控件族。
+    /// 位置不落盘——每次打开（含同键再开）窗口左上角落在当前鼠标屏幕坐标，越界钳回屏内并出声。
     /// </summary>
     public partial class EDG_Window_Registry : Node
     {
@@ -21,16 +21,6 @@ namespace Keel_Editor
         /// 已打开的窗口——按窗口键索引；关闭只是隐藏，条目不删。
         /// </summary>
         private readonly Dictionary<string, EDG_Window> _windows = new Dictionary<string, EDG_Window>(StringComparer.Ordinal);
-
-        /// <summary>
-        /// 编辑器配置——位置尺寸读写面；未注入时不落盘。
-        /// </summary>
-        private ED_Editor_Config? _config;
-
-        /// <summary>
-        /// 文件 IO 服务——配置落盘经它。
-        /// </summary>
-        private I_File_IO? _io;
 
         /// <summary>
         /// 窗口场景——进入场景树时加载一次。
@@ -50,19 +40,8 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 注入配置与文件 IO——位置尺寸的读与写都经它们。
-        /// </summary>
-        /// <param name="config">编辑器配置。</param>
-        /// <param name="io">文件 IO 服务。</param>
-        public void Configure(ED_Editor_Config config, I_File_IO io)
-        {
-            _config = config;
-            _io = io;
-        }
-
-        /// <summary>
-        /// 打开窗口——同键存在即前置（不重建、不重置内容）；不存在即实例化壳并按规格装配。
-        /// 位置尺寸取配置记录（越界钳回屏内），无记录取规格初值。
+        /// 打开窗口——同键存在即前置并移到鼠标点（不重建、不重置内容）；不存在即实例化壳并按规格装配。
+        /// 左上角取当前鼠标屏幕坐标，越界钳回屏内。
         /// </summary>
         /// <param name="spec">窗口规格。</param>
         /// <returns>窗口实例；键为空或场景缺失时返回 null。</returns>
@@ -76,6 +55,7 @@ namespace Keel_Editor
             EDG_Window? existing;
             if (_windows.TryGetValue(spec.Key, out existing) == true)
             {
+                Move_To_Mouse(existing, spec.Key);
                 existing.Show();
                 existing.GrabFocus();
                 return existing;
@@ -90,23 +70,9 @@ namespace Keel_Editor
             window.Visible = false;
             AddChild(window);
             window.Bind_Spec(spec);
-            // [段1] 位置——配置优先，越界钳回屏内并出声
-            ED_Window_Rect rect = window.Get_Window_Rect();
-            if (_config != null)
-            {
-                ED_Window_Rect saved;
-                if (_config.Try_Get_Window_Rect(spec.Key, out saved) == true)
-                {
-                    rect = saved;
-                }
-            }
-            Apply_Rect(window, rect, spec.Key);
-            // [段2] 接线 + 入表 + 显示 + 落盘
-            window.Rect_Changed += On_Window_Rect_Changed;
-            window.Close_Requested += On_Window_Close_Requested;
+            Move_To_Mouse(window, spec.Key);
             _windows.Add(spec.Key, window);
             window.Show();
-            Save_Window_Rect(spec.Key, window.Get_Window_Rect());
             return window;
         }
 
@@ -129,7 +95,7 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 关闭窗口——隐藏不销毁（保尺寸位置与内容）；不存在的键即无操作。
+        /// 关闭窗口——隐藏不销毁（保内容与尺寸）；不存在的键即无操作。
         /// </summary>
         /// <param name="key">窗口键。</param>
         public void Close_Window(string key)
@@ -140,7 +106,6 @@ namespace Keel_Editor
                 return;
             }
             window.Hide();
-            Save_Window_Rect(key, window.Get_Window_Rect());
         }
 
         /// <summary>
@@ -192,15 +157,18 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 落位置尺寸——屏幕可用区钳制（越界出声），再写给窗口。
+        /// 移到鼠标点——窗口左上角取当前鼠标屏幕坐标（尺寸保持现值），越界钳回屏内并出声。
         /// </summary>
         /// <param name="window">窗口。</param>
-        /// <param name="rect">目标位置尺寸。</param>
         /// <param name="key">窗口键（出声用）。</param>
-        private void Apply_Rect(EDG_Window window, ED_Window_Rect rect, string key)
+        private void Move_To_Mouse(EDG_Window window, string key)
         {
+            ED_Window_Rect rect = window.Get_Window_Rect();
+            Vector2I mouse = DisplayServer.MouseGetPosition();
+            rect.X = mouse.X;
+            rect.Y = mouse.Y;
             Rect2I usable = DisplayServer.ScreenGetUsableRect();
-            bool clamped = ED_Editor_Config.Clamp_Rect(ref rect, usable.Size.X, usable.Size.Y);
+            bool clamped = Clamp_Rect(ref rect, usable.Size.X, usable.Size.Y);
             if (clamped == true)
             {
                 GD.PushWarning("窗口注册表 ｜ 位置越界已钳回屏内 ｜ " + key);
@@ -210,51 +178,62 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 记一个窗口的位置尺寸并落盘——打开 / 移动 / 关闭三处走同一条出口。
+        /// 越界钳回屏内——整窗必须落在屏幕内；屏幕尺寸非正（未知）时跳过并返回 false。
         /// </summary>
-        /// <param name="key">窗口键。</param>
-        /// <param name="rect">位置尺寸。</param>
-        private void Save_Window_Rect(string key, ED_Window_Rect rect)
+        /// <param name="rect">位置尺寸（就地改写）。</param>
+        /// <param name="screen_width">屏幕可用宽度。</param>
+        /// <param name="screen_height">屏幕可用高度。</param>
+        /// <returns>发生了钳制返回 true（出声由调用方做）。</returns>
+        private static bool Clamp_Rect(ref ED_Window_Rect rect, int screen_width, int screen_height)
         {
-            if (_config == null || _io == null)
+            if (screen_width <= 0 || screen_height <= 0)
             {
-                return;
+                return false;
             }
-            _config.Set_Window_Rect(key, rect);
-            _config.Save(_io);
-            if (_config.Last_Error.Length > 0)
+            bool clamped = false;
+            if (rect.Width < 1)
             {
-                GD.PushWarning("窗口注册表 ｜ " + _config.Last_Error);
-                EDG_Log.Add(EDG_Log.Level_Warn, _config.Last_Error);
+                rect.Width = 1;
+                clamped = true;
             }
-        }
-
-        /// <summary>
-        /// 窗口报位置尺寸变化——记入配置并落盘。
-        /// </summary>
-        /// <param name="key">窗口键。</param>
-        private void On_Window_Rect_Changed(string key)
-        {
-            EDG_Window? window = Get_Window(key);
-            if (window == null)
+            if (rect.Height < 1)
             {
-                return;
+                rect.Height = 1;
+                clamped = true;
             }
-            Save_Window_Rect(key, window.Get_Window_Rect());
-        }
-
-        /// <summary>
-        /// 窗口报关闭（壳已隐藏）——记入配置并落盘，实例保留在表内。
-        /// </summary>
-        /// <param name="key">窗口键。</param>
-        private void On_Window_Close_Requested(string key)
-        {
-            EDG_Window? window = Get_Window(key);
-            if (window == null)
+            if (rect.Width > screen_width)
             {
-                return;
+                rect.Width = screen_width;
+                clamped = true;
             }
-            Save_Window_Rect(key, window.Get_Window_Rect());
+            if (rect.Height > screen_height)
+            {
+                rect.Height = screen_height;
+                clamped = true;
+            }
+            if (rect.X < 0)
+            {
+                rect.X = 0;
+                clamped = true;
+            }
+            if (rect.Y < 0)
+            {
+                rect.Y = 0;
+                clamped = true;
+            }
+            int max_x = screen_width - rect.Width;
+            int max_y = screen_height - rect.Height;
+            if (rect.X > max_x)
+            {
+                rect.X = max_x;
+                clamped = true;
+            }
+            if (rect.Y > max_y)
+            {
+                rect.Y = max_y;
+                clamped = true;
+            }
+            return clamped;
         }
     }
 }
