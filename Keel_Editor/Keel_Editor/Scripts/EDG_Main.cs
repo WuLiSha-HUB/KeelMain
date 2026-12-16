@@ -43,9 +43,9 @@ namespace Keel_Editor
         /// </summary>
         private EDG_Edit_Ctrl _edit = null!;
         /// <summary>
-        /// 类型面板——选中事件与编辑后刷新都要用。
+        /// 左列按钮列——8 钮各开一个独立窗口（K93）。
         /// </summary>
-        private EDG_Region_Types _types = null!;
+        private EDG_Left_Column _left = null!;
         /// <summary>
         /// 状态栏——编辑后实例数要跟着刷新。
         /// </summary>
@@ -54,6 +54,21 @@ namespace Keel_Editor
         /// 日志区——过程与缺失的留痕（装载 / 缺失资产 / 编辑动作 / 保存），默认隐藏。
         /// </summary>
         private EDG_Region_Log _log = null!;
+
+        /// <summary>
+        /// 编辑器配置——窗口位置尺寸落盘面（K92）。
+        /// </summary>
+        private ED_Editor_Config _config = null!;
+
+        /// <summary>
+        /// 配置文件显式路径——null 用默认单点（冒烟换独立路径时不碰用户配置）。
+        /// </summary>
+        private string? _config_path;
+
+        /// <summary>
+        /// 窗口注册表——无限窗口的唯一入口（K92）。
+        /// </summary>
+        private EDG_Window_Registry _windows = null!;
 
         /// <summary>
         /// 引擎就绪——装载工作区 → 配置视口 → 接线类型面板 → 按需跑冒烟。
@@ -76,9 +91,8 @@ namespace Keel_Editor
             _model = ED_Edit_Model.From(Workspace.Runtime.Entity_Set, Workspace.Runtime.Deco_Set);
             _world = GetNode<EDG_World>("EDG_World");
             _world.Configure(Workspace, _model);
-            _types = GetNode<EDG_Region_Types>("EDG_Frame/EDG_Frame_Left/EDG_Region_Types");
-            _types.Type_Selected += On_Type_Selected;
-            _types.Bind_Data(Workspace, _model);
+            _left = GetNode<EDG_Left_Column>("EDG_Frame/EDG_Frame_Left/EDG_Left_Column");
+            _left.Category_Pressed += On_Category_Pressed;
             _pick = GetNode<EDG_Region_Pick>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Pick");
             _pick.Bind_World(_world);
             _status = GetNode<EDG_Region_Status>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Status");
@@ -86,7 +100,8 @@ namespace Keel_Editor
             _debug = GetNode<EDG_Region_Debug>("EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar/EDG_Region_Debug");
             _debug.Layers_Changed += On_Debug_Layers_Changed;
             _edit = new EDG_Edit_Ctrl();
-            _edit.Configure(_model, _world, Workspace, _types, _status);
+            _edit.Configure(_model, _world, Workspace, _status);
+            _edit.Model_Changed += On_Model_Changed;
             _world.Cell_Clicked += On_Cell_Clicked;
             _world.Instance_Clicked += On_Instance_Clicked;
             _world.Cell_Drag_End += On_Cell_Drag_End;
@@ -96,6 +111,15 @@ namespace Keel_Editor
             _top_bar.Edit_Toggled += On_Edit_Toggled;
             _log = GetNode<EDG_Region_Log>("EDG_Frame/EDG_Frame_Right/EDG_Region_Log");
             _log.Bind_Data(Workspace, _model);
+            _config = new ED_Editor_Config();
+            _config.Load(Workspace.Runtime.File_IO);
+            if (_config.Last_Error.Length > 0)
+            {
+                GD.PushWarning("编辑器配置 ｜ " + _config.Last_Error);
+                EDG_Log.Add(EDG_Log.Level_Warn, _config.Last_Error);
+            }
+            _windows = GetNode<EDG_Window_Registry>("EDG_Window_Registry");
+            _windows.Configure(_config, Workspace.Runtime.File_IO);
             if (Has_User_Arg("--editor-edit") == true)
             {
                 _edit.Set_Enabled(true);
@@ -112,7 +136,7 @@ namespace Keel_Editor
             }
             if (Has_User_Arg("--editor-smoke") == true)
             {
-                Run_Smoke(_types, _pick, _status);
+                Run_Smoke(_pick, _status);
             }
         }
 
@@ -147,7 +171,7 @@ namespace Keel_Editor
         /// <param name="types">已绑定的类型面板。</param>
         /// <param name="pick">已绑定视口的拾取读数区。</param>
         /// <param name="status">已绑定工作区的状态栏。</param>
-        private void Run_Smoke(EDG_Region_Types types, EDG_Region_Pick pick, EDG_Region_Status status)
+        private void Run_Smoke(EDG_Region_Pick pick, EDG_Region_Status status)
         {
             if (Workspace == null)
             {
@@ -166,7 +190,7 @@ namespace Keel_Editor
                     continue;
                 }
                 bool is_deco = entities.Get_Category(type_id) == Entity_Category.Deco;
-                if (is_deco == true && deco_type == 0 && types.Count_Instances(type_id) > 0)
+                if (is_deco == true && deco_type == 0 && Count_Instances(type_id) > 0)
                 {
                     deco_type = type_id;
                 }
@@ -206,20 +230,20 @@ namespace Keel_Editor
             }
             bool pass = true;
             string detail = string.Empty;
-            int expected = types.Count_Instances(deco_type);
-            types.Select_Type(deco_type);
+            int expected = Count_Instances(deco_type);
+            On_Type_Selected(deco_type);
             if (_last_highlight_count != expected)
             {
                 pass = false;
                 detail = detail + " ｜ 高亮数不符 " + _last_highlight_count + "/" + expected;
             }
-            types.Select_Type(other_type);
+            On_Type_Selected(other_type);
             if (_last_highlight_count != 0)
             {
                 pass = false;
                 detail = detail + " ｜ 非 deco 类型高亮 " + _last_highlight_count;
             }
-            types.Select_Type(0);
+            On_Type_Selected(0);
             if (_last_highlight_count != 0)
             {
                 pass = false;
@@ -442,6 +466,21 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 骨架段未通过";
             }
+            if (Run_Smoke_Window(ref detail) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 窗口段未通过";
+            }
+            if (Run_Smoke_Left(ref detail) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 左列段未通过";
+            }
+            if (Run_Smoke_Param(ref detail) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 参数段未通过";
+            }
             string verdict = "FAIL";
             if (pass == true)
             {
@@ -519,6 +558,1090 @@ namespace Keel_Editor
                 + " ｜ 视口 " + rects[4].Size.X.ToString("0") + "x" + rects[4].Size.Y.ToString("0")
                 + " ｜ " + (pass == true ? "PASS" : "FAIL")
                 + (pass == true ? string.Empty : detail));
+            return pass;
+        }
+        /// <summary>
+        /// 左列类别键表——7 大类（与 <see cref="EDG_Left_Column.Button_Keys"/> 前 7 项一致）。
+        /// </summary>
+        private static readonly string[] Left_Category_Keys = { "breakable", "deco", "pawn", "projectile", "item", "skill", "buff" };
+
+        /// <summary>
+        /// 全部窗口键——8 钮各对应一个（7 大类 + setting）。
+        /// </summary>
+        private static readonly string[] All_Window_Keys = { "cat.breakable", "cat.deco", "cat.pawn", "cat.projectile", "cat.item", "cat.skill", "cat.buff", "setting" };
+
+        /// <summary>
+        /// 类别窗口键前缀。
+        /// </summary>
+        private const string Window_Key_Prefix = "cat.";
+
+        /// <summary>
+        /// 类型条目键前缀。
+        /// </summary>
+        private const string Type_Item_Prefix = "type.";
+
+        /// <summary>
+        /// setting 窗口键。
+        /// </summary>
+        private const string Setting_Window_Key = "setting";
+
+        /// <summary>
+        /// 窗口位置初值 X。
+        /// </summary>
+        private const int Window_Default_X = 340;
+
+        /// <summary>
+        /// 窗口位置初值 Y。
+        /// </summary>
+        private const int Window_Default_Y = 70;
+
+        /// <summary>
+        /// 窗口尺寸初值宽。
+        /// </summary>
+        private const int Window_Default_Width = 300;
+
+        /// <summary>
+        /// 窗口尺寸初值高。
+        /// </summary>
+        private const int Window_Default_Height = 380;
+
+        /// <summary>
+        /// 参数窗口键前缀——`param.&lt;类型号&gt;`。
+        /// </summary>
+        private const string Param_Window_Prefix = "param.";
+
+        /// <summary>
+        /// 参数窗口位置初值 X。
+        /// </summary>
+        private const int Param_Window_Default_X = 660;
+
+        /// <summary>
+        /// 参数窗口位置初值 Y。
+        /// </summary>
+        private const int Param_Window_Default_Y = 70;
+
+        /// <summary>
+        /// 参数窗口尺寸初值宽。
+        /// </summary>
+        private const int Param_Window_Default_Width = 320;
+
+        /// <summary>
+        /// 参数窗口尺寸初值高。
+        /// </summary>
+        private const int Param_Window_Default_Height = 400;
+
+        /// <summary>
+        /// 左列按钮被按下——按类别键打开对应窗口（同键再按=前置，归注册表）。
+        /// </summary>
+        /// <param name="key">类别键（7 大类 + setting）。</param>
+        private void On_Category_Pressed(string key)
+        {
+            if (key == Setting_Window_Key)
+            {
+                Open_Setting_Window();
+                return;
+            }
+            Entity_Category category;
+            if (Try_Get_Category(key, out category) == false)
+            {
+                GD.PushWarning("左列按钮 ｜ 未登记的类别键 ｜ " + key);
+                return;
+            }
+            _windows.Open_Window(Build_Category_Spec(key, category));
+        }
+
+        /// <summary>
+        /// 类别键 → 实体类别；未登记返回 false。
+        /// </summary>
+        /// <param name="key">类别键。</param>
+        /// <param name="category">输出——类别。</param>
+        /// <returns>命中返回 true。</returns>
+        private static bool Try_Get_Category(string key, out Entity_Category category)
+        {
+            category = Entity_Category.Deco;
+            if (key == "breakable")
+            {
+                category = Entity_Category.Breakable;
+                return true;
+            }
+            if (key == "deco")
+            {
+                category = Entity_Category.Deco;
+                return true;
+            }
+            if (key == "pawn")
+            {
+                category = Entity_Category.Pawn;
+                return true;
+            }
+            if (key == "projectile")
+            {
+                category = Entity_Category.Projectile;
+                return true;
+            }
+            if (key == "item")
+            {
+                category = Entity_Category.Item;
+                return true;
+            }
+            if (key == "skill")
+            {
+                category = Entity_Category.Skill;
+                return true;
+            }
+            if (key == "buff")
+            {
+                category = Entity_Category.Buff;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 构造类别窗口规格——键 `cat.&lt;类别键&gt;`，条目 = 该类别全部类型。
+        /// </summary>
+        /// <param name="key">类别键。</param>
+        /// <param name="category">实体类别。</param>
+        /// <returns>窗口规格。</returns>
+        private ED_Window_Spec Build_Category_Spec(string key, Entity_Category category)
+        {
+            ED_Window_Spec spec = new ED_Window_Spec();
+            spec.Key = Window_Key_Prefix + key;
+            spec.Title = EDG_Text.Get_Category_Name(category);
+            spec.X = Window_Default_X;
+            spec.Y = Window_Default_Y;
+            spec.Width = Window_Default_Width;
+            spec.Height = Window_Default_Height;
+            spec.Items = Build_Category_Items(category);
+            return spec;
+        }
+
+        /// <summary>
+        /// 构造类别条目——该类别全部类型，点击回调走选中类型出口。
+        /// </summary>
+        /// <param name="category">实体类别。</param>
+        /// <returns>条目数组。</returns>
+        private ED_Window_Item[] Build_Category_Items(Entity_Category category)
+        {
+            System.Collections.Generic.List<ED_Window_Item> items = new System.Collections.Generic.List<ED_Window_Item>();
+            for (int index = 0; index < _model.Type_Count; index = index + 1)
+            {
+                Type_Row? row = _model.Get_Type_At(index);
+                if (row == null)
+                {
+                    continue;
+                }
+                if (row.Category != category)
+                {
+                    continue;
+                }
+                ED_Window_Item item = new ED_Window_Item();
+                item.Key = Type_Item_Prefix + row.Type_Id;
+                item.Text = row.Type_Id + " · " + row.Type_Key + " · 实例 " + Count_Instances(row.Type_Id);
+                item.Enabled = true;
+                item.Command = On_Window_Type_Item;
+                items.Add(item);
+            }
+            return items.ToArray();
+        }
+
+        /// <summary>
+        /// 类型条目被点击——解析 `type.&lt;类型号&gt;` 后走选中类型出口。
+        /// </summary>
+        /// <param name="key">条目键。</param>
+        private void On_Window_Type_Item(string key)
+        {
+            if (key.StartsWith(Type_Item_Prefix, System.StringComparison.Ordinal) == false)
+            {
+                GD.PushWarning("类型条目 ｜ 键形态非法 ｜ " + key);
+                return;
+            }
+            int type_id;
+            if (int.TryParse(key.Substring(Type_Item_Prefix.Length), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out type_id) == false)
+            {
+                GD.PushWarning("类型条目 ｜ 类型号非法 ｜ " + key);
+                return;
+            }
+            On_Type_Selected(type_id);
+            Open_Param_Window(type_id);
+        }
+
+        /// <summary>
+        /// 打开类型参数窗口——次级窗口（键 `param.&lt;类型号&gt;`），内容为 <see cref="EDG_Param_Editor"/>。
+        /// 同键已开即前置（内容保留，不重建）。
+        /// </summary>
+        /// <param name="type_id">类型号。</param>
+        private void Open_Param_Window(int type_id)
+        {
+            Type_Row? row = _model.Get_Type(type_id);
+            if (row == null)
+            {
+                GD.PushWarning("参数窗口 ｜ 类型号未登记 ｜ " + type_id);
+                return;
+            }
+            string key = Param_Window_Prefix + type_id;
+            ED_Window_Spec spec = new ED_Window_Spec();
+            spec.Key = key;
+            spec.Title = "参数 · " + row.Type_Key;
+            spec.X = Param_Window_Default_X;
+            spec.Y = Param_Window_Default_Y;
+            spec.Width = Param_Window_Default_Width;
+            spec.Height = Param_Window_Default_Height;
+            spec.Items = System.Array.Empty<ED_Window_Item>();
+            EDG_Window? window = _windows.Open_Window(spec);
+            if (window == null)
+            {
+                return;
+            }
+            string content_path = "EDG_Window_Body/EDG_Window_Layout/EDG_Window_Items/EDG_Param_Editor";
+            if (window.HasNode(content_path) == true)
+            {
+                return;
+            }
+            EDG_Param_Editor editor = new EDG_Param_Editor();
+            editor.Name = "EDG_Param_Editor";
+            editor.Configure(_model, type_id, _edit);
+            window.Set_Content(editor);
+        }
+
+        /// <summary>
+        /// 统计某类型的摆放实例数——条目文本与冒烟共用同一份口径。
+        /// </summary>
+        /// <param name="type_id">类型号。</param>
+        /// <returns>实例数。</returns>
+        private int Count_Instances(int type_id)
+        {
+            int count = 0;
+            for (int index = 0; index < _model.Instance_Count; index = index + 1)
+            {
+                Instance_Row? probe = _model.Get_Instance(index);
+                if (probe == null)
+                {
+                    continue;
+                }
+                if (probe.Type_Id == type_id)
+                {
+                    count = count + 1;
+                }
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// 数模型里某类别的类型条数——冒烟期望值的独立算法。
+        /// </summary>
+        /// <param name="category">实体类别。</param>
+        /// <returns>类型条数。</returns>
+        private int Count_Type_Rows(Entity_Category category)
+        {
+            int count = 0;
+            for (int index = 0; index < _model.Type_Count; index = index + 1)
+            {
+                Type_Row? row = _model.Get_Type_At(index);
+                if (row != null && row.Category == category)
+                {
+                    count = count + 1;
+                }
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// 编辑模型变化——重传已开的类别窗口条目（壳不重建）。
+        /// </summary>
+        private void On_Model_Changed()
+        {
+            for (int i = 0; i < Left_Category_Keys.Length; i = i + 1)
+            {
+                string window_key = Window_Key_Prefix + Left_Category_Keys[i];
+                if (_windows.Has_Window(window_key) == false)
+                {
+                    continue;
+                }
+                Entity_Category category;
+                if (Try_Get_Category(Left_Category_Keys[i], out category) == false)
+                {
+                    continue;
+                }
+                _windows.Update_Window_Items(window_key, Build_Category_Items(category));
+            }
+        }
+
+        /// <summary>
+        /// 打开 setting 窗口——配置项条目（初始位形 / 主题 / 相机默认）+ 一键恢复默认设置。
+        /// </summary>
+        private void Open_Setting_Window()
+        {
+            ED_Window_Spec spec = new ED_Window_Spec();
+            spec.Key = Setting_Window_Key;
+            spec.Title = "设置";
+            spec.X = Window_Default_X;
+            spec.Y = Window_Default_Y;
+            spec.Width = Window_Default_Width;
+            spec.Height = Window_Default_Height;
+            ED_Window_Item[] items = new ED_Window_Item[4];
+            items[0] = Build_Setting_Item("initial_state", "初始位形：默认", null);
+            items[1] = Build_Setting_Item("theme", "主题：ch4-dark", null);
+            items[2] = Build_Setting_Item("camera_default", "相机默认：距离 500 · 俯仰 30° · 偏航 0°", null);
+            items[3] = Build_Setting_Item("reset_default", "恢复默认设置", On_Setting_Reset_Item);
+            spec.Items = items;
+            _windows.Open_Window(spec);
+        }
+
+        /// <summary>
+        /// 构造一个配置条目。
+        /// </summary>
+        /// <param name="key">条目键。</param>
+        /// <param name="text">显示文本。</param>
+        /// <param name="command">点击回调（null = 只读展示，点击无动作）。</param>
+        /// <returns>条目。</returns>
+        private static ED_Window_Item Build_Setting_Item(string key, string text, ED_Window_Content_Delegate? command)
+        {
+            ED_Window_Item item = new ED_Window_Item();
+            item.Key = key;
+            item.Text = text;
+            item.Enabled = true;
+            item.Command = command;
+            return item;
+        }
+
+        /// <summary>
+        /// 一键恢复默认设置——先收起全部窗口（关窗会写配置），再删配置文件并重读，已建窗口回默认位。
+        /// </summary>
+        /// <param name="key">条目键（未用）。</param>
+        private void On_Setting_Reset_Item(string key)
+        {
+            ED_Workspace? workspace = Workspace;
+            if (workspace == null)
+            {
+                GD.PushWarning("恢复默认设置 ｜ 工作区缺失");
+                return;
+            }
+            for (int i = 0; i < All_Window_Keys.Length; i = i + 1)
+            {
+                string window_key = All_Window_Keys[i];
+                if (_windows.Has_Window(window_key) == true)
+                {
+                    _windows.Close_Window(window_key);
+                }
+            }
+            I_File_IO io = workspace.Runtime.File_IO;
+            string? path = _config_path;
+            if (path == null)
+            {
+                path = ED_Editor_Config.Get_Default_Path(io);
+            }
+            if (io.Exists(path) == true)
+            {
+                io.Delete(path);
+            }
+            string last = path + io.Last_Suffix;
+            if (io.Exists(last) == true)
+            {
+                io.Delete(last);
+            }
+            _config.Load(io, _config_path);
+            for (int i = 0; i < All_Window_Keys.Length; i = i + 1)
+            {
+                EDG_Window? window = _windows.Get_Window(All_Window_Keys[i]);
+                if (window == null)
+                {
+                    continue;
+                }
+                ED_Window_Rect rect = new ED_Window_Rect();
+                rect.X = Window_Default_X;
+                rect.Y = Window_Default_Y;
+                rect.Width = Window_Default_Width;
+                rect.Height = Window_Default_Height;
+                window.Set_Window_Rect(rect);
+            }
+            GD.Print("设置 ｜ 已恢复默认设置");
+        }
+
+        /// <summary>
+        /// 冒烟·左列段——8 钮可开 · 类别窗口条目与该类别类型数一致 · 合计等于类型总数 ·
+        /// setting 窗 4 条 · 恢复默认后配置清零且窗口回默认位（K93 验收面）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Left(ref string detail)
+        {
+            ED_Workspace? workspace = Workspace;
+            if (workspace == null)
+            {
+                detail = detail + " ｜ 左列段工作区缺失";
+                return false;
+            }
+            bool pass = true;
+            if (_left.Is_Wired() == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 左列未接线";
+            }
+            I_File_IO io = workspace.Runtime.File_IO;
+            string smoke_path = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, "keel_editor", "smoke_left.txt");
+            ED_Editor_Config saved_config = _config;
+            string? saved_path = _config_path;
+            ED_Editor_Config left_config = new ED_Editor_Config();
+            left_config.Load(io, smoke_path);
+            _config = left_config;
+            _config_path = smoke_path;
+            _windows.Configure(_config, io);
+            // [段1] 8 钮逐个按下 → 8 个窗口全开 + 类别条目数一致
+            int total_items = 0;
+            for (int i = 0; i < EDG_Left_Column.Button_Keys.Length; i = i + 1)
+            {
+                string key = EDG_Left_Column.Button_Keys[i];
+                string window_key = Window_Key_Prefix + key;
+                if (key == Setting_Window_Key)
+                {
+                    window_key = Setting_Window_Key;
+                }
+                Button button = _left.GetNode<Button>("EDG_Left_Btn_" + key);
+                button.EmitSignal(BaseButton.SignalName.Pressed);
+                if (_windows.Has_Window(window_key) == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 按钮未开窗 " + key;
+                    continue;
+                }
+                EDG_Window? window = _windows.Get_Window(window_key);
+                if (window == null)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 窗口实例缺失 " + window_key;
+                    continue;
+                }
+                VBoxContainer box = window.GetNode<VBoxContainer>("EDG_Window_Body/EDG_Window_Layout/EDG_Window_Items");
+                int listed = box.GetChildCount();
+                if (key == Setting_Window_Key)
+                {
+                    if (listed != 4)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 设置窗条目 " + listed + "/4";
+                    }
+                    continue;
+                }
+                Entity_Category category;
+                if (Try_Get_Category(key, out category) == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 类别键未登记 " + key;
+                    continue;
+                }
+                int expected = Count_Type_Rows(category);
+                if (listed != expected)
+                {
+                    pass = false;
+                    detail = detail + " ｜ " + key + " 条目 " + listed + "/" + expected;
+                }
+                total_items = total_items + listed;
+            }
+            if (total_items != _model.Type_Count)
+            {
+                pass = false;
+                detail = detail + " ｜ 类型合计 " + total_items + "/" + _model.Type_Count;
+            }
+            // [段2] 恢复默认——先把一个窗口挪位并收起（写配置），再触发一键恢复
+            EDG_Window? moved_window = _windows.Get_Window("cat.breakable");
+            if (moved_window != null)
+            {
+                ED_Window_Rect moved = new ED_Window_Rect();
+                moved.X = 500;
+                moved.Y = 200;
+                moved.Width = 320;
+                moved.Height = 400;
+                moved_window.Set_Window_Rect(moved);
+                _windows.Close_Window("cat.breakable");
+            }
+            EDG_Window? setting_window = _windows.Get_Window(Setting_Window_Key);
+            if (setting_window == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 设置窗缺失";
+            }
+            else
+            {
+                VBoxContainer setting_box = setting_window.GetNode<VBoxContainer>("EDG_Window_Body/EDG_Window_Layout/EDG_Window_Items");
+                if (setting_box.GetChildCount() < 4)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 设置窗缺恢复条目";
+                }
+                else
+                {
+                    Button reset = setting_box.GetChild<Button>(3);
+                    reset.EmitSignal(BaseButton.SignalName.Pressed);
+                }
+            }
+            if (_config.Window_Rect_Count != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 恢复后配置仍有 " + _config.Window_Rect_Count + " 条";
+            }
+            if (io.Exists(smoke_path) == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 恢复后配置文件仍在";
+            }
+            for (int i = 0; i < All_Window_Keys.Length; i = i + 1)
+            {
+                EDG_Window? window = _windows.Get_Window(All_Window_Keys[i]);
+                if (window == null)
+                {
+                    continue;
+                }
+                if (window.Visible == true)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 恢复后窗口未收起 " + All_Window_Keys[i];
+                }
+            }
+            // [段3] 再按 breakable → 同键窗口回到默认位
+            Button breakable_button = _left.GetNode<Button>("EDG_Left_Btn_breakable");
+            breakable_button.EmitSignal(BaseButton.SignalName.Pressed);
+            EDG_Window? reopened = _windows.Get_Window("cat.breakable");
+            if (reopened == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 恢复后未能再开窗";
+            }
+            else
+            {
+                ED_Window_Rect got = reopened.Get_Window_Rect();
+                if (got.X != Window_Default_X || got.Y != Window_Default_Y)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 恢复后未回默认位 (" + got.X + "," + got.Y + ")";
+                }
+            }
+            GD.Print("editor_smoke_left ｜ 钮 " + EDG_Left_Column.Button_Keys.Length
+                + " ｜ 窗口 " + All_Window_Keys.Length
+                + " ｜ 条目 " + total_items
+                + " ｜ 设置 4 ｜ 恢复默认 " + (pass == true ? "PASS" : "FAIL") + detail);
+            _windows.Configure(saved_config, io);
+            _config = saved_config;
+            _config_path = saved_path;
+            string smoke_last = smoke_path + io.Last_Suffix;
+            if (io.Exists(smoke_path) == true)
+            {
+                io.Delete(smoke_path);
+            }
+            if (io.Exists(smoke_last) == true)
+            {
+                io.Delete(smoke_last);
+            }
+            return pass;
+        }
+
+        /// <summary>
+        /// 冒烟·参数段（K94）——类别窗口条目开参数窗口 · 行数 == 参数数 · 三形态齐备 ·
+        /// 保留字符录入即拒 · 临时副本上应用（不经编辑态）→ 重装读回往返一致。
+        /// 用独立冒烟配置路径与临时副本目录，不碰用户真实配置与仓库数据。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Param(ref string detail)
+        {
+            ED_Workspace? workspace = Workspace;
+            if (workspace == null)
+            {
+                detail = detail + " ｜ 参数段工作区缺失";
+                return false;
+            }
+            bool pass = true;
+            // [段1] 找一个四种类型字符齐备的类型（l / i / b / s）
+            int target_id = 0;
+            Entity_Category target_category = Entity_Category.Deco;
+            for (int index = 0; index < _model.Type_Count; index = index + 1)
+            {
+                Type_Row? probe = _model.Get_Type_At(index);
+                if (probe == null)
+                {
+                    continue;
+                }
+                bool has_l = false;
+                bool has_i = false;
+                bool has_b = false;
+                bool has_s = false;
+                for (int k = 0; k < probe.Params.Count; k = k + 1)
+                {
+                    string kind = probe.Params[k].Kind;
+                    if (string.Equals(kind, "l", System.StringComparison.Ordinal) == true)
+                    {
+                        has_l = true;
+                    }
+                    if (string.Equals(kind, "i", System.StringComparison.Ordinal) == true)
+                    {
+                        has_i = true;
+                    }
+                    if (string.Equals(kind, "b", System.StringComparison.Ordinal) == true)
+                    {
+                        has_b = true;
+                    }
+                    if (string.Equals(kind, "s", System.StringComparison.Ordinal) == true)
+                    {
+                        has_s = true;
+                    }
+                }
+                if (has_l == true && has_i == true && has_b == true && has_s == true)
+                {
+                    target_id = probe.Type_Id;
+                    target_category = probe.Category;
+                    break;
+                }
+            }
+            string category_key = string.Empty;
+            for (int i = 0; i < Left_Category_Keys.Length; i = i + 1)
+            {
+                Entity_Category probe_category;
+                if (Try_Get_Category(Left_Category_Keys[i], out probe_category) == true && probe_category == target_category)
+                {
+                    category_key = Left_Category_Keys[i];
+                    break;
+                }
+            }
+            if (target_id == 0 || category_key.Length == 0)
+            {
+                detail = detail + " ｜ 找不到四种类型字符齐备的类型";
+                return false;
+            }
+            // 独立冒烟配置路径——窗口位置落盘不碰用户真实配置
+            I_File_IO io = workspace.Runtime.File_IO;
+            ED_Editor_Config saved_config = _config;
+            string? saved_path = _config_path;
+            string smoke_path = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, "keel_editor", "smoke_param.txt");
+            ED_Editor_Config param_config = new ED_Editor_Config();
+            param_config.Load(io, smoke_path);
+            _config = param_config;
+            _config_path = smoke_path;
+            _windows.Configure(_config, io);
+            // [段2] 左列类别钮 → 类别窗口 → 类型条目 → 参数窗口
+            Button left_button = _left.GetNode<Button>("EDG_Left_Btn_" + category_key);
+            left_button.EmitSignal(BaseButton.SignalName.Pressed);
+            EDG_Window? category_window = _windows.Get_Window(Window_Key_Prefix + category_key);
+            int rows_expected = 0;
+            Type_Row? type_row = _model.Get_Type(target_id);
+            if (type_row != null)
+            {
+                rows_expected = type_row.Params.Count;
+            }
+            if (category_window == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 类别窗口未打开 " + category_key;
+            }
+            else
+            {
+                VBoxContainer category_items = category_window.GetNode<VBoxContainer>("EDG_Window_Body/EDG_Window_Layout/EDG_Window_Items");
+                string item_prefix = target_id + " · ";
+                bool clicked = false;
+                for (int i = 0; i < category_items.GetChildCount(); i = i + 1)
+                {
+                    Button item_button = category_items.GetChild<Button>(i);
+                    if (item_button.Text.StartsWith(item_prefix, System.StringComparison.Ordinal) == false)
+                    {
+                        continue;
+                    }
+                    item_button.EmitSignal(BaseButton.SignalName.Pressed);
+                    clicked = true;
+                    break;
+                }
+                if (clicked == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 类别窗口找不到类型条目 " + target_id;
+                }
+            }
+            EDG_Param_Editor? editor = null;
+            EDG_Window? param_window = _windows.Get_Window(Param_Window_Prefix + target_id);
+            if (param_window == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 参数窗口未打开 " + target_id;
+            }
+            else
+            {
+                editor = param_window.GetNodeOrNull<EDG_Param_Editor>("EDG_Window_Body/EDG_Window_Layout/EDG_Window_Items/EDG_Param_Editor");
+                if (editor == null)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 参数编辑器缺失";
+                }
+                else if (editor.Get_Row_Count() != rows_expected)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 参数行 " + editor.Get_Row_Count() + "/" + rows_expected;
+                }
+            }
+            // [段3] 三形态 + 录入即拒
+            int numeric_rows = 0;
+            int bool_rows = 0;
+            int text_rows = 0;
+            int form_bad = 0;
+            EDG_Param_Row? text_row = null;
+            if (editor != null)
+            {
+                for (int i = 0; i < editor.Get_Row_Count(); i = i + 1)
+                {
+                    EDG_Param_Row? row = editor.Get_Row(i);
+                    if (row == null)
+                    {
+                        continue;
+                    }
+                    string kind = row.Get_Param_Kind();
+                    if (string.Equals(kind, "b", System.StringComparison.Ordinal) == true)
+                    {
+                        bool_rows = bool_rows + 1;
+                        if (row.GetNodeOrNull<CheckBox>("EDG_Param_Input") == null)
+                        {
+                            form_bad = form_bad + 1;
+                        }
+                        continue;
+                    }
+                    if (row.GetNodeOrNull<LineEdit>("EDG_Param_Input") == null)
+                    {
+                        form_bad = form_bad + 1;
+                    }
+                    if (string.Equals(kind, "s", System.StringComparison.Ordinal) == true)
+                    {
+                        text_rows = text_rows + 1;
+                        if (text_row == null)
+                        {
+                            text_row = row;
+                        }
+                        continue;
+                    }
+                    numeric_rows = numeric_rows + 1;
+                }
+                if (form_bad > 0)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 形态不符 " + form_bad;
+                }
+                if (numeric_rows == 0 || bool_rows == 0 || text_rows == 0)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 三形态不齐 数值 " + numeric_rows + " 布尔 " + bool_rows + " 文本 " + text_rows;
+                }
+            }
+            if (text_row != null)
+            {
+                string before = text_row.Get_Value_Text();
+                LineEdit? input = text_row.GetNodeOrNull<LineEdit>("EDG_Param_Input");
+                if (input == null)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 文本行缺输入框";
+                }
+                else
+                {
+                    input.EmitSignal(LineEdit.SignalName.TextChanged, "bad:value");
+                    if (string.Equals(text_row.Get_Value_Text(), before, System.StringComparison.Ordinal) == false)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 保留字符未被拒";
+                    }
+                    if (string.Equals(input.Text, before, System.StringComparison.Ordinal) == false)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 输入框未回滚";
+                    }
+                }
+            }
+            else if (editor != null)
+            {
+                pass = false;
+                detail = detail + " ｜ 缺文本行";
+            }
+            // [段4] 临时副本应用——数据编辑不经编辑态；往返读回
+            string copy_dir = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, "keel_editor", "smoke_data");
+            io.Create_Directory(copy_dir);
+            string entity_copy = copy_dir + "/" + ED_Data_Locator.Entity_File_Name;
+            string deco_copy = copy_dir + "/" + ED_Data_Locator.Deco_File_Name;
+            io.Write_Durable(entity_copy, io.Read_Bytes(workspace.Data_Dir + "/" + ED_Data_Locator.Entity_File_Name));
+            io.Write_Durable(deco_copy, io.Read_Bytes(workspace.Data_Dir + "/" + ED_Data_Locator.Deco_File_Name));
+            // 地图是装载三包之一——不全拷会得到「地图不存在」的假失败
+            string map_copy = copy_dir + "/" + ED_Data_Locator.Map_File_Name;
+            io.Write_Durable(map_copy, io.Read_Bytes(workspace.Data_Dir + "/" + ED_Data_Locator.Map_File_Name));
+            ED_Workspace copy_workspace = ED_Workspace.Load_From(copy_dir);
+            if (copy_workspace.Loaded == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 副本装载失败 ｜ " + copy_workspace.Last_Error;
+            }
+            else
+            {
+                ED_Edit_Model copy_model = ED_Edit_Model.From(copy_workspace.Runtime.Entity_Set, copy_workspace.Runtime.Deco_Set);
+                EDG_Edit_Ctrl copy_edit = new EDG_Edit_Ctrl();
+                copy_edit.Configure(copy_model, _world, copy_workspace, _status);
+                string edit_key = string.Empty;
+                string edit_old = string.Empty;
+                Type_Row? copy_type = copy_model.Get_Type(target_id);
+                if (copy_type != null)
+                {
+                    for (int i = 0; i < copy_type.Params.Count; i = i + 1)
+                    {
+                        if (string.Equals(copy_type.Params[i].Kind, "l", System.StringComparison.Ordinal) == true)
+                        {
+                            edit_key = copy_type.Params[i].Key;
+                            edit_old = copy_type.Params[i].Value_Text;
+                            break;
+                        }
+                    }
+                }
+                long old_number = 0;
+                long.TryParse(edit_old, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out old_number);
+                long after_number = old_number + 1;
+                string new_value = after_number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (edit_key.Length == 0)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 副本找不到可改的 l 类参数";
+                }
+                else if (copy_edit.Get_Enabled() == true)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 副本控制器不应处于编辑态";
+                }
+                else
+                {
+                    ED_Edit_Result applied = copy_edit.Apply_Params(target_id, new string[] { edit_key }, new string[] { new_value });
+                    if (applied != ED_Edit_Result.Save_OK)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 应用失败 ｜ " + copy_edit.Get_Last_Message();
+                    }
+                    else
+                    {
+                        ED_Workspace reloaded = ED_Workspace.Load_From(copy_dir);
+                        if (reloaded.Loaded == false)
+                        {
+                            pass = false;
+                            detail = detail + " ｜ 重装失败 ｜ " + reloaded.Last_Error;
+                        }
+                        else
+                        {
+                            long got = reloaded.Runtime.Entity_Set.Get_Long(target_id, edit_key);
+                            if (got != after_number)
+                            {
+                                pass = false;
+                                detail = detail + " ｜ 重装读回 " + got + " / " + after_number;
+                            }
+                            string[] base_lines = ED_Set_Dump.Render(workspace).Split('\n');
+                            string[] new_lines = ED_Set_Dump.Render(reloaded).Split('\n');
+                            if (base_lines.Length != new_lines.Length)
+                            {
+                                pass = false;
+                                detail = detail + " ｜ 往返行数不符 " + new_lines.Length + "/" + base_lines.Length;
+                            }
+                            else
+                            {
+                                int diff_lines = 0;
+                                for (int i = 0; i < base_lines.Length; i = i + 1)
+                                {
+                                    if (string.Equals(base_lines[i], new_lines[i], System.StringComparison.Ordinal) == false)
+                                    {
+                                        diff_lines = diff_lines + 1;
+                                    }
+                                }
+                                if (diff_lines != 1)
+                                {
+                                    pass = false;
+                                    detail = detail + " ｜ 往返差异行数 " + diff_lines;
+                                }
+                            }
+                        }
+                        ED_Edit_Result rejected = copy_edit.Apply_Params(target_id, new string[] { edit_key }, new string[] { "abc" });
+                        if (rejected == ED_Edit_Result.Save_OK)
+                        {
+                            pass = false;
+                            detail = detail + " ｜ 非法值未被拒";
+                        }
+                        ED_Workspace after_negative = ED_Workspace.Load_From(copy_dir);
+                        if (after_negative.Loaded == true && after_negative.Runtime.Entity_Set.Get_Long(target_id, edit_key) != after_number)
+                        {
+                            pass = false;
+                            detail = detail + " ｜ 负例后值被改";
+                        }
+                    }
+                }
+                // 复原主视口（副本 Refresh_All 冲过世界）
+                _world.Set_Selected_Instance(_edit.Get_Selected_Instance());
+                _world.Refresh_Decos(_model);
+                _status.Refresh();
+            }
+            if (io.Directory_Exists(copy_dir) == true)
+            {
+                io.Delete_Directory(copy_dir);
+            }
+            // 复原配置与清理冒烟配置
+            _windows.Configure(saved_config, io);
+            _config = saved_config;
+            _config_path = saved_path;
+            if (io.Exists(smoke_path) == true)
+            {
+                io.Delete(smoke_path);
+            }
+            string smoke_last = smoke_path + io.Last_Suffix;
+            if (io.Exists(smoke_last) == true)
+            {
+                io.Delete(smoke_last);
+            }
+            GD.Print("editor_smoke_param ｜ 类型 " + target_id
+                + " ｜ 行 " + rows_expected
+                + " ｜ 数值 " + numeric_rows + " 布尔 " + bool_rows + " 文本 " + text_rows
+                + " ｜ 录入即拒 / 往返 " + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·窗口段——无限窗口机制验收面（K92）：同键单例 · 条目条数一致 · 回调挂接 · 关闭隐藏不销毁 · 位置跨重启恢复。
+        /// 用独立的冒烟配置路径，不碰用户真实配置；跑完即删。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Window(ref string detail)
+        {
+            ED_Workspace? workspace = Workspace;
+            if (workspace == null)
+            {
+                detail = detail + " ｜ 工作区缺失";
+                return false;
+            }
+            I_File_IO io = workspace.Runtime.File_IO;
+            string smoke_dir = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, "keel_editor");
+            string smoke_path = System.IO.Path.Combine(smoke_dir, "smoke_config.txt");
+            ED_Editor_Config smoke_config = new ED_Editor_Config();
+            smoke_config.Load(io, smoke_path);
+            _windows.Configure(smoke_config, io);
+            bool pass = true;
+            string key = "smoke.window";
+            bool clicked = false;
+            ED_Window_Item first = new ED_Window_Item();
+            first.Key = "first";
+            first.Text = "第一项";
+            first.Command = delegate (string item_key) { clicked = item_key == "first"; };
+            ED_Window_Item second = new ED_Window_Item();
+            second.Key = "second";
+            second.Text = "第二项";
+            second.Enabled = false;
+            ED_Window_Spec spec = new ED_Window_Spec();
+            spec.Key = key;
+            spec.Title = "冒烟窗口";
+            spec.X = 100;
+            spec.Y = 120;
+            spec.Width = 320;
+            spec.Height = 400;
+            spec.Items = new ED_Window_Item[] { first, second };
+            // [段1] 打开 + 同键单例 + 条目条数一致 + 回调挂接
+            EDG_Window? opened = _windows.Open_Window(spec);
+            if (opened == null)
+            {
+                detail = detail + " ｜ 窗口未打开";
+                _windows.Configure(_config, io);
+                return false;
+            }
+            if (_windows.Get_Window_Count() != 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 首开窗口数 " + _windows.Get_Window_Count();
+            }
+            EDG_Window? again = _windows.Open_Window(spec);
+            if (again != opened)
+            {
+                pass = false;
+                detail = detail + " ｜ 同键再开不是同一实例";
+            }
+            if (_windows.Get_Window_Count() != 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 同键再开后窗口数 " + _windows.Get_Window_Count();
+            }
+            VBoxContainer items_box = opened.GetNode<VBoxContainer>("EDG_Window_Body/EDG_Window_Layout/EDG_Window_Items");
+            if (items_box.GetChildCount() != spec.Items.Length)
+            {
+                pass = false;
+                detail = detail + " ｜ 条目条数 " + items_box.GetChildCount() + "/" + spec.Items.Length;
+            }
+            if (items_box.GetChildCount() > 0)
+            {
+                Button first_button = items_box.GetChild<Button>(0);
+                first_button.EmitSignal(Button.SignalName.Pressed);
+            }
+            if (clicked == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 条目回调未触发";
+            }
+            // [段2] 改位置 → 关闭（隐藏不销毁）→ 配置落盘
+            ED_Window_Rect moved = new ED_Window_Rect();
+            moved.X = 210;
+            moved.Y = 230;
+            moved.Width = 360;
+            moved.Height = 440;
+            opened.Set_Window_Rect(moved);
+            _windows.Close_Window(key);
+            if (opened.Visible == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 关闭后仍可见";
+            }
+            if (_windows.Get_Window_Count() != 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 关闭后窗口数 " + _windows.Get_Window_Count();
+            }
+            // [段3] 跨重启恢复——重读配置 + 全新注册表按配置重开窗口
+            ED_Editor_Config reloaded = new ED_Editor_Config();
+            reloaded.Load(io, smoke_path);
+            ED_Window_Rect restored;
+            if (reloaded.Try_Get_Window_Rect(key, out restored) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 配置未记录窗口位置";
+                restored = moved;
+            }
+            else if (restored.X != moved.X || restored.Y != moved.Y || restored.Width != moved.Width || restored.Height != moved.Height)
+            {
+                pass = false;
+                detail = detail + " ｜ 配置位置尺寸不符";
+            }
+            EDG_Window_Registry fresh = new EDG_Window_Registry();
+            AddChild(fresh);
+            fresh.Configure(reloaded, io);
+            EDG_Window? fresh_window = fresh.Open_Window(spec);
+            if (fresh_window == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 重启后窗口未打开";
+            }
+            else
+            {
+                ED_Window_Rect got = fresh_window.Get_Window_Rect();
+                if (got.X != moved.X || got.Y != moved.Y || got.Width != moved.Width || got.Height != moved.Height)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 重启后位置未恢复 (" + got.X + "," + got.Y + ")";
+                }
+            }
+            GD.Print("editor_smoke_window ｜ 窗口 " + _windows.Get_Window_Count()
+                + " ｜ 条目 " + items_box.GetChildCount()
+                + " ｜ 恢复 " + restored.X + "," + restored.Y
+                + " ｜ " + (pass == true ? "PASS" : "FAIL")
+                + (pass == true ? string.Empty : detail));
+            fresh.QueueFree();
+            _windows.Configure(_config, io);
+            if (io.Exists(smoke_path) == true)
+            {
+                io.Delete(smoke_path);
+            }
+            // [段4] 清理最后一致副本——冒烟不留痕（含原子覆写留下的 .last）
+            string smoke_last = smoke_path + io.Last_Suffix;
+            if (io.Exists(smoke_last) == true)
+            {
+                io.Delete(smoke_last);
+            }
             return pass;
         }
         /// <summary>
@@ -1006,10 +2129,6 @@ namespace Keel_Editor
                 return;
             }
             Control? target = null;
-            if (key == "types")
-            {
-                target = _types;
-            }
             if (key == "pick")
             {
                 target = _pick;
@@ -1073,23 +2192,23 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 按钮栏未接线";
             }
-            Button types_button = _top_bar.GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_types");
-            types_button.EmitSignal(BaseButton.SignalName.Toggled, false);
-            if (_types.Visible == true)
+            Button pick_button = _top_bar.GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_pick");
+            pick_button.EmitSignal(BaseButton.SignalName.Toggled, false);
+            if (_pick.Visible == true)
             {
                 pass = false;
-                detail = detail + " ｜ 类型面板未被按钮隐藏";
+                detail = detail + " ｜ 拾取区未被按钮隐藏";
             }
-            if (_top_bar.Get_Region_Pressed("types") == true)
+            if (_top_bar.Get_Region_Pressed("pick") == true)
             {
                 pass = false;
-                detail = detail + " ｜ 类型钮按下态未同步";
+                detail = detail + " ｜ 拾取钮按下态未同步";
             }
-            types_button.EmitSignal(BaseButton.SignalName.Toggled, true);
-            if (_types.Visible == false)
+            pick_button.EmitSignal(BaseButton.SignalName.Toggled, true);
+            if (_pick.Visible == false)
             {
                 pass = false;
-                detail = detail + " ｜ 类型面板未被按钮恢复";
+                detail = detail + " ｜ 拾取区未被按钮恢复";
             }
             Button edit_button = _top_bar.GetNode<Button>("Top_Bar_Box/EDG_Top_Edit");
             edit_button.EmitSignal(BaseButton.SignalName.Toggled, true);

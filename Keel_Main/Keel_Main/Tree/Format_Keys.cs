@@ -137,6 +137,10 @@
         /// </summary>
         public const string Kind_Console_Config = "Console_Config";
         /// <summary>
+        /// 载体种类：编辑器配置。
+        /// </summary>
+        public const string Kind_Editor_Config = "Editor_Config";
+        /// <summary>
         /// 标题名：日志条目段。
         /// </summary>
         public const string Title_Log = "Log";
@@ -156,6 +160,10 @@
         /// 标题名：console 配置段。
         /// </summary>
         public const string Title_Config = "Config";
+        /// <summary>
+        /// 标题名：编辑器窗口段——每个窗口一段（窗口键与位置尺寸）。
+        /// </summary>
+        public const string Title_Window = "Window";
         /// <summary>
         /// 标题名：会话结束段——应答块结束哨兵。
         /// </summary>

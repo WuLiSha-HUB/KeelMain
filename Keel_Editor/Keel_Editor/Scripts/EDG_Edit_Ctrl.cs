@@ -2,6 +2,8 @@
 using Keel_Editor_Core;
 using Keel_Main;
 using Instance_Row = Keel_Editor_Core.ED_Edit_Model.Instance_Row;
+using Param_Row = Keel_Editor_Core.ED_Edit_Model.Param_Row;
+using Type_Row = Keel_Editor_Core.ED_Edit_Model.Type_Row;
 
 namespace Keel_Editor
 {
@@ -32,11 +34,6 @@ namespace Keel_Editor
         /// 工作区——保存需要数据目录与 IO 通道。
         /// </summary>
         private ED_Workspace _workspace = null!;
-
-        /// <summary>
-        /// 类型面板——编辑后实例计数与列表要重建。
-        /// </summary>
-        private EDG_Region_Types _types = null!;
 
         /// <summary>
         /// 状态栏——实例数要跟着编辑变。
@@ -91,21 +88,28 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 装配控制器——模型、视口、面板、工作区各注入一份，此后不换。
+        /// 装配控制器——模型、视口、工作区、状态栏各注入一份，此后不换。
         /// </summary>
         /// <param name="model">编辑模型。</param>
         /// <param name="world">视口。</param>
         /// <param name="workspace">工作区（取其地图与保存通道）。</param>
-        /// <param name="types">类型面板。</param>
         /// <param name="status">状态栏。</param>
-        public void Configure(ED_Edit_Model model, EDG_World world, ED_Workspace workspace, EDG_Region_Types types, EDG_Region_Status status)
+        public void Configure(ED_Edit_Model model, EDG_World world, ED_Workspace workspace, EDG_Region_Status status)
         {
             _model = model;
             _world = world;
             _workspace = workspace;
             _map = workspace.Runtime.Map;
-            _types = types;
             _status = status;
+        }
+
+        /// <summary>
+        /// 模型变更事件——已开的类别窗口据此重传条目（不再直持面板对象）。
+        /// </summary>
+        public System.Action? Model_Changed
+        {
+            get;
+            set;
         }
 
         /// <summary>
@@ -352,13 +356,14 @@ namespace Keel_Editor
         {
             _selected_type = 0;
             Clear_Instance_Selection();
-            _types.Select_Type(0);
+            _world.Clear_Highlight();
             _last_message = "已清空选中";
             GD.Print(_last_message);
         }
 
         /// <summary>
         /// 保存两包——先实体后装饰物（后者实例类型号依赖前者类型表），任一失败即中止并出声。
+        /// 编辑态关时拒绝（编辑态只管视口操作；窗口内的数据编辑走 <see cref="Apply_Params"/>）。
         /// </summary>
         /// <returns>结果码。</returns>
         public ED_Edit_Result Save_Model()
@@ -369,6 +374,15 @@ namespace Keel_Editor
                 GD.PushWarning(_last_message);
                 return ED_Edit_Result.Save_Write_Failed;
             }
+            return Write_And_Refresh();
+        }
+
+        /// <summary>
+        /// 写回两包并刷新——`Save_Model` 与 <see cref="Apply_Params"/> 共用的写盘出口（不判编辑态）。
+        /// </summary>
+        /// <returns>结果码。</returns>
+        private ED_Edit_Result Write_And_Refresh()
+        {
             if (_workspace == null || _workspace.Loaded == false)
             {
                 string reason = "工作区缺失";
@@ -414,6 +428,116 @@ namespace Keel_Editor
         }
 
         /// <summary>
+        /// 应用参数值——统一路径：Core 模型改值 → 受影响面最小校验 → 落盘 → 视口重建。
+        /// 数据编辑与编辑态无关（编辑态只管视口操作）。任一步失败即回滚已改值并出声。
+        /// </summary>
+        /// <param name="type_id">类型号。</param>
+        /// <param name="keys">参数键数组。</param>
+        /// <param name="value_texts">值文本数组（与键一一对应）。</param>
+        /// <returns>结果码。</returns>
+        public ED_Edit_Result Apply_Params(int type_id, string[] keys, string[] value_texts)
+        {
+            if (_model == null)
+            {
+                _last_message = "应用参数失败 ｜ 编辑器未装配";
+                GD.PushWarning(_last_message);
+                return ED_Edit_Result.Edit_Rejected;
+            }
+            if (keys == null || value_texts == null || keys.Length != value_texts.Length)
+            {
+                _last_message = "应用参数失败 ｜ 键与值条数不符";
+                GD.PushWarning(_last_message);
+                return ED_Edit_Result.Edit_Rejected;
+            }
+            Type_Row? type = _model.Get_Type(type_id);
+            if (type == null)
+            {
+                _last_message = "应用参数失败 ｜ 类型号未登记 ｜ " + type_id;
+                GD.PushWarning(_last_message);
+                return ED_Edit_Result.Edit_Rejected;
+            }
+            string[] previous = new string[keys.Length];
+            string[] kinds = new string[keys.Length];
+            for (int i = 0; i < keys.Length; i = i + 1)
+            {
+                Param_Row? param = Find_Param(type, keys[i]);
+                if (param == null)
+                {
+                    _last_message = "应用参数失败 ｜ 参数不存在 ｜ " + keys[i];
+                    GD.PushWarning(_last_message);
+                    return ED_Edit_Result.Edit_Rejected;
+                }
+                previous[i] = param.Value_Text;
+                kinds[i] = param.Kind;
+            }
+            // [段1] Core 模型改值
+            for (int i = 0; i < keys.Length; i = i + 1)
+            {
+                ED_Edit_Result set = _model.Set_Param_Text(type_id, keys[i], kinds[i], value_texts[i]);
+                if (set != ED_Edit_Result.Edit_OK)
+                {
+                    _last_message = _model.Last_Error;
+                    GD.PushWarning("应用参数失败 ｜ " + _last_message);
+                    Roll_Back_Params(type_id, kinds, keys, previous, i);
+                    return set;
+                }
+            }
+            // [段2] 受影响面最小校验
+            string error;
+            if (_model.Validate_Type_Params(type_id, out error) == false)
+            {
+                _last_message = "应用参数失败 ｜ " + error;
+                GD.PushWarning(_last_message);
+                Roll_Back_Params(type_id, kinds, keys, previous, keys.Length);
+                return ED_Edit_Result.Edit_Rejected;
+            }
+            // [段3] 落盘（同一条写回链）+ 视口重建
+            ED_Edit_Result saved = Write_And_Refresh();
+            if (saved != ED_Edit_Result.Save_OK)
+            {
+                Roll_Back_Params(type_id, kinds, keys, previous, keys.Length);
+                return saved;
+            }
+            _last_message = "已应用参数 ｜ 类型 " + type_id + " ｜ " + keys.Length + " 项";
+            GD.Print(_last_message);
+            return saved;
+        }
+
+        /// <summary>
+        /// 按参数键在类型行内找参数——未命中返回 null。
+        /// </summary>
+        /// <param name="type">类型行。</param>
+        /// <param name="key">参数键。</param>
+        /// <returns>参数行；未命中为 null。</returns>
+        private static Param_Row? Find_Param(Type_Row type, string key)
+        {
+            for (int i = 0; i < type.Params.Count; i = i + 1)
+            {
+                if (string.Equals(type.Params[i].Key, key, System.StringComparison.Ordinal) == true)
+                {
+                    return type.Params[i];
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 回滚已改参数——前 count 项恢复为原值（失败分支同一条出口）。
+        /// </summary>
+        /// <param name="type_id">类型号。</param>
+        /// <param name="kinds">类型字符数组。</param>
+        /// <param name="keys">参数键数组。</param>
+        /// <param name="previous">原值文本数组。</param>
+        /// <param name="count">回滚前 count 项。</param>
+        private void Roll_Back_Params(int type_id, string[] kinds, string[] keys, string[] previous, int count)
+        {
+            for (int i = 0; i < count; i = i + 1)
+            {
+                _model.Set_Param_Text(type_id, keys[i], kinds[i], previous[i]);
+            }
+        }
+
+        /// <summary>
         /// 选中一个实例——同时清掉放置意图（单选模型二选一），并让类型面板取消选中。
         /// </summary>
         /// <param name="index">模型实例序号。</param>
@@ -421,7 +545,7 @@ namespace Keel_Editor
         {
             _selected_instance = index;
             _selected_type = 0;
-            _types.Select_Type(0);
+            _world.Clear_Highlight();
             bool visible = _world.Set_Selected_Instance(index);
             Instance_Row? probe = _model.Get_Instance(index);
             string text = "已选中 ｜ 实例 " + index;
@@ -465,14 +589,27 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 编辑后统一刷新——视口重放选中、面板与状态栏重算，三面同源不各算一份。
+        /// 编辑后统一刷新——视口重放选中、窗口条目与状态栏重算，两面同源不各算一份。
         /// </summary>
         private void Refresh_All()
         {
             _world.Set_Selected_Instance(_selected_instance);
             _world.Refresh_Decos(_model);
-            _types.Refresh();
+            Raise_Model_Changed();
             _status.Refresh();
+        }
+
+        /// <summary>
+        /// 报出模型变更——已开窗口据此重传条目（空订阅时不出声）。
+        /// </summary>
+        private void Raise_Model_Changed()
+        {
+            System.Action? handler = Model_Changed;
+            if (handler == null)
+            {
+                return;
+            }
+            handler();
         }
     }
 }

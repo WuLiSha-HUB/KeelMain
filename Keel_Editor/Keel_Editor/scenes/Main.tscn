@@ -2,13 +2,14 @@
 
 [ext_resource type="Script" uid="uid://cldrtdrdx0s2m" path="res://Scripts/EDG_Main.cs" id="1_main"]
 [ext_resource type="Script" uid="uid://6441ahema0dy" path="res://Scripts/EDG_World.cs" id="2_world"]
-[ext_resource type="Script" uid="uid://dy8omrnuxulsl" path="res://Scripts/EDG_Region_Types.cs" id="3_types"]
 [ext_resource type="Theme" uid="uid://cqbh5f04p5xyi" path="res://Themes/EDG_Theme.tres" id="4_theme"]
 [ext_resource type="Script" uid="uid://b7bku0gvmy6y1" path="res://Scripts/EDG_Region_Pick.cs" id="5_pick"]
 [ext_resource type="Script" uid="uid://bi7drljrlu16e" path="res://Scripts/EDG_Region_Status.cs" id="6_status"]
 [ext_resource type="Script" uid="uid://ovmykjjrov7c" path="res://Scripts/EDG_Region_Debug.cs" id="7_debug"]
 [ext_resource type="Script" uid="uid://cctftc8yf5syc" path="res://Scripts/EDG_Top_Bar.cs" id="8_top"]
 [ext_resource type="Script" uid="uid://bstqfcndb4xk5" path="res://Scripts/EDG_Region_Log.cs" id="9_log"]
+[ext_resource type="Script" path="res://Scripts/EDG_Window_Registry.cs" id="10_windows"]
+[ext_resource type="Script" path="res://Scripts/EDG_Left_Column.cs" id="11_left"]
 
 [node name="EDG_Main" type="Control" unique_id=300578288]
 layout_mode = 3
@@ -121,394 +122,63 @@ offset_top = -32.0
 grow_horizontal = 2
 grow_vertical = 0
 
-[node name="EDG_Region_Types" type="PanelContainer" parent="EDG_Frame/EDG_Frame_Left" unique_id=1109116380]
+[node name="EDG_Left_Column" type="VBoxContainer" parent="EDG_Frame/EDG_Frame_Left" unique_id=2026121530]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("3_types")
+theme_override_constants/separation = 4
+script = ExtResource("11_left")
 
-[node name="Types_Box" type="VBoxContainer" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types" unique_id=1678662521]
+[node name="EDG_Left_Btn_breakable" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121531]
 layout_mode = 2
-theme_override_constants/separation = 3
-
-[node name="EDG_Types_Title" type="Label" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=529769203]
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "类型"
-
-[node name="EDG_Types_Group_deco" type="Label" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1480158364]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "装饰物"
-
-[node name="EDG_Types_Row_deco_0" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=49606370]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_deco_1" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=2080181877]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_deco_2" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=2064325173]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_deco_3" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=2134183200]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_deco_4" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=2098415754]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_deco_5" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=402100245]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_deco_6" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=17369440]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_deco_7" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=161131624]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Group_breakable" type="Label" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=2072919365]
-layout_mode = 2
+custom_minimum_size = Vector2(0, 34)
 theme_override_font_sizes/font_size = 13
 text = "可破坏物"
 
-[node name="EDG_Types_Row_breakable_0" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=848931856]
-custom_minimum_size = Vector2(0, 22)
+[node name="EDG_Left_Btn_deco" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121532]
 layout_mode = 2
-toggle_mode = true
-text = "—"
+custom_minimum_size = Vector2(0, 34)
+theme_override_font_sizes/font_size = 13
+text = "装饰物"
 
-[node name="EDG_Types_Row_breakable_1" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1610526325]
-custom_minimum_size = Vector2(0, 22)
+[node name="EDG_Left_Btn_pawn" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121533]
 layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_breakable_2" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1591552157]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_breakable_3" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1633360701]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_breakable_4" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=719182706]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_breakable_5" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=2146942141]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_breakable_6" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=392529425]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_breakable_7" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1672270472]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Group_pawn" type="Label" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1911061023]
-layout_mode = 2
+custom_minimum_size = Vector2(0, 34)
 theme_override_font_sizes/font_size = 13
 text = "可控单位"
 
-[node name="EDG_Types_Row_pawn_0" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=808964651]
-custom_minimum_size = Vector2(0, 22)
+[node name="EDG_Left_Btn_projectile" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121534]
 layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_pawn_1" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=48061823]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_pawn_2" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1501865123]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_pawn_3" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1117611182]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_pawn_4" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=2100341754]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_pawn_5" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=720753133]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_pawn_6" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=536238899]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_pawn_7" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1648004479]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Group_projectile" type="Label" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=154682847]
-layout_mode = 2
+custom_minimum_size = Vector2(0, 34)
 theme_override_font_sizes/font_size = 13
 text = "投射物"
 
-[node name="EDG_Types_Row_projectile_0" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1085833092]
-custom_minimum_size = Vector2(0, 22)
+[node name="EDG_Left_Btn_item" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121535]
 layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_projectile_1" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=497255146]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_projectile_2" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=974778610]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_projectile_3" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=29922468]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_projectile_4" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=805901705]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_projectile_5" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1219648391]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_projectile_6" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1994718085]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_projectile_7" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=551679427]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Group_item" type="Label" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=944599360]
-layout_mode = 2
+custom_minimum_size = Vector2(0, 34)
 theme_override_font_sizes/font_size = 13
 text = "物品"
 
-[node name="EDG_Types_Row_item_0" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=754874755]
-custom_minimum_size = Vector2(0, 22)
+[node name="EDG_Left_Btn_skill" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121536]
 layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_item_1" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=245352165]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_item_2" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1658961228]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_item_3" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1688199347]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_item_4" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=2109665606]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_item_5" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=61596398]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_item_6" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1396223047]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_item_7" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1838169849]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Group_skill" type="Label" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1508201986]
-layout_mode = 2
+custom_minimum_size = Vector2(0, 34)
 theme_override_font_sizes/font_size = 13
 text = "技能"
 
-[node name="EDG_Types_Row_skill_0" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1108154240]
-custom_minimum_size = Vector2(0, 22)
+[node name="EDG_Left_Btn_buff" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121537]
 layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_skill_1" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1394620302]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_skill_2" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=544791976]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_skill_3" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1148017318]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_skill_4" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1909102657]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_skill_5" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=951591455]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_skill_6" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1505315607]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_skill_7" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=133394828]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Group_buff" type="Label" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1179597427]
-layout_mode = 2
+custom_minimum_size = Vector2(0, 34)
 theme_override_font_sizes/font_size = 13
 text = "增益"
 
-[node name="EDG_Types_Row_buff_0" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1973965804]
-custom_minimum_size = Vector2(0, 22)
+[node name="EDG_Left_Btn_setting" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121538]
 layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_buff_1" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=136504407]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_buff_2" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=400906862]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_buff_3" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=815180129]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_buff_4" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1541112705]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_buff_5" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=1669494560]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_buff_6" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=985771453]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
-
-[node name="EDG_Types_Row_buff_7" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Region_Types/Types_Box" unique_id=297570883]
-custom_minimum_size = Vector2(0, 22)
-layout_mode = 2
-toggle_mode = true
-text = "—"
+custom_minimum_size = Vector2(0, 34)
+theme_override_font_sizes/font_size = 13
+text = "设置"
 
 [node name="EDG_Region_Pick" type="PanelContainer" parent="EDG_Frame/EDG_Frame_Bottom" unique_id=380512063]
 layout_mode = 1
@@ -646,13 +316,6 @@ toggle_mode = true
 button_pressed = true
 text = "视口"
 
-[node name="EDG_Top_Toggle_types" type="Button" parent="EDG_Frame/EDG_Frame_Top/EDG_Top_Bar/Top_Bar_Box" unique_id=1937205584]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-toggle_mode = true
-button_pressed = true
-text = "类型"
-
 [node name="EDG_Top_Toggle_pick" type="Button" parent="EDG_Frame/EDG_Frame_Top/EDG_Top_Bar/Top_Bar_Box" unique_id=1937205585]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
@@ -690,3 +353,6 @@ text = "编辑态 关"
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
 text = "保存"
+
+[node name="EDG_Window_Registry" type="Node" parent="." unique_id=2026121521]
+script = ExtResource("10_windows")

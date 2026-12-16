@@ -38,9 +38,9 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 区域键表——六个区域，顺序与节点名后缀一致（`EDG_Top_Toggle_<键首字母大写>`）。
+        /// 区域键表——五个区域（`types` 已随类型面板退役，K93），顺序与节点名后缀一致（`EDG_Top_Toggle_<键>`）。
         /// </summary>
-        public static readonly string[] Region_Keys = { "world", "types", "pick", "debug", "status", "log" };
+        public static readonly string[] Region_Keys = { "world", "pick", "debug", "status", "log" };
 
         /// <summary>
         /// 区域开关按钮——线性索引与 <see cref="Region_Keys"/> 对齐。
@@ -64,17 +64,15 @@ namespace Keel_Editor
         {
             _region_buttons = new Button[Region_Keys.Length];
             _region_buttons[0] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_world");
-            _region_buttons[1] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_types");
-            _region_buttons[2] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_pick");
-            _region_buttons[3] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_debug");
-            _region_buttons[4] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_status");
-            _region_buttons[5] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_log");
+            _region_buttons[1] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_pick");
+            _region_buttons[2] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_debug");
+            _region_buttons[3] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_status");
+            _region_buttons[4] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_log");
             _region_buttons[0].Toggled += On_World_Toggled;
-            _region_buttons[1].Toggled += On_Types_Toggled;
-            _region_buttons[2].Toggled += On_Pick_Toggled;
-            _region_buttons[3].Toggled += On_Debug_Toggled;
-            _region_buttons[4].Toggled += On_Status_Toggled;
-            _region_buttons[5].Toggled += On_Log_Toggled;
+            _region_buttons[1].Toggled += On_Pick_Toggled;
+            _region_buttons[2].Toggled += On_Debug_Toggled;
+            _region_buttons[3].Toggled += On_Status_Toggled;
+            _region_buttons[4].Toggled += On_Log_Toggled;
             _edit_button = GetNode<Button>("Top_Bar_Box/EDG_Top_Edit");
             _edit_button.Toggled += On_Edit_Toggled;
             Button save = GetNode<Button>("Top_Bar_Box/EDG_Top_Save");
@@ -89,15 +87,6 @@ namespace Keel_Editor
         private void On_World_Toggled(bool pressed)
         {
             Raise_Region("world", pressed);
-        }
-
-        /// <summary>
-        /// 类型面板开关被点击。
-        /// </summary>
-        /// <param name="pressed">true = 显示。</param>
-        private void On_Types_Toggled(bool pressed)
-        {
-            Raise_Region("types", pressed);
         }
 
         /// <summary>

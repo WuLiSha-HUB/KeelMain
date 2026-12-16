@@ -1,0 +1,39 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Scripts/EDG_Window.cs" id="1_window"]
+[ext_resource type="Theme" uid="uid://cqbh5f04p5xyi" path="res://Themes/EDG_Theme.tres" id="2_theme"]
+
+[node name="EDG_Window" type="Window"]
+title = "窗口"
+size = Vector2i(320, 420)
+borderless = true
+theme = ExtResource("2_theme")
+script = ExtResource("1_window")
+
+[node name="EDG_Window_Body" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="EDG_Window_Layout" type="VBoxContainer" parent="EDG_Window_Body"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="EDG_Window_Title_Bar" type="HBoxContainer" parent="EDG_Window_Body/EDG_Window_Layout"]
+layout_mode = 2
+
+[node name="EDG_Window_Title" type="Label" parent="EDG_Window_Body/EDG_Window_Layout/EDG_Window_Title_Bar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "窗口"
+
+[node name="EDG_Window_Close" type="Button" parent="EDG_Window_Body/EDG_Window_Layout/EDG_Window_Title_Bar"]
+layout_mode = 2
+text = "×"
+
+[node name="EDG_Window_Items" type="VBoxContainer" parent="EDG_Window_Body/EDG_Window_Layout"]
+layout_mode = 2
+size_flags_vertical = 3

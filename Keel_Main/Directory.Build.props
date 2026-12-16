@@ -6,7 +6,7 @@
 
   <PropertyGroup>
     <!-- 内核 + 运行环境 + 全部系统模块同版本：一起发布、一起验收 -->
-    <Version>0.35.0</Version>
+    <Version>0.36.0</Version>
   </PropertyGroup>
 
 </Project>

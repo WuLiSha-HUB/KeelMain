@@ -911,14 +911,14 @@ namespace Keel_Editor_Core
         }
 
         /// <summary>
-        /// 新增或更新参数——键合法性与类型字符匹配在此一处校验。
+        /// 新增或更新参数——键合法性 · 类型字符匹配 · 值按类型字符可解析，全在此一处校验。
         /// </summary>
         /// <param name="type_id">类型号。</param>
         /// <param name="key">参数键。</param>
         /// <param name="kind">类型字符。</param>
         /// <param name="value_text">值的文本形态。</param>
         /// <returns>结果码。</returns>
-        private ED_Edit_Result Set_Param_Text(int type_id, string key, string kind, string value_text)
+        public ED_Edit_Result Set_Param_Text(int type_id, string key, string kind, string value_text)
         {
             Type_Row? row = Get_Type(type_id);
             if (row == null)
@@ -928,6 +928,10 @@ namespace Keel_Editor_Core
             if (Is_Valid_Key(key) == false)
             {
                 return Reject("设参数失败 ｜ 参数键非法 ｜ key=" + key);
+            }
+            if (Is_Valid_Param_Value(kind, value_text) == false)
+            {
+                return Reject("设参数失败 ｜ 参数值非法 ｜ key=" + key + " ｜ kind=" + kind + " ｜ value=" + value_text);
             }
             for (int i = 0; i < row.Params.Count; i = i + 1)
             {
@@ -948,6 +952,118 @@ namespace Keel_Editor_Core
             param.Value_Text = value_text;
             row.Params.Add(param);
             return Accept();
+        }
+
+        /// <summary>
+        /// 参数值合法性——按类型字符校验（`l` long · `i` int · `b` true/false · `s` 不含保留字符）。
+        /// 录入即拒（GUI）与应用（Core）共用这一个判据，不各写一份。
+        /// </summary>
+        /// <param name="kind">类型字符。</param>
+        /// <param name="value">值的文本形态。</param>
+        /// <returns>合法返回 true。</returns>
+        public static bool Is_Valid_Param_Value(string kind, string value)
+        {
+            if (value == null)
+            {
+                return false;
+            }
+            if (string.Equals(kind, "l", StringComparison.Ordinal) == true)
+            {
+                long parsed;
+                return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed);
+            }
+            if (string.Equals(kind, "i", StringComparison.Ordinal) == true)
+            {
+                int parsed;
+                return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed);
+            }
+            if (string.Equals(kind, "b", StringComparison.Ordinal) == true)
+            {
+                if (string.Equals(value, "true", StringComparison.Ordinal) == true)
+                {
+                    return true;
+                }
+                return string.Equals(value, "false", StringComparison.Ordinal) == true;
+            }
+            if (string.Equals(kind, "s", StringComparison.Ordinal) == true)
+            {
+                return Has_Reserved_Char(value) == false;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 文本含序列化保留字符——`:` `|` `#` `&lt;` `&gt;` 与换行族（值面保留字符）。
+        /// </summary>
+        /// <param name="value">待检文本。</param>
+        /// <returns>含保留字符返回 true。</returns>
+        private static bool Has_Reserved_Char(string value)
+        {
+            for (int i = 0; i < value.Length; i = i + 1)
+            {
+                char c = value[i];
+                if (c == ':' || c == '|' || c == '#' || c == '<' || c == '>' || c == '\n' || c == '\r')
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 受影响面最小校验——单个类型：参数值按类型字符可解析 · 引用型参数目标存在且类别匹配。
+        /// 全量十三条留保存链（`ED_Set_Writer`）一次性执行（`docs/editor.md` §13.3）。
+        /// </summary>
+        /// <param name="type_id">类型号。</param>
+        /// <param name="error">失败原因；通过时为空串。</param>
+        /// <returns>通过返回 true。</returns>
+        public bool Validate_Type_Params(int type_id, out string error)
+        {
+            error = string.Empty;
+            Type_Row? row = Get_Type(type_id);
+            if (row == null)
+            {
+                error = "类型号未登记 ｜ " + type_id.ToString(CultureInfo.InvariantCulture);
+                return false;
+            }
+            for (int i = 0; i < row.Params.Count; i = i + 1)
+            {
+                Param_Row param = row.Params[i];
+                if (Is_Valid_Param_Value(param.Kind, param.Value_Text) == false)
+                {
+                    error = "参数值非法 ｜ " + param.Key + " ｜ kind=" + param.Kind + " ｜ value=" + param.Value_Text;
+                    return false;
+                }
+                bool is_buff_ref = string.Equals(param.Key, "grant_buff", StringComparison.Ordinal) == true;
+                bool is_skill_ref = string.Equals(param.Key, "grant_skill", StringComparison.Ordinal) == true;
+                if (is_buff_ref == false && is_skill_ref == false)
+                {
+                    continue;
+                }
+                int target_id;
+                if (int.TryParse(param.Value_Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out target_id) == false)
+                {
+                    error = "引用参数值非整数 ｜ " + param.Key + " ｜ " + param.Value_Text;
+                    return false;
+                }
+                Type_Row? target = Get_Type(target_id);
+                if (target == null)
+                {
+                    error = "引用类型不存在 ｜ " + param.Key + " ｜ " + target_id.ToString(CultureInfo.InvariantCulture);
+                    return false;
+                }
+                Entity_Category expected = Entity_Category.Skill;
+                if (is_buff_ref == true)
+                {
+                    expected = Entity_Category.Buff;
+                }
+                if (target.Category != expected)
+                {
+                    error = "引用类别不符 ｜ " + param.Key + " ｜ " + target.Type_Key;
+                    return false;
+                }
+            }
+            return true;
         }
 
         /// <summary>
