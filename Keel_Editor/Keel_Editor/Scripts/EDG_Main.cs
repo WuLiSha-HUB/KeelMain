@@ -27,13 +27,34 @@ namespace Keel_Editor
         private EDG_World _world = null!;
 
         /// <summary>
+        /// 轨道相机——手势与四参状态归它，冒烟断言经它读数（K95）。
+        /// </summary>
+        private EDG_Camera_Orbit _orbit = null!;
+
+        /// <summary>
         /// 最近一次高亮的命中实例数（0 = 无高亮）——冒烟断言读它，与面板统计独立计算。
         /// </summary>
         private int _last_highlight_count;
         /// <summary>
-        /// debug 区域——三层勾选的唯一界面入口，变更经本类转给视口。
+        /// 视口下缘勾选条——四层勾选的唯一界面入口，变更经本类转给视口（K96）。
         /// </summary>
-        private EDG_Region_Debug _debug = null!;
+        private EDG_View_Toggle_Bar _toggle_bar = null!;
+        /// <summary>
+        /// 视口上缘模式条——按模式注册表列按钮，点击切换模式（K96）。
+        /// </summary>
+        private EDG_View_Mode_Bar _mode_bar = null!;
+        /// <summary>
+        /// 模式注册表——本期只有「镜头」一条（K96）。
+        /// </summary>
+        private ED_Mode_Registry _mode_registry = null!;
+        /// <summary>
+        /// 自绘浮层——勾选项悬停说明的显示面（K96）。
+        /// </summary>
+        private EDG_Tip _tip = null!;
+        /// <summary>
+        /// 模式功能窗——镜头模式显示相机四参并复位（K96）。
+        /// </summary>
+        private EDG_Page_Mode _page_mode = null!;
         /// <summary>
         /// 编辑模型——GUI 侧唯一可写副本，三个读面都以它为准。
         /// </summary>
@@ -51,9 +72,13 @@ namespace Keel_Editor
         /// </summary>
         private EDG_Region_Status _status = null!;
         /// <summary>
-        /// 日志区——过程与缺失的留痕（装载 / 缺失资产 / 编辑动作 / 保存），默认隐藏。
+        /// Log 页——过程与缺失的留痕（装载 / 缺失资产 / 编辑动作 / 保存）；页签默认激活「模式」页。
         /// </summary>
-        private EDG_Region_Log _log = null!;
+        private EDG_Page_Log _log = null!;
+        /// <summary>
+        /// 右侧页签容器——Log / 模式两页的显隐与角标（K97）。
+        /// </summary>
+        private EDG_Right_Tabs _right_tabs = null!;
 
         /// <summary>
         /// 编辑器配置——窗口位置尺寸落盘面（K92）。
@@ -90,6 +115,7 @@ namespace Keel_Editor
             }
             _model = ED_Edit_Model.From(Workspace.Runtime.Entity_Set, Workspace.Runtime.Deco_Set);
             _world = GetNode<EDG_World>("EDG_World");
+            _orbit = GetNode<EDG_Camera_Orbit>("EDG_World/EDG_World_Camera");
             _world.Configure(Workspace, _model);
             _left = GetNode<EDG_Left_Column>("EDG_Frame/EDG_Frame_Left/EDG_Left_Column");
             _left.Category_Pressed += On_Category_Pressed;
@@ -97,8 +123,21 @@ namespace Keel_Editor
             _pick.Bind_World(_world);
             _status = GetNode<EDG_Region_Status>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Status");
             _status.Bind_Data(Workspace, _model);
-            _debug = GetNode<EDG_Region_Debug>("EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar/EDG_Region_Debug");
-            _debug.Layers_Changed += On_Debug_Layers_Changed;
+            if (Workspace.Loaded == false)
+            {
+                _status.Set_Error("装载失败 ｜ " + Workspace.Last_Error);
+            }
+            _mode_bar = GetNode<EDG_View_Mode_Bar>("EDG_Frame/EDG_Frame_View/EDG_View_Mode_Bar");
+            _mode_registry = ED_Mode_Registry.Create_Default();
+            _mode_bar.Bind_Registry(_mode_registry);
+            _mode_bar.Mode_Selected += On_Mode_Selected;
+            _toggle_bar = GetNode<EDG_View_Toggle_Bar>("EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar");
+            _toggle_bar.Layers_Changed += On_Debug_Layers_Changed;
+            _tip = GetNode<EDG_Tip>("EDG_Tip");
+            _toggle_bar.Tip = _tip;
+            _page_mode = GetNode<EDG_Page_Mode>("EDG_Frame/EDG_Frame_Right/EDG_Page_Mode");
+            _page_mode.Bind_Camera(_orbit);
+            On_Mode_Selected("camera");
             _edit = new EDG_Edit_Ctrl();
             _edit.Configure(_model, _world, Workspace, _status);
             _edit.Model_Changed += On_Model_Changed;
@@ -106,11 +145,13 @@ namespace Keel_Editor
             _world.Instance_Clicked += On_Instance_Clicked;
             _world.Cell_Drag_End += On_Cell_Drag_End;
             _top_bar = GetNode<EDG_Top_Bar>("EDG_Frame/EDG_Frame_Top/EDG_Top_Bar");
-            _top_bar.Region_Toggled += On_Region_Toggled;
             _top_bar.Save_Pressed += On_Save_Pressed;
             _top_bar.Edit_Toggled += On_Edit_Toggled;
-            _log = GetNode<EDG_Region_Log>("EDG_Frame/EDG_Frame_Right/EDG_Region_Log");
+            _log = GetNode<EDG_Page_Log>("EDG_Frame/EDG_Frame_Right/EDG_Page_Log");
             _log.Bind_Data(Workspace, _model);
+            _right_tabs = GetNode<EDG_Right_Tabs>("EDG_Frame/EDG_Frame_Right/EDG_Right_Tabs");
+            _right_tabs.Page_Selected += On_Page_Selected;
+            _right_tabs.Set_Active("mode");
             _config = new ED_Editor_Config();
             _config.Load(Workspace.Runtime.File_IO);
             if (_config.Last_Error.Length > 0)
@@ -127,12 +168,17 @@ namespace Keel_Editor
             _top_bar.Set_Edit_Enabled(_edit.Get_Enabled());
             if (Has_User_Arg("--editor-debug") == true)
             {
-                _debug.Set_Layers(true, true, true, true);
+                _toggle_bar.Set_Layers(true, true, true, true);
                 On_Debug_Layers_Changed();
             }
             if (Has_User_Arg("--editor-log-open") == true)
             {
-                Toggle_Region("log", true);
+                _right_tabs.Set_Active("log");
+            }
+            if (Has_User_Arg("--editor-probe") == true)
+            {
+                Run_Probe();
+                return;
             }
             if (Has_User_Arg("--editor-smoke") == true)
             {
@@ -249,33 +295,56 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 取消后仍有高亮 " + _last_highlight_count;
             }
-            Vector3 origin = _world.Get_Camera_Position();
-            _world.Pan_By_Keys(false, true, false, false, 0.05f);
-            Vector3 after_wasd = _world.Get_Camera_Position();
-            float wasd_moved = after_wasd.DistanceTo(origin);
-            if (wasd_moved <= 0.0001f)
+            Vector3 origin = _orbit.Get_Camera_Position();
+            ED_Camera_State state_before = _orbit.Get_State();
+            _orbit.Begin_Drag(MouseButton.Right, false);
+            _orbit.Drag(new Vector2(20.0f, 0.0f));
+            _orbit.End_Drag();
+            ED_Camera_State state_pan = _orbit.Get_State();
+            if (state_pan.Focus_X == state_before.Focus_X && state_pan.Focus_Y == state_before.Focus_Y)
             {
                 pass = false;
-                detail = detail + " ｜ WASD 未移动";
+                detail = detail + " ｜ 右键平移未移动焦点";
             }
-            _world.Begin_Drag();
-            _world.Drag(new Vector2(20.0f, 0.0f));
-            _world.End_Drag();
-            Vector3 after_drag = _world.Get_Camera_Position();
-            float drag_moved = after_drag.DistanceTo(after_wasd);
-            if (drag_moved <= 0.0001f)
+            Vector3 after_pan = _orbit.Get_Camera_Position();
+            float pan_moved = after_pan.DistanceTo(origin);
+            if (pan_moved <= 0.0001f)
             {
                 pass = false;
-                detail = detail + " ｜ 拖拽未移动";
+                detail = detail + " ｜ 右键平移未移动相机";
             }
-            _world.Zoom(_world.Get_Zoom_Step());
-            Vector3 after_zoom = _world.Get_Camera_Position();
-            float zoom_moved = after_zoom.DistanceTo(after_drag);
+            _orbit.Zoom_By_Wheel(1);
+            ED_Camera_State state_zoom = _orbit.Get_State();
+            if (state_zoom.Distance >= state_pan.Distance)
+            {
+                pass = false;
+                detail = detail + " ｜ 滚轮未拉近";
+            }
+            Vector3 after_zoom = _orbit.Get_Camera_Position();
+            float zoom_moved = after_zoom.DistanceTo(after_pan);
             if (zoom_moved <= 0.0001f)
             {
                 pass = false;
-                detail = detail + " ｜ 缩放未移动";
+                detail = detail + " ｜ 滚轮缩放未移动相机";
             }
+            _orbit.Begin_Drag(MouseButton.Right, true);
+            _orbit.Drag(new Vector2(10.0f, 0.0f));
+            _orbit.End_Drag();
+            ED_Camera_State state_rotate = _orbit.Get_State();
+            if (state_rotate.Yaw == state_zoom.Yaw)
+            {
+                pass = false;
+                detail = detail + " ｜ 旋转未改偏航";
+            }
+            ED_Camera_State clamped = ED_Camera_State.Create_Default(0, 0);
+            clamped.Pitch = ED_Camera_State.Pitch_Max + 1;
+            _orbit.Set_State(clamped);
+            if (_orbit.Get_State().Pitch != ED_Camera_State.Pitch_Max)
+            {
+                pass = false;
+                detail = detail + " ｜ 俯仰未钳制";
+            }
+            _orbit.Set_State(ED_Camera_State.Create_Default(0, 0));
             int target_x = map.Size_X / 2;
             int target_y = map.Size_Y / 2;
             Vector2 target_screen = _world.Get_Screen_Position(_world.Get_World_Of_Cell(target_x, target_y));
@@ -365,7 +434,7 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ debug 层默认应为关";
             }
-            _debug.Set_Layers(true, true, true, true);
+            _toggle_bar.Set_Layers(true, true, true, true);
             On_Debug_Layers_Changed();
             (bool db1, bool dr1, bool dh1, bool dp1) = _world.Get_Debug_Visible();
             if (db1 == false || dr1 == false || dh1 == false || dp1 == false)
@@ -424,7 +493,7 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 半径与高度同色（软硬未分色）";
             }
-            _debug.Set_Layers(true, false, false, false);
+            _toggle_bar.Set_Layers(true, false, false, false);
             On_Debug_Layers_Changed();
             (bool db2, bool dr2, bool dh2, bool dp2) = _world.Get_Debug_Visible();
             if (db2 == false || dr2 == true || dh2 == true || dp2 == true)
@@ -432,7 +501,7 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 分层开关不独立";
             }
-            _debug.Set_Layers(false, false, false, false);
+            _toggle_bar.Set_Layers(false, false, false, false);
             On_Debug_Layers_Changed();
             (bool db3, bool dr3, bool dh3, bool dp3) = _world.Get_Debug_Visible();
             if (db3 == true || dr3 == true || dh3 == true || dp3 == true)
@@ -440,47 +509,79 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 全关后仍有层可见";
             }
-            (bool ub, bool ur, bool uh, bool up) = _debug.Get_Layers();
+            (bool ub, bool ur, bool uh, bool up) = _toggle_bar.Get_Layers();
             if (ub == true || ur == true || uh == true || up == true)
             {
                 pass = false;
                 detail = detail + " ｜ 界面勾选未随视口复位";
             }
-            if (Run_Smoke_Bar(ref detail) == false)
+            bool body_pass = pass;
+            string assembly = string.Empty;
+            int seg_total = 0;
+            int seg_pass = 0;
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "镜头拾取", body_pass);
+            bool seg_bar = Run_Smoke_Bar(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "按钮栏", seg_bar);
+            if (seg_bar == false)
             {
                 pass = false;
                 detail = detail + " ｜ 按钮栏段未通过";
             }
-            if (Run_Smoke_Edit(ref detail) == false)
+            bool seg_edit = Run_Smoke_Edit(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "编辑", seg_edit);
+            if (seg_edit == false)
             {
                 pass = false;
                 detail = detail + " ｜ 编辑段未通过";
             }
-            if (Run_Smoke_Log(ref detail) == false)
-            {
-                pass = false;
-                detail = detail + " ｜ 日志段未通过";
-            }
-            if (Run_Smoke_Frame(ref detail) == false)
+            bool seg_frame = Run_Smoke_Frame(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "五区", seg_frame);
+            if (seg_frame == false)
             {
                 pass = false;
                 detail = detail + " ｜ 骨架段未通过";
             }
-            if (Run_Smoke_Window(ref detail) == false)
+            bool seg_window = Run_Smoke_Window(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "窗口", seg_window);
+            if (seg_window == false)
             {
                 pass = false;
                 detail = detail + " ｜ 窗口段未通过";
             }
-            if (Run_Smoke_Left(ref detail) == false)
+            bool seg_left = Run_Smoke_Left(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "左列", seg_left);
+            if (seg_left == false)
             {
                 pass = false;
                 detail = detail + " ｜ 左列段未通过";
             }
-            if (Run_Smoke_Param(ref detail) == false)
+            bool seg_param = Run_Smoke_Param(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "参数", seg_param);
+            if (seg_param == false)
             {
                 pass = false;
                 detail = detail + " ｜ 参数段未通过";
             }
+            bool seg_bars = Run_Smoke_View_Bars(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "视口条", seg_bars);
+            if (seg_bars == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 视口条段未通过";
+            }
+            bool seg_tabs = Run_Smoke_Tabs(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "页签", seg_tabs);
+            if (seg_tabs == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 页签段未通过";
+            }
+            string assembly_verdict = "FAIL";
+            if (seg_pass == seg_total)
+            {
+                assembly_verdict = "PASS";
+            }
+            GD.Print("editor_smoke_assembly ｜ " + assembly + " ｜ " + seg_pass + "/" + seg_total + " " + assembly_verdict);
             string verdict = "FAIL";
             if (pass == true)
             {
@@ -488,9 +589,9 @@ namespace Keel_Editor
             }
             GD.Print("editor_smoke ｜ 面板 + 镜头 + 拾取 " + verdict + " ｜ deco 类型 " + deco_type + " 实例 " + expected
                 + " ｜ 非 deco 类型 " + other_type + " 实例 0 ｜ 取消 0"
-                + " ｜ WASD 位移 " + wasd_moved.ToString("0.###")
-                + " ｜ 拖拽位移 " + drag_moved.ToString("0.###")
+                + " ｜ 平移位移 " + pan_moved.ToString("0.###")
                 + " ｜ 缩放位移 " + zoom_moved.ToString("0.###")
+                + " ｜ 偏航 " + state_rotate.Yaw
                 + " ｜ 拾取 " + pick_text
                 + " ｜ 状态 " + status_line
                 + " ｜ debug 阻挡 " + debug_blocks + " 半径 " + debug_radii + " 高度 " + debug_heights
@@ -502,6 +603,95 @@ namespace Keel_Editor
                 return;
             }
             GetTree().Quit(1);
+        }
+        /// <summary>
+        /// 冒烟·视口条段——模式条按注册表列钮且切模式即换功能窗 · 勾选条默认全不勾 · 浮层两态（K96）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_View_Bars(ref string detail)
+        {
+            bool pass = true;
+            if (_mode_bar.Is_Wired() == false || _toggle_bar.Is_Wired() == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 视口条未接线";
+            }
+            int button_count = _mode_bar.GetChildCount();
+            if (button_count != _mode_registry.Count)
+            {
+                pass = false;
+                detail = detail + " ｜ 模式钮数不符 " + button_count + "/" + _mode_registry.Count;
+            }
+            if (string.Equals(_mode_bar.Get_Active(), "camera", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 模式条未高亮镜头";
+            }
+            if (string.Equals(_page_mode.Get_Mode(), "camera", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 功能窗未在镜头模式";
+            }
+            _page_mode.Set_Mode("place");
+            if (string.Equals(_page_mode.Get_Mode(), "place", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 切模式未换功能窗";
+            }
+            On_Mode_Selected("camera");
+            if (string.Equals(_page_mode.Get_Mode(), "camera", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 回镜头模式失败";
+            }
+            (bool tb, bool tr, bool th, bool tp) = _toggle_bar.Get_Layers();
+            if (tb == true || tr == true || th == true || tp == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 勾选条默认应为全不勾";
+            }
+            _tip.Show_Tip("冒烟", new Vector2(0.0f, 0.0f));
+            if (_tip.Is_Shown() == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 浮层未显示";
+            }
+            _tip.Hide_Tip();
+            if (_tip.Is_Shown() == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 浮层未收起";
+            }
+            GD.Print("editor_smoke_bars ｜ 模式 " + _mode_registry.Count + " ｜ 钮 " + button_count
+                + " ｜ 激活 " + _mode_bar.Get_Active()
+                + " ｜ 功能窗 " + _page_mode.Get_Mode()
+                + " ｜ " + (pass == true ? "PASS" : "FAIL")
+                + (pass == true ? string.Empty : detail));
+            return pass;
+        }
+        /// <summary>
+        /// 装配层摘要累加——逐项记名与去留，最后由汇总行一次打印（分层判据 · K98）。
+        /// </summary>
+        /// <param name="assembly">累加串（就地改写）。</param>
+        /// <param name="total">项数（就地改写）。</param>
+        /// <param name="passed">通过项数（就地改写）。</param>
+        /// <param name="name">判据项名。</param>
+        /// <param name="ok">该项是否通过。</param>
+        private static void Append_Assembly(ref string assembly, ref int total, ref int passed, string name, bool ok)
+        {
+            if (total > 0)
+            {
+                assembly = assembly + " ｜ ";
+            }
+            string state = " FAIL";
+            if (ok == true)
+            {
+                state = " PASS";
+                passed = passed + 1;
+            }
+            assembly = assembly + name + state;
+            total = total + 1;
         }
         /// <summary>
         /// 冒烟·骨架段——五区节点齐备、尺寸非零、互不重叠（K91 界面基线 v2 验收面）。
@@ -1645,11 +1835,28 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
+        /// 模式切换——模式条高亮、功能窗换内容、视口交互按模式键切换（本期只有镜头交互）。
+        /// </summary>
+        /// <param name="key">模式键。</param>
+        private void On_Mode_Selected(string key)
+        {
+            ED_Mode? mode = _mode_registry.Find(key);
+            if (mode == null)
+            {
+                GD.PushWarning("模式切换 ｜ 未登记的模式键 ｜ " + key);
+                return;
+            }
+            _mode_bar.Set_Active(key);
+            _page_mode.Set_Mode(key);
+            _orbit.SetProcessUnhandledInput(string.Equals(mode.Input_Key, "camera", System.StringComparison.Ordinal) == true);
+            GD.Print("模式切换 ｜ " + key + " ｜ 交互 " + mode.Input_Key);
+        }
+        /// <summary>
         /// debug 勾选变更——界面是唯一入口，视口只认这里转过去的最终状态（命令行初态走同一出口）。
         /// </summary>
         private void On_Debug_Layers_Changed()
         {
-            (bool blocks, bool radii, bool heights, bool picks) = _debug.Get_Layers();
+            (bool blocks, bool radii, bool heights, bool picks) = _toggle_bar.Get_Layers();
             _world.Set_Debug_Layers(blocks, radii, heights, picks);
             GD.Print("debug 开关 ｜ 阻挡 " + Debug_State_Text(blocks)
                 + " ｜ 半径 " + Debug_State_Text(radii)
@@ -2107,61 +2314,21 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
-        /// 顶部按钮栏——区域显隐与保存 / 编辑态两钮的唯一界面入口（K80）。
+        /// 顶部按钮栏——编辑态与保存两钮的唯一界面入口（K80；区域显隐已随五区常驻退役，K98）。
         /// </summary>
         private EDG_Top_Bar _top_bar = null!;
         /// <summary>
-        /// 拾取读数区——按钮栏按区域键切显隐时要拿到它（原先是 _Ready 里的局部变量）。
+        /// 拾取读数区——视口拾取读数的界面面（冒烟与视口绑定都要拿到它）。
         /// </summary>
         private EDG_Region_Pick _pick = null!;
         /// <summary>
-        /// 区域显隐切换——按钮栏报来区域键与目标态，执行面在这一处收口。
+        /// 页签被选中——转给页签容器切页（显隐与按下态的唯一出口）。
         /// </summary>
-        /// <param name="key">区域键（world / types / pick / debug / status）。</param>
-        /// <param name="visible">目标可见态。</param>
-        public void Toggle_Region(string key, bool visible)
+        /// <param name="key">页键（`log` / `mode`）。</param>
+        private void On_Page_Selected(string key)
         {
-            if (key == "world")
-            {
-                _world.Visible = visible;
-                _top_bar.Set_Region_Visible(key, visible);
-                GD.Print("区域显隐 ｜ world ｜ " + visible);
-                return;
-            }
-            Control? target = null;
-            if (key == "pick")
-            {
-                target = _pick;
-            }
-            if (key == "debug")
-            {
-                target = _debug;
-            }
-            if (key == "status")
-            {
-                target = _status;
-            }
-            if (key == "log")
-            {
-                target = _log;
-            }
-            if (target == null)
-            {
-                GD.PushWarning("区域显隐 ｜ 未登记的区域键 ｜ " + key);
-                return;
-            }
-            target.Visible = visible;
-            _top_bar.Set_Region_Visible(key, visible);
-            GD.Print("区域显隐 ｜ " + key + " ｜ " + visible);
-        }
-        /// <summary>
-        /// 按钮栏区域切换——转给区域显隐出口。
-        /// </summary>
-        /// <param name="key">区域键。</param>
-        /// <param name="visible">目标可见态。</param>
-        private void On_Region_Toggled(string key, bool visible)
-        {
-            Toggle_Region(key, visible);
+            _right_tabs.Set_Active(key);
+            GD.Print("页签切换 ｜ " + key);
         }
         /// <summary>
         /// 保存钮——动作面归控制器（编辑态关闭时控制器自身拒绝并出声，不写盘）。
@@ -2180,7 +2347,7 @@ namespace Keel_Editor
             _top_bar.Set_Edit_Enabled(enabled);
         }
         /// <summary>
-        /// 冒烟·按钮栏段——接线齐备、区域显隐往返、编辑态开关联动、只读态保存被拒（不写盘）。
+        /// 冒烟·按钮栏段——接线齐备、编辑态开关联动、只读态保存被拒（不写盘）。
         /// </summary>
         /// <param name="detail">失败明细累加。</param>
         /// <returns>全通过返回 true。</returns>
@@ -2191,24 +2358,6 @@ namespace Keel_Editor
             {
                 pass = false;
                 detail = detail + " ｜ 按钮栏未接线";
-            }
-            Button pick_button = _top_bar.GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_pick");
-            pick_button.EmitSignal(BaseButton.SignalName.Toggled, false);
-            if (_pick.Visible == true)
-            {
-                pass = false;
-                detail = detail + " ｜ 拾取区未被按钮隐藏";
-            }
-            if (_top_bar.Get_Region_Pressed("pick") == true)
-            {
-                pass = false;
-                detail = detail + " ｜ 拾取钮按下态未同步";
-            }
-            pick_button.EmitSignal(BaseButton.SignalName.Toggled, true);
-            if (_pick.Visible == false)
-            {
-                pass = false;
-                detail = detail + " ｜ 拾取区未被按钮恢复";
             }
             Button edit_button = _top_bar.GetNode<Button>("Top_Bar_Box/EDG_Top_Edit");
             edit_button.EmitSignal(BaseButton.SignalName.Toggled, true);
@@ -2235,50 +2384,178 @@ namespace Keel_Editor
             {
                 verdict = "PASS";
             }
-            GD.Print("editor_smoke_bar ｜ 接线 / 区域显隐往返 / 编辑态开关 / 只读保存拒绝 " + verdict + detail);
+            GD.Print("editor_smoke_bar ｜ 接线 / 编辑态开关 / 只读保存拒绝 " + verdict + detail);
             return pass;
         }
-        /// <summary>冒烟·日志段——默认隐藏、按钮展开与收起、缓冲里有装载条目（`--editor-smoke`）。</summary>
+        /// <summary>冒烟·页签段——默认激活模式页、切页换显隐、角标计数 == WARN 条数（K97）。</summary>
         /// <param name="detail">失败明细累加。</param>
         /// <returns>全通过返回 true。</returns>
-        private bool Run_Smoke_Log(ref string detail)
+        private bool Run_Smoke_Tabs(ref string detail)
         {
             bool pass = true;
-            if (_log.Visible == true)
+            if (_right_tabs.Is_Wired() == false)
             {
                 pass = false;
-                detail = detail + " ｜ 日志区默认应为隐藏";
+                detail = detail + " ｜ 页签未接线";
             }
-            Toggle_Region("log", true);
-            if (_log.Visible == false)
+            if (string.Equals(_right_tabs.Get_Active(), "mode", System.StringComparison.Ordinal) == false)
             {
                 pass = false;
-                detail = detail + " ｜ 日志区未被按钮展开";
+                detail = detail + " ｜ 默认页应为 mode 得 " + _right_tabs.Get_Active();
             }
-            if (_top_bar.Get_Region_Pressed("log") == false)
+            if (_page_mode.Visible == false || _log.Visible == true)
             {
                 pass = false;
-                detail = detail + " ｜ 日志钮按下态未同步";
+                detail = detail + " ｜ 默认页显隐不符";
             }
-            string region_text = EDG_Log.Get_Text();
-            if (region_text.Contains("装载", System.StringComparison.Ordinal) == false)
+            _right_tabs.Set_Active("log");
+            if (_log.Visible == false || _page_mode.Visible == true)
             {
                 pass = false;
-                detail = detail + " ｜ 日志区缺装载条目";
+                detail = detail + " ｜ 切到 Log 页未换显隐";
             }
-            Toggle_Region("log", false);
-            if (_log.Visible == true)
+            if (EDG_Log.Get_Text().Contains("装载", System.StringComparison.Ordinal) == false)
             {
                 pass = false;
-                detail = detail + " ｜ 日志区未被收起";
+                detail = detail + " ｜ 日志页缺装载条目";
+            }
+            _right_tabs.Set_Active("mode");
+            if (_log.Visible == true || _page_mode.Visible == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 切回模式页未换显隐";
+            }
+            EDG_Log.Add(EDG_Log.Level_Warn, "冒烟角标样本");
+            int warn_count = EDG_Log.Get_Warn_Count();
+            _right_tabs.Set_Log_Badge(warn_count);
+            Button tab_log = GetNode<Button>("EDG_Frame/EDG_Frame_Right/EDG_Right_Tabs/EDG_Right_Tab_Log");
+            string expect_badge = "Log · " + warn_count;
+            if (string.Equals(tab_log.Text, expect_badge, System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 角标文本不符 得「" + tab_log.Text + "」期望「" + expect_badge + "」";
+            }
+            _right_tabs.Set_Active("log");
+            if (string.Equals(tab_log.Text, expect_badge, System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 切页后角标丢失";
+            }
+            _right_tabs.Set_Active("mode");
+            string verdict = "FAIL";
+            if (pass == true)
+            {
+                verdict = "PASS";
+            }
+            GD.Print("editor_smoke_tabs ｜ 默认 模式 ｜ 切页往返 ｜ 角标 " + expect_badge + " ｜ " + verdict + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 真机探针（`--editor-probe`）——headless 恒假的物理属性只在真机判：
+        /// `is_embedded == false` · 窗口 id ≥ 1 · 位置跨重启恢复（K98 · 分层判据第三层）。
+        /// </summary>
+        private void Run_Probe()
+        {
+            if (Workspace == null)
+            {
+                Fail_Smoke("工作区缺失");
+                return;
+            }
+            bool pass = true;
+            string detail = string.Empty;
+            I_File_IO io = Workspace.Runtime.File_IO;
+            string probe_dir = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, "keel_editor");
+            string probe_path = System.IO.Path.Combine(probe_dir, "probe_config.txt");
+            ED_Editor_Config probe_config = new ED_Editor_Config();
+            probe_config.Load(io, probe_path);
+            _windows.Configure(probe_config, io);
+            string key = "probe.window";
+            ED_Window_Spec spec = new ED_Window_Spec();
+            spec.Key = key;
+            spec.Title = "探针窗口";
+            spec.X = 120;
+            spec.Y = 140;
+            spec.Width = 320;
+            spec.Height = 220;
+            spec.Items = new ED_Window_Item[0];
+            EDG_Window? window = _windows.Open_Window(spec);
+            bool embedded = true;
+            int window_id = 0;
+            string restored_text = "无";
+            if (window == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 探针窗口未打开";
+            }
+            else
+            {
+                embedded = window.IsEmbedded();
+                window_id = window.GetWindowId();
+                if (embedded == true)
+                {
+                    pass = false;
+                    detail = detail + " ｜ is_embedded 为 true（非真机显示）";
+                }
+                if (window_id < 1)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 窗口 id " + window_id;
+                }
+                ED_Window_Rect moved = new ED_Window_Rect();
+                moved.X = 300;
+                moved.Y = 320;
+                moved.Width = 340;
+                moved.Height = 240;
+                window.Set_Window_Rect(moved);
+                _windows.Close_Window(key);
+                ED_Editor_Config reloaded = new ED_Editor_Config();
+                reloaded.Load(io, probe_path);
+                EDG_Window_Registry fresh = new EDG_Window_Registry();
+                AddChild(fresh);
+                fresh.Configure(reloaded, io);
+                EDG_Window? again = fresh.Open_Window(spec);
+                if (again == null)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 重启后探针窗口未打开";
+                }
+                else
+                {
+                    ED_Window_Rect got = again.Get_Window_Rect();
+                    restored_text = got.X + "," + got.Y;
+                    if (got.X != moved.X || got.Y != moved.Y || got.Width != moved.Width || got.Height != moved.Height)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 重启后位置未恢复 (" + got.X + "," + got.Y + ")";
+                    }
+                    fresh.Close_Window(key);
+                }
+                fresh.QueueFree();
+                _windows.Configure(_config, io);
+                if (io.Exists(probe_path) == true)
+                {
+                    io.Delete(probe_path);
+                }
+                string probe_last = probe_path + io.Last_Suffix;
+                if (io.Exists(probe_last) == true)
+                {
+                    io.Delete(probe_last);
+                }
             }
             string verdict = "FAIL";
             if (pass == true)
             {
                 verdict = "PASS";
             }
-            GD.Print("editor_smoke_log ｜ 默认隐藏 / 展开 / 有装载条目 " + verdict + detail);
-            return pass;
+            GD.Print("editor_probe ｜ 嵌入 " + embedded + " ｜ 窗口 id " + window_id + " ｜ 恢复 " + restored_text
+                + " ｜ " + verdict + detail);
+            ProcessMode = ProcessModeEnum.Disabled;
+            if (pass == true)
+            {
+                GetTree().Quit(0);
+                return;
+            }
+            GetTree().Quit(1);
         }
     }
 }

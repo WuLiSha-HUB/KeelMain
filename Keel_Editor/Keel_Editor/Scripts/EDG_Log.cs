@@ -36,6 +36,11 @@ namespace Keel_Editor
         private static readonly List<string> _lines = new List<string>();
 
         /// <summary>
+        /// 与 <see cref="_lines"/> 一一对应的级别表——角标按级别计数，不解析成品行。
+        /// </summary>
+        private static readonly List<string> _levels = new List<string>();
+
+        /// <summary>
         /// 行序号——只增不减，清空后依然接着走，避免同一进程内序号重用。
         /// </summary>
         private static int _sequence;
@@ -107,11 +112,30 @@ namespace Keel_Editor
             _sequence = _sequence + 1;
             string line = _sequence.ToString() + " " + level + " ｜ " + text;
             _lines.Add(line);
+            _levels.Add(level);
             if (_lines.Count > Max_Lines)
             {
                 _lines.RemoveAt(0);
+                _levels.RemoveAt(0);
             }
             _version = _version + 1;
+        }
+
+        /// <summary>
+        /// WARN 条数——页签角标的计数源（只数 WARN，不含 ERR；ERR 归底栏错误位）。
+        /// </summary>
+        /// <returns>当前 WARN 条目数。</returns>
+        public static int Get_Warn_Count()
+        {
+            int count = 0;
+            for (int i = 0; i < _levels.Count; i = i + 1)
+            {
+                if (string.Equals(_levels[i], Level_Warn, System.StringComparison.Ordinal) == true)
+                {
+                    count = count + 1;
+                }
+            }
+            return count;
         }
 
         /// <summary>
@@ -120,6 +144,7 @@ namespace Keel_Editor
         public static void Clear()
         {
             _lines.Clear();
+            _levels.Clear();
             _version = _version + 1;
         }
     }

@@ -3,11 +3,11 @@
 namespace Keel_Editor
 {
     /// <summary>
-    /// 日志区——过程与缺失的留痕：装载摘要 / 缺失资产逐条 / 编辑动作与保存结论（口径 → docs/editor-ui.md §二 区域 6）。
-    /// 数据来源只有一处：<see cref="EDG_Log"/>；本区不另存副本，Refresh 按版本号整篇重画。
-    /// 默认隐藏（同文档 §三「日志默认隐藏（按需展开）」）。
+    /// Log 页——过程与缺失的留痕：装载摘要 / 缺失资产逐条 / 编辑动作与保存结论（口径 → docs/editor-ui.md §五）。
+    /// 数据来源只有一处：<see cref="EDG_Log"/>；本页不另存副本，Refresh 按版本号整篇重画。
+    /// 页签默认激活「模式」页；Log 页未激活时警告由页签角标可见（计数源 → <see cref="EDG_Log.Get_Warn_Count"/>）。
     /// </summary>
-    public partial class EDG_Region_Log : EDG_Region
+    public partial class EDG_Page_Log : EDG_Region
     {
         /// <summary>
         /// 正文控件——RichTextLabel 单节点承载全部条目，运行时不建新节点。

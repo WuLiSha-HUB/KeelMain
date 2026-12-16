@@ -38,6 +38,16 @@ namespace Keel_Editor
         private Label _hash = null!;
 
         /// <summary>
+        /// 底栏错误位——装载失败一类硬错误的可见出口（Log 页未激活时仍可见）。
+        /// </summary>
+        private Label _error = null!;
+
+        /// <summary>
+        /// 错误位当前文本（空 = 无错误）。
+        /// </summary>
+        private string _error_text = string.Empty;
+
+        /// <summary>
         /// 五段文本拼成的一行——冒烟按这一份断言，界面按槽分布显示。
         /// </summary>
         private string _line = string.Empty;
@@ -52,6 +62,7 @@ namespace Keel_Editor
             _types = GetNode<Label>("Status_Box/EDG_Status_Types");
             _instances = GetNode<Label>("Status_Box/EDG_Status_Instances");
             _hash = GetNode<Label>("Status_Box/EDG_Status_Hash");
+            _error = GetNode<Label>("Status_Box/EDG_Status_Error");
         }
 
         /// <summary>
@@ -83,6 +94,25 @@ namespace Keel_Editor
             _instances.Text = instances;
             _hash.Text = hash;
             _line = pack + " · " + protocol + " · " + types + " · " + instances + " · " + hash;
+        }
+
+        /// <summary>
+        /// 写底栏错误位——空串表示无错误；非空即显示（装载失败一类硬错误）。
+        /// </summary>
+        /// <param name="text">错误文本（空 = 清空）。</param>
+        public void Set_Error(string text)
+        {
+            _error_text = text;
+            _error.Text = text;
+        }
+
+        /// <summary>
+        /// 读底栏错误位当前文本——冒烟断言用。
+        /// </summary>
+        /// <returns>错误文本（空 = 无错误）。</returns>
+        public string Get_Error()
+        {
+            return _error_text;
         }
 
         /// <summary>

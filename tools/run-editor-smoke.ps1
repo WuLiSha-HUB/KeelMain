@@ -4,10 +4,11 @@
 #   pwsh tools/run-editor-smoke.ps1 -GodotConsole "C:\...\Godot_v4.7.2-stable_mono_win64_console.exe"
 #   $env:GODOT_CONSOLE = "C:\...\..._console.exe"; pwsh tools/run-editor-smoke.ps1
 #
-# 判据（docs/editor.md §九 判据 5 / 6）：
+# 判据（分层判据 · docs/editor-ui.md §十二 · K98）：
 #   CLI 路径   —— `load` 退出码 0 且摘要行含「状态: 就绪」与指纹；`check` 退出码 0 且无 [FAIL]
-#   Godot 路径 —— `--editor-smoke` 退出码 0 且摘要行含 PASS
-#   两路径全绿退 0；任一红退 1，失败项逐条打印（不静默、不回落）。
+#   Godot 路径 —— `--editor-smoke`（headless 装配层）退出码 0 且摘要行含 PASS · `editor_smoke_assembly` 行含 PASS
+#   真机探针   —— `--editor-probe`（非 headless）退出码 0 且 `editor_probe` 行含 PASS
+#   各段全绿退 0；任一红退 1，失败项逐条打印（不静默、不回落）。
 #
 # 顺序固定：先 dotnet build 再跑——headless 沿用旧 DLL，新代码一次不生效（Godot/exp §5.1）。
 # Godot 控制台路径不写死：由 -GodotConsole 或环境变量 GODOT_CONSOLE 提供，缺则明确报错退出。
@@ -116,11 +117,52 @@ if ($godot_output.Contains("PASS") -eq $false) {
 else {
     Ok "godot 摘要行 PASS"
 }
+if ($godot_output.Contains("editor_smoke_assembly") -eq $false) {
+    Fail "godot 输出无 editor_smoke_assembly 摘要行"
+}
+else {
+    Ok "godot 输出 editor_smoke_assembly 摘要行"
+}
+if ($godot_output -match "editor_smoke_assembly ｜.*PASS") {
+    Ok "装配摘要行 PASS"
+}
+else {
+    Fail "装配摘要行非 PASS"
+}
 if ($godot_output.Contains("ERROR") -eq $true) {
     Fail "godot 输出含 ERROR"
 }
 else {
     Ok "godot 无 ERROR"
+}
+
+# ---- 第 4 段：真机探针（非 headless——is_embedded 与窗口 id 只在真机可判） ----
+Write-Output "editor_smoke ｜ 真机探针"
+$probe_output = & $GodotConsole --path $godot_project -- --editor-probe 2>&1 | Out-String
+$probe_code = $LASTEXITCODE
+if ($probe_code -ne 0) {
+    Fail "godot --editor-probe 退出码 $probe_code"
+}
+else {
+    Ok "godot --editor-probe 退出码 0"
+}
+if ($probe_output.Contains("editor_probe") -eq $false) {
+    Fail "godot 输出无 editor_probe 摘要行"
+}
+else {
+    Ok "godot 输出 editor_probe 摘要行"
+}
+if ($probe_output.Contains("PASS") -eq $false) {
+    Fail "探针摘要行不含 PASS"
+}
+else {
+    Ok "探针摘要行 PASS"
+}
+if ($probe_output.Contains("ERROR") -eq $true) {
+    Fail "探针输出含 ERROR"
+}
+else {
+    Ok "探针无 ERROR"
 }
 
 # ---- 汇总 ----
@@ -131,7 +173,7 @@ if ($failures.Count -gt 0) {
         Write-Output "  [red] $($failures[$i])"
     }
 }
-Write-Output "editor_smoke ｜ 双入口 $verdict ｜ CLI load $load_code / check $check_code ｜ Godot $godot_code ｜ 配置 $Configuration"
+Write-Output "editor_smoke ｜ 双入口 $verdict ｜ CLI load $load_code / check $check_code ｜ Godot $godot_code ｜ 探针 $probe_code ｜ 配置 $Configuration"
 
 if ($verdict -eq "PASS") {
     exit 0

@@ -269,7 +269,6 @@ namespace Keel_Editor
             _world_y = (float)map.Size_Y * (float)map.Cell_Size / Fixed_Per_Unit;
             _half_x = _world_x * 0.5f;
             _half_y = _world_y * 0.5f;
-            Build_Camera();
             Build_Ground(map);
             Build_Decos(model);
             Build_Debug(model);
@@ -309,69 +308,16 @@ namespace Keel_Editor
             GD.Print("视口地形 ｜ 顶点高度 " + min + ".." + max + " ｜ 可视高差 " + shown.ToString("0.####") + " 引擎单位");
         }
         /// <summary>
-        /// 是否处于中键拖拽中。
-        /// </summary>
-        private bool _dragging;
-        /// <summary>
-        /// 键盘平移速度——每秒移动的世界长边比例。
-        /// </summary>
-        public const float Pan_Speed = 0.4f;
-        /// <summary>
-        /// 滚轮单格缩放步长——世界长边比例。
-        /// </summary>
-        public const float Zoom_Step = 0.06f;
-        /// <summary>
-        /// 每帧推进键盘平移（WASD 直判物理键码，不走 action：未定义的 action 静默恒 false，headless 验不到）
-        /// 与 hover 预选闪烁计时。
+        /// 每帧推进 hover 预选闪烁计时——相机手势归 EDG_Camera_Orbit。
         /// </summary>
         /// <param name="delta">帧间隔（秒）。</param>
         public override void _Process(double delta)
         {
-            bool left = Input.IsPhysicalKeyPressed(Key.A);
-            bool right = Input.IsPhysicalKeyPressed(Key.D);
-            bool forward = Input.IsPhysicalKeyPressed(Key.W);
-            bool backward = Input.IsPhysicalKeyPressed(Key.S);
-            Pan_By_Keys(left, right, forward, backward, (float)delta);
             Update_Hover_Blink(delta);
         }
         /// <summary>
-        /// 按四个方向键的按下态施加平移——WASD 的位移规则单点，真机（读实体键态）与冒烟（直接给态）走同一条出口。
-        /// </summary>
-        /// <param name="left">左键按下。</param>
-        /// <param name="right">右键按下。</param>
-        /// <param name="forward">前进键按下。</param>
-        /// <param name="backward">后退键按下。</param>
-        /// <param name="delta">帧间隔（秒）。</param>
-        public void Pan_By_Keys(bool left, bool right, bool forward, bool backward, float delta)
-        {
-            float step = Get_Pan_Step() * delta;
-            float horizontal = 0.0f;
-            float vertical = 0.0f;
-            if (right == true)
-            {
-                horizontal = horizontal + step;
-            }
-            if (left == true)
-            {
-                horizontal = horizontal - step;
-            }
-            if (forward == true)
-            {
-                vertical = vertical + step;
-            }
-            if (backward == true)
-            {
-                vertical = vertical - step;
-            }
-            if (horizontal == 0.0f && vertical == 0.0f)
-            {
-                return;
-            }
-            Pan(horizontal, vertical);
-        }
-        /// <summary>
-        /// 视口输入——中键按下 / 松开切拖拽态，拖拽中按相对位移平移，滚轮推拉相机。
-        /// 面板等 Control 在自身矩形内先吃事件，因此在面板上拖拽不会误移镜头。
+        /// 视口输入——只处理左键（点击 / 拖拽选格改实例）与悬停预选；相机手势归 EDG_Camera_Orbit。
+        /// 面板等 Control 在自身矩形内先吃事件，因此在面板上拖拽不会误触视口。
         /// </summary>
         /// <param name="event">输入事件。</param>
         public override void _UnhandledInput(InputEvent @event)
@@ -379,33 +325,9 @@ namespace Keel_Editor
             InputEventMouseButton? button = @event as InputEventMouseButton;
             if (button != null)
             {
-                if (button.ButtonIndex == MouseButton.Middle)
-                {
-                    if (button.Pressed == true)
-                    {
-                        Begin_Drag();
-                        return;
-                    }
-                    End_Drag();
-                    return;
-                }
                 if (button.ButtonIndex == MouseButton.Left)
                 {
                     Handle_Left_Button(button);
-                    return;
-                }
-                if (button.Pressed == false)
-                {
-                    return;
-                }
-                if (button.ButtonIndex == MouseButton.WheelUp)
-                {
-                    Zoom(Get_Zoom_Step());
-                    return;
-                }
-                if (button.ButtonIndex == MouseButton.WheelDown)
-                {
-                    Zoom(-Get_Zoom_Step());
                 }
                 return;
             }
@@ -414,113 +336,7 @@ namespace Keel_Editor
             {
                 return;
             }
-            if (_dragging == true)
-            {
-                Drag(motion.Relative);
-                return;
-            }
             Set_Hover_Instance(Pick_Instance_At(motion.Position));
-        }
-        /// <summary>
-        /// 平移镜头——沿相机本地轴：right 为正右、up 为正屏幕上，与俯角无关。
-        /// </summary>
-        /// <param name="right">本地 X 方向位移（引擎单位）。</param>
-        /// <param name="up">本地 Y 方向位移（引擎单位）。</param>
-        public void Pan(float right, float up)
-        {
-            Basis basis = _camera.GlobalTransform.Basis;
-            Vector3 delta = basis.X * right + basis.Y * up;
-            _camera.Position = _camera.Position + delta;
-        }
-        /// <summary>
-        /// 推拉镜头——沿相机前向移动；正数朝视线方向拉近，负数拉远；高度受限不出界。
-        /// </summary>
-        /// <param name="amount">位移（引擎单位）。</param>
-        public void Zoom(float amount)
-        {
-            Vector3 forward = -_camera.GlobalTransform.Basis.Z;
-            _camera.Position = _camera.Position + forward * amount;
-            Clamp_Camera();
-        }
-        /// <summary>
-        /// 进入中键拖拽态。
-        /// </summary>
-        public void Begin_Drag()
-        {
-            _dragging = true;
-        }
-        /// <summary>
-        /// 退出中键拖拽态。
-        /// </summary>
-        public void End_Drag()
-        {
-            _dragging = false;
-        }
-        /// <summary>
-        /// 拖拽平移——按鼠标相对位移平移，换算系数随相机高度变化（高处拖一格走得更远）。
-        /// </summary>
-        /// <param name="relative">鼠标相对位移（像素）。</param>
-        public void Drag(Vector2 relative)
-        {
-            float scale = _camera.Position.Y / 500.0f;
-            Pan(-relative.X * scale, relative.Y * scale);
-        }
-        /// <summary>
-        /// 相机当前世界位置——冒烟断言与后续拾取射线用（判据要能读数）。
-        /// </summary>
-        /// <returns>相机位置。</returns>
-        public Vector3 Get_Camera_Position()
-        {
-            return _camera.Position;
-        }
-        /// <summary>
-        /// 键盘平移的每秒步长——世界长边乘 <see cref="Pan_Speed"/>。
-        /// </summary>
-        /// <returns>步长（引擎单位）。</returns>
-        public float Get_Pan_Step()
-        {
-            float longest = _world_x;
-            if (_world_y > longest)
-            {
-                longest = _world_y;
-            }
-            return longest * Pan_Speed;
-        }
-        /// <summary>
-        /// 滚轮单格缩放步长——世界长边乘 <see cref="Zoom_Step"/>。
-        /// </summary>
-        /// <returns>步长（引擎单位）。</returns>
-        public float Get_Zoom_Step()
-        {
-            float longest = _world_x;
-            if (_world_y > longest)
-            {
-                longest = _world_y;
-            }
-            return longest * Zoom_Step;
-        }
-        /// <summary>
-        /// 相机高度钳制——缩放到极致时不出垂直范围，避免穿地或飞到天外。
-        /// </summary>
-        private void Clamp_Camera()
-        {
-            float longest = _world_x;
-            if (_world_y > longest)
-            {
-                longest = _world_y;
-            }
-            float min_height = longest * 0.05f;
-            float max_height = longest * 1.5f;
-            Vector3 position = _camera.Position;
-            if (position.Y < min_height)
-            {
-                position.Y = min_height;
-            }
-            if (position.Y > max_height)
-            {
-                position.Y = max_height;
-            }
-            _camera.Position = position;
         }
         /// <summary>
         /// 屏幕点拾取——相机射线与地形高度场求交，返回格坐标与 `I_Map` 直读的四项读数。
@@ -679,21 +495,6 @@ namespace Keel_Editor
                 return max;
             }
             return value;
-        }
-
-        /// <summary>
-        /// 摆摄像机——RTS 斜视角，位置与朝向按世界长边取固定比例（节点已入树，可用 LookAt）。
-        /// </summary>
-        private void Build_Camera()
-        {
-            float longest = _world_x;
-            if (_world_y > longest)
-            {
-                longest = _world_y;
-            }
-            _camera.Position = new Vector3(0.0f, longest * 0.62f, longest * 0.72f);
-            _camera.LookAt(new Vector3(0.0f, 0.0f, longest * 0.05f), Vector3.Up);
-            _camera.Current = true;
         }
 
         /// <summary>

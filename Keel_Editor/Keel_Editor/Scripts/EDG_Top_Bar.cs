@@ -4,21 +4,12 @@ using Godot;
 namespace Keel_Editor
 {
     /// <summary>
-    /// 顶部按钮栏——五个区域显隐开关 + 保存 / 编辑态两钮（K80，口径 → docs/editor-ui.md §二 / §四；撤销钮已随撤销冻结移除，K90）。
+    /// 顶部按钮栏——只有两个全局命令：编辑态开关与保存（口径 → docs/editor-ui.md §三）。
+    /// 五区常驻，区域显隐语义已退役（K98）；撤销钮随撤销冻结移除（K90）。
     /// 节点全部预置在 Main.tscn，本类只接信号、只改已有节点属性——运行时零建树。
-    /// 区域显隐与编辑动作的执行权归 <see cref="EDG_Main"/>：本类只报事件，不直接操作区域节点。
     /// </summary>
     public partial class EDG_Top_Bar : PanelContainer
     {
-        /// <summary>
-        /// 区域显隐切换事件——参数为区域键（`world` / `types` / `pick` / `debug` / `status`）与目标可见态。
-        /// </summary>
-        public Action<string, bool>? Region_Toggled
-        {
-            get;
-            set;
-        }
-
         /// <summary>
         /// 保存按钮按下事件。
         /// </summary>
@@ -38,16 +29,6 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 区域键表——五个区域（`types` 已随类型面板退役，K93），顺序与节点名后缀一致（`EDG_Top_Toggle_<键>`）。
-        /// </summary>
-        public static readonly string[] Region_Keys = { "world", "pick", "debug", "status", "log" };
-
-        /// <summary>
-        /// 区域开关按钮——线性索引与 <see cref="Region_Keys"/> 对齐。
-        /// </summary>
-        private Button[] _region_buttons = null!;
-
-        /// <summary>
         /// 编辑态开关按钮。
         /// </summary>
         private Button _edit_button = null!;
@@ -62,73 +43,11 @@ namespace Keel_Editor
         /// </summary>
         public override void _Ready()
         {
-            _region_buttons = new Button[Region_Keys.Length];
-            _region_buttons[0] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_world");
-            _region_buttons[1] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_pick");
-            _region_buttons[2] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_debug");
-            _region_buttons[3] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_status");
-            _region_buttons[4] = GetNode<Button>("Top_Bar_Box/EDG_Top_Toggle_log");
-            _region_buttons[0].Toggled += On_World_Toggled;
-            _region_buttons[1].Toggled += On_Pick_Toggled;
-            _region_buttons[2].Toggled += On_Debug_Toggled;
-            _region_buttons[3].Toggled += On_Status_Toggled;
-            _region_buttons[4].Toggled += On_Log_Toggled;
             _edit_button = GetNode<Button>("Top_Bar_Box/EDG_Top_Edit");
             _edit_button.Toggled += On_Edit_Toggled;
             Button save = GetNode<Button>("Top_Bar_Box/EDG_Top_Save");
             save.Pressed += On_Save_Pressed;
             _wired = true;
-        }
-
-        /// <summary>
-        /// 视口开关被点击。
-        /// </summary>
-        /// <param name="pressed">true = 显示。</param>
-        private void On_World_Toggled(bool pressed)
-        {
-            Raise_Region("world", pressed);
-        }
-
-        /// <summary>
-        /// 拾取读数开关被点击。
-        /// </summary>
-        /// <param name="pressed">true = 显示。</param>
-        private void On_Pick_Toggled(bool pressed)
-        {
-            Raise_Region("pick", pressed);
-        }
-
-        /// <summary>
-        /// debug 区域开关被点击。
-        /// </summary>
-        /// <param name="pressed">true = 显示。</param>
-        private void On_Debug_Toggled(bool pressed)
-        {
-            Raise_Region("debug", pressed);
-        }
-
-        /// <summary>
-        /// 状态栏开关被点击。
-        /// </summary>
-        /// <param name="pressed">true = 显示。</param>
-        private void On_Status_Toggled(bool pressed)
-        {
-            Raise_Region("status", pressed);
-        }
-
-        /// <summary>
-        /// 报出区域显隐切换——空订阅时不出声（按钮栏可独立存在）。
-        /// </summary>
-        /// <param name="key">区域键。</param>
-        /// <param name="pressed">目标可见态。</param>
-        private void Raise_Region(string key, bool pressed)
-        {
-            Action<string, bool>? handler = Region_Toggled;
-            if (handler == null)
-            {
-                return;
-            }
-            handler(key, pressed);
         }
 
         /// <summary>
@@ -174,58 +93,12 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 区域开关的按下态与区域真实可见性同步——区域由别处改显隐时（如冒烟）界面不撒谎。
-        /// </summary>
-        /// <param name="key">区域键。</param>
-        /// <param name="visible">区域当前可见态。</param>
-        public void Set_Region_Visible(string key, bool visible)
-        {
-            for (int i = 0; i < Region_Keys.Length; i = i + 1)
-            {
-                if (Region_Keys[i] != key)
-                {
-                    continue;
-                }
-                _region_buttons[i].SetPressedNoSignal(visible);
-                return;
-            }
-            GD.PushWarning("按钮栏 ｜ 未登记的区域键 ｜ " + key);
-        }
-
-        /// <summary>
-        /// 区域开关的按下态——冒烟断言与界面自证读它。
-        /// </summary>
-        /// <param name="key">区域键。</param>
-        /// <returns>按下态；未登记键返回 false 并出声。</returns>
-        public bool Get_Region_Pressed(string key)
-        {
-            for (int i = 0; i < Region_Keys.Length; i = i + 1)
-            {
-                if (Region_Keys[i] != key)
-                {
-                    continue;
-                }
-                return _region_buttons[i].ButtonPressed;
-            }
-            GD.PushWarning("按钮栏 ｜ 未登记的区域键 ｜ " + key);
-            return false;
-        }
-
-        /// <summary>
         /// 接线是否完成——冒烟在按钮栏段首读它，未接线即判红。
         /// </summary>
         /// <returns>信号已接返回 true。</returns>
         public bool Is_Wired()
         {
             return _wired;
-        }
-        /// <summary>
-        /// 日志区开关被点击。
-        /// </summary>
-        /// <param name="pressed">true = 显示。</param>
-        private void On_Log_Toggled(bool pressed)
-        {
-            Raise_Region("log", pressed);
         }
     }
 }

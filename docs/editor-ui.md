@@ -283,7 +283,7 @@
 
 **v1 退役：** `EDG_Top_Bar`（拓扑改为顶栏）· `EDG_Region_View` / `EDG_Region_Types` / `EDG_Region_Pick` / `EDG_Region_Debug` / `EDG_Region_Status`（并入五区骨架）· `EDG_Panel_Host`（骨架直接落节点）· 撤销族 `ED_Edit_Stack` / `Undo` / `Can_Undo` / `Clear_Undo` / `EDG_Top_Undo`（冻结移除）。
 
-**启动参数：** `--editor-smoke` · `--editor-debug` · `--editor-edit` · `--editor-log-open`（沿用）；v2 新增判据入口按需增补，须同批登记。
+**启动参数：** `--editor-smoke` · `--editor-debug` · `--editor-edit` · `--editor-log-open`（沿用）；`--editor-probe`（v2 真机探针入口，K98）
 
 形态约束照 `L2/Job/Keel` exp §四：下划线分段 · 方法大写开头 · 单值走属性 · 多值走 `Get_` 方法。
 
@@ -306,9 +306,9 @@
 
 | 层 | 判据 | 负例 |
 |:--|:--|:--|
-| Core 单测 | 窗口规格条目生成与回调挂接 · 配置序列化往返 · 相机四参钳制 | 越界不钳 / 配置往返不等 / 回调不触发即红 |
-| headless 装配 | 五区节点齐备 · 窗口按规格创建（条数 == 规格条数）· 同键单例（再开不增实例）· 关闭隐藏不销毁 · 模式切换换功能窗 · 勾选联动层显隐 · 无 ERROR | 任一项数为 0 / 实例重复 / 切模式功能窗不变即红 |
-| 真机探针 | `is_embedded == false` · 窗口 id ≥ 1 · 窗口位置尺寸跨重启恢复 | headless 断言此三项 **恒假**，只在真机判 |
+| Core 单测（`Keel_Editor_Core.Tests`） | 窗口规格条目生成与回调挂接 · 配置序列化往返 · 相机四参钳制 | 越界不钳 / 配置往返不等 / 回调不触发即红 |
+| headless 装配（`--editor-smoke` → `editor_smoke_assembly` 行） | 五区节点齐备 · 窗口按规格创建（条数 == 规格条数）· 同键单例（再开不增实例）· 关闭隐藏不销毁 · 模式切换换功能窗 · 勾选联动层显隐 · 无 ERROR | 任一项数为 0 / 实例重复 / 切模式功能窗不变即红 |
+| 真机探针（`--editor-probe` → `editor_probe` 行） | `is_embedded == false` · 窗口 id ≥ 1 · 窗口位置尺寸跨重启恢复 | headless 断言此三项 **恒假**，只在真机判 |
 | 视觉 | 窗口自绘标题栏与主题一致 · 骨架无重叠 · 5 区不挤压 | 目视核对（录帧留档） |
 
 **已知 headless 盲区（显式登记）：** `is_embedded` 恒 true、窗口 id 恒 0——凡涉及独立窗口的**物理**属性，headless 只能验结构不能验形态，须真机探针补。

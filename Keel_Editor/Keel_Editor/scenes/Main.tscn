@@ -5,11 +5,16 @@
 [ext_resource type="Theme" uid="uid://cqbh5f04p5xyi" path="res://Themes/EDG_Theme.tres" id="4_theme"]
 [ext_resource type="Script" uid="uid://b7bku0gvmy6y1" path="res://Scripts/EDG_Region_Pick.cs" id="5_pick"]
 [ext_resource type="Script" uid="uid://bi7drljrlu16e" path="res://Scripts/EDG_Region_Status.cs" id="6_status"]
-[ext_resource type="Script" uid="uid://ovmykjjrov7c" path="res://Scripts/EDG_Region_Debug.cs" id="7_debug"]
 [ext_resource type="Script" uid="uid://cctftc8yf5syc" path="res://Scripts/EDG_Top_Bar.cs" id="8_top"]
-[ext_resource type="Script" uid="uid://bstqfcndb4xk5" path="res://Scripts/EDG_Region_Log.cs" id="9_log"]
+[ext_resource type="Script" uid="uid://bstqfcndb4xk5" path="res://Scripts/EDG_Page_Log.cs" id="9_log"]
 [ext_resource type="Script" path="res://Scripts/EDG_Window_Registry.cs" id="10_windows"]
 [ext_resource type="Script" path="res://Scripts/EDG_Left_Column.cs" id="11_left"]
+[ext_resource type="Script" path="res://Scripts/EDG_Camera_Orbit.cs" id="12_camera"]
+[ext_resource type="Script" path="res://Scripts/EDG_View_Mode_Bar.cs" id="13_mode_bar"]
+[ext_resource type="Script" path="res://Scripts/EDG_View_Toggle_Bar.cs" id="14_toggle_bar"]
+[ext_resource type="Script" path="res://Scripts/EDG_Tip.cs" id="15_tip"]
+[ext_resource type="Script" path="res://Scripts/EDG_Page_Mode.cs" id="16_page_mode"]
+[ext_resource type="Script" path="res://Scripts/EDG_Right_Tabs.cs" id="17_right_tabs"]
 
 [node name="EDG_Main" type="Control" unique_id=300578288]
 layout_mode = 3
@@ -28,6 +33,7 @@ script = ExtResource("2_world")
 [node name="EDG_World_Camera" type="Camera3D" parent="EDG_World" unique_id=49107754]
 current = true
 fov = 60.0
+script = ExtResource("12_camera")
 
 [node name="EDG_World_Ground" type="MeshInstance3D" parent="EDG_World" unique_id=551967088]
 
@@ -111,6 +117,7 @@ anchors_preset = 10
 anchor_right = 1.0
 offset_bottom = 32.0
 grow_horizontal = 2
+script = ExtResource("13_mode_bar")
 
 [node name="EDG_View_Toggle_Bar" type="HBoxContainer" parent="EDG_Frame/EDG_Frame_View" unique_id=2026121517]
 layout_mode = 1
@@ -121,6 +128,7 @@ anchor_bottom = 1.0
 offset_top = -32.0
 grow_horizontal = 2
 grow_vertical = 0
+script = ExtResource("14_toggle_bar")
 
 [node name="EDG_Left_Column" type="VBoxContainer" parent="EDG_Frame/EDG_Frame_Left" unique_id=2026121530]
 layout_mode = 1
@@ -233,68 +241,108 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 13
 text = "地图指纹 —"
 
-[node name="EDG_Region_Debug" type="PanelContainer" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=53262359]
+[node name="EDG_Status_Error" type="Label" parent="EDG_Frame/EDG_Frame_Bottom/EDG_Region_Status/Status_Box" unique_id=2026121609]
 layout_mode = 2
-script = ExtResource("7_debug")
+theme_override_font_sizes/font_size = 13
+text = ""
 
-[node name="Debug_Box" type="HBoxContainer" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar/EDG_Region_Debug" unique_id=861691024]
-layout_mode = 2
-theme_override_constants/separation = 18
-
-[node name="EDG_Debug_Title" type="Label" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar/EDG_Region_Debug/Debug_Box" unique_id=1929612369]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "debug"
-
-[node name="EDG_Debug_Blocks" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar/EDG_Region_Debug/Debug_Box" unique_id=1025767284]
+[node name="EDG_Debug_Blocks" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=1025767284]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "阻挡格"
 
-[node name="EDG_Debug_Radii" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar/EDG_Region_Debug/Debug_Box" unique_id=1840380407]
+[node name="EDG_Debug_Radii" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=1840380407]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "半径"
 
-[node name="EDG_Debug_Heights" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar/EDG_Region_Debug/Debug_Box" unique_id=903118364]
+[node name="EDG_Debug_Heights" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=903118364]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "高度"
 
-[node name="EDG_Debug_Picks" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar/EDG_Region_Debug/Debug_Box" unique_id=2026121501]
+[node name="EDG_Debug_Picks" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=2026121501]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "点击盒"
 
-[node name="EDG_Debug_Note" type="Label" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar/EDG_Region_Debug/Debug_Box" unique_id=672459264]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "半径取类型参数（声明对照）· 高度为软对照"
+[node name="EDG_Right_Tabs" type="HBoxContainer" parent="EDG_Frame/EDG_Frame_Right" unique_id=2026121606]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 32.0
+grow_horizontal = 2
+theme_override_constants/separation = 4
+script = ExtResource("17_right_tabs")
 
-[node name="EDG_Region_Log" type="PanelContainer" parent="EDG_Frame/EDG_Frame_Right" unique_id=2026121001]
+[node name="EDG_Right_Tab_Log" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Right_Tabs" unique_id=2026121607]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "Log"
+
+[node name="EDG_Right_Tab_Mode" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Right_Tabs" unique_id=2026121608]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "模式"
+
+[node name="EDG_Page_Log" type="PanelContainer" parent="EDG_Frame/EDG_Frame_Right" unique_id=2026121001]
 visible = false
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_top = 32.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("9_log")
 
-[node name="Log_Box" type="VBoxContainer" parent="EDG_Frame/EDG_Frame_Right/EDG_Region_Log" unique_id=2026121002]
+[node name="Log_Box" type="VBoxContainer" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Log" unique_id=2026121002]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="EDG_Log_Title" type="Label" parent="EDG_Frame/EDG_Frame_Right/EDG_Region_Log/Log_Box" unique_id=2026121003]
+[node name="EDG_Log_Title" type="Label" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Log/Log_Box" unique_id=2026121003]
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "日志"
 
-[node name="EDG_Log_Text" type="RichTextLabel" parent="EDG_Frame/EDG_Frame_Right/EDG_Region_Log/Log_Box" unique_id=2026121005]
+[node name="EDG_Log_Text" type="RichTextLabel" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Log/Log_Box" unique_id=2026121005]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 text = "（暂无日志）"
+
+[node name="EDG_Page_Mode" type="PanelContainer" parent="EDG_Frame/EDG_Frame_Right" unique_id=2026121601]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 32.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("16_page_mode")
+
+[node name="EDG_Mode_Box" type="VBoxContainer" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode" unique_id=2026121602]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="EDG_Mode_Title" type="Label" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box" unique_id=2026121603]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "镜头"
+
+[node name="EDG_Mode_Text" type="Label" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box" unique_id=2026121604]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="EDG_Mode_Reset" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box" unique_id=2026121605]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "复位镜头"
 
 [node name="EDG_Top_Bar" type="PanelContainer" parent="EDG_Frame/EDG_Frame_Top" unique_id=1937205581]
 layout_mode = 1
@@ -309,40 +357,6 @@ script = ExtResource("8_top")
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="EDG_Top_Toggle_world" type="Button" parent="EDG_Frame/EDG_Frame_Top/EDG_Top_Bar/Top_Bar_Box" unique_id=1937205583]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-toggle_mode = true
-button_pressed = true
-text = "视口"
-
-[node name="EDG_Top_Toggle_pick" type="Button" parent="EDG_Frame/EDG_Frame_Top/EDG_Top_Bar/Top_Bar_Box" unique_id=1937205585]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-toggle_mode = true
-button_pressed = true
-text = "拾取"
-
-[node name="EDG_Top_Toggle_debug" type="Button" parent="EDG_Frame/EDG_Frame_Top/EDG_Top_Bar/Top_Bar_Box" unique_id=1937205586]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-toggle_mode = true
-button_pressed = true
-text = "debug"
-
-[node name="EDG_Top_Toggle_status" type="Button" parent="EDG_Frame/EDG_Frame_Top/EDG_Top_Bar/Top_Bar_Box" unique_id=1937205587]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-toggle_mode = true
-button_pressed = true
-text = "状态"
-
-[node name="EDG_Top_Toggle_log" type="Button" parent="EDG_Frame/EDG_Frame_Top/EDG_Top_Bar/Top_Bar_Box" unique_id=2026121006]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-toggle_mode = true
-text = "日志"
-
 [node name="EDG_Top_Edit" type="Button" parent="EDG_Frame/EDG_Frame_Top/EDG_Top_Bar/Top_Bar_Box" unique_id=1937205588]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
@@ -356,3 +370,13 @@ text = "保存"
 
 [node name="EDG_Window_Registry" type="Node" parent="." unique_id=2026121521]
 script = ExtResource("10_windows")
+
+[node name="EDG_Tip" type="PanelContainer" parent="." unique_id=2026121606]
+visible = false
+mouse_filter = 2
+script = ExtResource("15_tip")
+
+[node name="EDG_Tip_Text" type="Label" parent="EDG_Tip" unique_id=2026121607]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = ""
