@@ -88,7 +88,7 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 装配控制器——模型、视口、工作区、状态栏各注入一份，此后不换。
+        /// 装配控制器——模型、视口、工作区、状态栏各注入一份；重载数据集时重注入（选中态一并复位）。
         /// </summary>
         /// <param name="model">编辑模型。</param>
         /// <param name="world">视口。</param>
@@ -101,6 +101,8 @@ namespace Keel_Editor
             _workspace = workspace;
             _map = workspace.Runtime.Map;
             _status = status;
+            _selected_type = 0;
+            _selected_instance = -1;
         }
 
         /// <summary>

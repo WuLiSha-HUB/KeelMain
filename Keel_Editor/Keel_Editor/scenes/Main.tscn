@@ -16,6 +16,29 @@
 [ext_resource type="Script" path="res://Scripts/EDG_Page_Mode.cs" id="16_page_mode"]
 [ext_resource type="Script" path="res://Scripts/EDG_Right_Tabs.cs" id="17_right_tabs"]
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_top_bar"]
+content_margin_left = 10.0
+content_margin_top = 2.0
+content_margin_right = 10.0
+content_margin_bottom = 2.0
+bg_color = Color(0.101961, 0.101961, 0.101961, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.164706, 0.164706, 0.164706, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bottom_region"]
+content_margin_left = 10.0
+content_margin_top = 2.0
+content_margin_right = 10.0
+content_margin_bottom = 2.0
+bg_color = Color(0, 0, 0, 0)
+
 [node name="EDG_Main" type="Control" unique_id=300578288]
 layout_mode = 3
 anchors_preset = 15
@@ -64,7 +87,7 @@ mouse_filter = 2
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 50.0
+offset_bottom = 30.0
 grow_horizontal = 2
 
 [node name="EDG_Frame_Bottom" type="Control" parent="EDG_Frame" unique_id=2026121512]
@@ -73,17 +96,27 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -50.0
+offset_top = -30.0
 grow_horizontal = 2
 grow_vertical = 0
+
+[node name="EDG_Bottom_Bg" type="ColorRect" parent="EDG_Frame/EDG_Frame_Bottom" unique_id=2026121611]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.101961, 0.101961, 0.101961, 1)
 
 [node name="EDG_Frame_Left" type="Control" parent="EDG_Frame" unique_id=2026121513]
 layout_mode = 1
 anchors_preset = 9
 anchor_bottom = 1.0
-offset_top = 50.0
+offset_top = 30.0
 offset_right = 300.0
-offset_bottom = -50.0
+offset_bottom = -30.0
 grow_vertical = 2
 
 [node name="EDG_Frame_Right" type="Control" parent="EDG_Frame" unique_id=2026121514]
@@ -93,8 +126,8 @@ anchor_left = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -300.0
-offset_top = 50.0
-offset_bottom = -50.0
+offset_top = 30.0
+offset_bottom = -30.0
 grow_horizontal = 0
 grow_vertical = 2
 
@@ -104,26 +137,28 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 300.0
-offset_top = 50.0
+offset_top = 30.0
 offset_right = -300.0
-offset_bottom = -50.0
+offset_bottom = -30.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
 [node name="EDG_View_Mode_Bar" type="HBoxContainer" parent="EDG_Frame/EDG_Frame_View" unique_id=2026121516]
 layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
 offset_bottom = 32.0
 grow_horizontal = 2
 script = ExtResource("13_mode_bar")
 
 [node name="EDG_View_Toggle_Bar" type="HBoxContainer" parent="EDG_Frame/EDG_Frame_View" unique_id=2026121517]
 layout_mode = 1
-anchors_preset = 12
+anchors_preset = 7
+anchor_left = 0.5
+anchor_right = 0.5
 anchor_top = 1.0
-anchor_right = 1.0
 anchor_bottom = 1.0
 offset_top = -32.0
 grow_horizontal = 2
@@ -137,54 +172,63 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+alignment = 1
 theme_override_constants/separation = 4
 script = ExtResource("11_left")
 
 [node name="EDG_Left_Btn_breakable" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121531]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(100, 34)
+size_flags_horizontal = 0
 theme_override_font_sizes/font_size = 13
 text = "可破坏物"
 
 [node name="EDG_Left_Btn_deco" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121532]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(100, 34)
+size_flags_horizontal = 0
 theme_override_font_sizes/font_size = 13
 text = "装饰物"
 
 [node name="EDG_Left_Btn_pawn" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121533]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(100, 34)
+size_flags_horizontal = 0
 theme_override_font_sizes/font_size = 13
 text = "可控单位"
 
 [node name="EDG_Left_Btn_projectile" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121534]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(100, 34)
+size_flags_horizontal = 0
 theme_override_font_sizes/font_size = 13
 text = "投射物"
 
 [node name="EDG_Left_Btn_item" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121535]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(100, 34)
+size_flags_horizontal = 0
 theme_override_font_sizes/font_size = 13
 text = "物品"
 
 [node name="EDG_Left_Btn_skill" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121536]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(100, 34)
+size_flags_horizontal = 0
 theme_override_font_sizes/font_size = 13
 text = "技能"
 
 [node name="EDG_Left_Btn_buff" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121537]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(100, 34)
+size_flags_horizontal = 0
 theme_override_font_sizes/font_size = 13
 text = "增益"
 
 [node name="EDG_Left_Btn_setting" type="Button" parent="EDG_Frame/EDG_Frame_Left/EDG_Left_Column" unique_id=2026121538]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(100, 34)
+size_flags_horizontal = 0
 theme_override_font_sizes/font_size = 13
 text = "设置"
 
@@ -194,6 +238,7 @@ anchors_preset = 9
 anchor_bottom = 1.0
 offset_right = 700.0
 grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bottom_region")
 script = ExtResource("5_pick")
 
 [node name="EDG_Pick_Text" type="Label" parent="EDG_Frame/EDG_Frame_Bottom/EDG_Region_Pick" unique_id=900259313]
@@ -210,6 +255,7 @@ anchor_bottom = 1.0
 offset_left = -560.0
 grow_horizontal = 0
 grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bottom_region")
 script = ExtResource("6_status")
 
 [node name="Status_Box" type="HBoxContainer" parent="EDG_Frame/EDG_Frame_Bottom/EDG_Region_Status" unique_id=467045150]
@@ -351,6 +397,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_top_bar")
 script = ExtResource("8_top")
 
 [node name="Top_Bar_Box" type="HBoxContainer" parent="EDG_Frame/EDG_Frame_Top/EDG_Top_Bar" unique_id=1937205582]
@@ -367,6 +414,11 @@ text = "编辑态 关"
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
 text = "保存"
+
+[node name="EDG_Top_Reload" type="Button" parent="EDG_Frame/EDG_Frame_Top/EDG_Top_Bar/Top_Bar_Box" unique_id=2026121610]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "重载数据集"
 
 [node name="EDG_Window_Registry" type="Node" parent="." unique_id=2026121521]
 script = ExtResource("10_windows")

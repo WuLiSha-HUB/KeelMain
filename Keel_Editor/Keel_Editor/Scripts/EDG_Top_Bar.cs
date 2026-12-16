@@ -4,7 +4,7 @@ using Godot;
 namespace Keel_Editor
 {
     /// <summary>
-    /// 顶部按钮栏——只有两个全局命令：编辑态开关与保存（口径 → docs/editor-ui.md §三）。
+    /// 顶部按钮栏——三个全局命令：编辑态开关、保存与重载数据集（口径 → docs/editor-ui.md §三）。
     /// 五区常驻，区域显隐语义已退役（K98）；撤销钮随撤销冻结移除（K90）。
     /// 节点全部预置在 Main.tscn，本类只接信号、只改已有节点属性——运行时零建树。
     /// </summary>
@@ -14,6 +14,15 @@ namespace Keel_Editor
         /// 保存按钮按下事件。
         /// </summary>
         public Action? Save_Pressed
+        {
+            get;
+            set;
+        }
+
+        /// <summary>
+        /// 重载数据集按钮按下事件——重新装载三包（只读、不写盘）。
+        /// </summary>
+        public Action? Reload_Pressed
         {
             get;
             set;
@@ -47,6 +56,8 @@ namespace Keel_Editor
             _edit_button.Toggled += On_Edit_Toggled;
             Button save = GetNode<Button>("Top_Bar_Box/EDG_Top_Save");
             save.Pressed += On_Save_Pressed;
+            Button reload = GetNode<Button>("Top_Bar_Box/EDG_Top_Reload");
+            reload.Pressed += On_Reload_Pressed;
             _wired = true;
         }
 
@@ -70,6 +81,19 @@ namespace Keel_Editor
         private void On_Save_Pressed()
         {
             Action? handler = Save_Pressed;
+            if (handler == null)
+            {
+                return;
+            }
+            handler();
+        }
+
+        /// <summary>
+        /// 重载数据集钮被点击。
+        /// </summary>
+        private void On_Reload_Pressed()
+        {
+            Action? handler = Reload_Pressed;
             if (handler == null)
             {
                 return;

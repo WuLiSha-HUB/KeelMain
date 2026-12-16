@@ -102,31 +102,13 @@ namespace Keel_Editor
         public override void _Ready()
         {
             GD.Print("keel_editor " + ED_App_Info.Get_Version());
-            Workspace = ED_Workspace.Load_Default();
-            GD.Print(Workspace.Get_Summary());
-            if (Workspace.Loaded == false)
-            {
-                GD.PushError("编辑器装载未就绪 ｜ " + Workspace.Last_Error);
-                EDG_Log.Add(EDG_Log.Level_Err, "装载未就绪 ｜ " + Workspace.Last_Error);
-            }
-            else
-            {
-                EDG_Log.Add(EDG_Log.Level_Info, "装载就绪 ｜ 包 " + Workspace.Runtime.Map.Name);
-            }
-            _model = ED_Edit_Model.From(Workspace.Runtime.Entity_Set, Workspace.Runtime.Deco_Set);
             _world = GetNode<EDG_World>("EDG_World");
             _orbit = GetNode<EDG_Camera_Orbit>("EDG_World/EDG_World_Camera");
-            _world.Configure(Workspace, _model);
             _left = GetNode<EDG_Left_Column>("EDG_Frame/EDG_Frame_Left/EDG_Left_Column");
             _left.Category_Pressed += On_Category_Pressed;
             _pick = GetNode<EDG_Region_Pick>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Pick");
             _pick.Bind_World(_world);
             _status = GetNode<EDG_Region_Status>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Status");
-            _status.Bind_Data(Workspace, _model);
-            if (Workspace.Loaded == false)
-            {
-                _status.Set_Error("装载失败 ｜ " + Workspace.Last_Error);
-            }
             _mode_bar = GetNode<EDG_View_Mode_Bar>("EDG_Frame/EDG_Frame_View/EDG_View_Mode_Bar");
             _mode_registry = ED_Mode_Registry.Create_Default();
             _mode_bar.Bind_Registry(_mode_registry);
@@ -139,7 +121,6 @@ namespace Keel_Editor
             _page_mode.Bind_Camera(_orbit);
             On_Mode_Selected("camera");
             _edit = new EDG_Edit_Ctrl();
-            _edit.Configure(_model, _world, Workspace, _status);
             _edit.Model_Changed += On_Model_Changed;
             _world.Cell_Clicked += On_Cell_Clicked;
             _world.Instance_Clicked += On_Instance_Clicked;
@@ -147,20 +128,14 @@ namespace Keel_Editor
             _top_bar = GetNode<EDG_Top_Bar>("EDG_Frame/EDG_Frame_Top/EDG_Top_Bar");
             _top_bar.Save_Pressed += On_Save_Pressed;
             _top_bar.Edit_Toggled += On_Edit_Toggled;
+            _top_bar.Reload_Pressed += On_Reload_Pressed;
             _log = GetNode<EDG_Page_Log>("EDG_Frame/EDG_Frame_Right/EDG_Page_Log");
-            _log.Bind_Data(Workspace, _model);
             _right_tabs = GetNode<EDG_Right_Tabs>("EDG_Frame/EDG_Frame_Right/EDG_Right_Tabs");
             _right_tabs.Page_Selected += On_Page_Selected;
             _right_tabs.Set_Active("mode");
             _config = new ED_Editor_Config();
-            _config.Load(Workspace.Runtime.File_IO);
-            if (_config.Last_Error.Length > 0)
-            {
-                GD.PushWarning("编辑器配置 ｜ " + _config.Last_Error);
-                EDG_Log.Add(EDG_Log.Level_Warn, _config.Last_Error);
-            }
             _windows = GetNode<EDG_Window_Registry>("EDG_Window_Registry");
-            _windows.Configure(_config, Workspace.Runtime.File_IO);
+            Reload_Data();
             if (Has_User_Arg("--editor-edit") == true)
             {
                 _edit.Set_Enabled(true);
@@ -184,6 +159,69 @@ namespace Keel_Editor
             {
                 Run_Smoke(_pick, _status);
             }
+        }
+        /// <summary>
+        /// 装载链——装载三包并按新工作区重建全部数据面（启动装载与「重载数据集」共用这一条链）。
+        /// 重载失败不换当前工作区：出声 + 底栏错误位、旧态保留；成功即换新工作区、模型、
+        /// 视口、状态栏、Log 页与窗口面全部重建（已开窗口清空），debug 勾选态按界面重放。
+        /// </summary>
+        private void Reload_Data()
+        {
+            bool reload = Workspace != null;
+            ED_Workspace workspace = ED_Workspace.Load_Default();
+            if (workspace.Loaded == false && reload == true)
+            {
+                string refused = "重载未就绪 ｜ " + workspace.Last_Error;
+                GD.PushError(refused);
+                EDG_Log.Add(EDG_Log.Level_Err, refused);
+                _status.Set_Error("装载失败 ｜ " + workspace.Last_Error);
+                return;
+            }
+            if (reload == true && _model.Dirty == true)
+            {
+                GD.PushWarning("重载数据集 ｜ 丢弃未保存修改");
+                EDG_Log.Add(EDG_Log.Level_Warn, "重载数据集 ｜ 丢弃未保存修改");
+            }
+            Workspace = workspace;
+            GD.Print(workspace.Get_Summary());
+            if (workspace.Loaded == false)
+            {
+                GD.PushError("编辑器装载未就绪 ｜ " + workspace.Last_Error);
+                EDG_Log.Add(EDG_Log.Level_Err, "装载未就绪 ｜ " + workspace.Last_Error);
+            }
+            else if (reload == true)
+            {
+                EDG_Log.Add(EDG_Log.Level_Info, "重载就绪 ｜ 包 " + workspace.Runtime.Map.Name);
+            }
+            else
+            {
+                EDG_Log.Add(EDG_Log.Level_Info, "装载就绪 ｜ 包 " + workspace.Runtime.Map.Name);
+            }
+            _model = ED_Edit_Model.From(workspace.Runtime.Entity_Set, workspace.Runtime.Deco_Set);
+            _windows.Clear_Windows();
+            _world.Configure(Workspace, _model);
+            _status.Bind_Data(Workspace, _model);
+            if (Workspace.Loaded == false)
+            {
+                _status.Set_Error("装载失败 ｜ " + Workspace.Last_Error);
+            }
+            _edit.Configure(_model, _world, Workspace, _status);
+            _log.Bind_Data(Workspace, _model);
+            _config.Load(Workspace.Runtime.File_IO);
+            if (_config.Last_Error.Length > 0)
+            {
+                GD.PushWarning("编辑器配置 ｜ " + _config.Last_Error);
+                EDG_Log.Add(EDG_Log.Level_Warn, _config.Last_Error);
+            }
+            _windows.Configure(_config, Workspace.Runtime.File_IO);
+            On_Debug_Layers_Changed();
+        }
+        /// <summary>
+        /// 重载数据集钮——重走装载链（K100）：三包只读重装、不写盘，界面随新工作区重建。
+        /// </summary>
+        private void On_Reload_Pressed()
+        {
+            Reload_Data();
         }
 
         /// <summary>
@@ -217,8 +255,11 @@ namespace Keel_Editor
         /// <param name="types">已绑定的类型面板。</param>
         /// <param name="pick">已绑定视口的拾取读数区。</param>
         /// <param name="status">已绑定工作区的状态栏。</param>
-        private void Run_Smoke(EDG_Region_Pick pick, EDG_Region_Status status)
+        private async void Run_Smoke(EDG_Region_Pick pick, EDG_Region_Status status)
         {
+            // 容器排序在首帧延迟执行——等两帧再判，布局类断言才读得到真实位形
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (Workspace == null)
             {
                 Fail_Smoke("工作区缺失");
@@ -331,10 +372,29 @@ namespace Keel_Editor
             _orbit.Drag(new Vector2(10.0f, 0.0f));
             _orbit.End_Drag();
             ED_Camera_State state_rotate = _orbit.Get_State();
-            if (state_rotate.Yaw == state_zoom.Yaw)
+            int yaw_delta = state_rotate.Yaw - state_zoom.Yaw;
+            if (yaw_delta > ED_Camera_State.Yaw_Full / 2)
+            {
+                yaw_delta = yaw_delta - ED_Camera_State.Yaw_Full;
+            }
+            if (yaw_delta == 0)
             {
                 pass = false;
                 detail = detail + " ｜ 旋转未改偏航";
+            }
+            else if (yaw_delta > 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 横向旋转方向与拖动相反";
+            }
+            _orbit.Begin_Drag(MouseButton.Right, true);
+            _orbit.Drag(new Vector2(0.0f, 10.0f));
+            _orbit.End_Drag();
+            ED_Camera_State state_tilt = _orbit.Get_State();
+            if (state_tilt.Pitch <= state_rotate.Pitch)
+            {
+                pass = false;
+                detail = detail + " ｜ 纵向旋转方向与拖动相反";
             }
             ED_Camera_State clamped = ED_Camera_State.Create_Default(0, 0);
             clamped.Pitch = ED_Camera_State.Pitch_Max + 1;
@@ -576,6 +636,13 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 页签段未通过";
             }
+            bool seg_reload = Run_Smoke_Reload(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "重载", seg_reload);
+            if (seg_reload == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 重载段未通过";
+            }
             string assembly_verdict = "FAIL";
             if (seg_pass == seg_total)
             {
@@ -663,6 +730,27 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 浮层未收起";
             }
+            Control view = GetNode<Control>("EDG_Frame/EDG_Frame_View");
+            Rect2 view_rect = view.GetGlobalRect();
+            float view_center_x = view_rect.Position.X + view_rect.Size.X * 0.5f;
+            Control[] bars = new Control[] { _mode_bar, _toggle_bar };
+            string[] bar_names = new string[] { "模式条", "勾选条" };
+            for (int i = 0; i < bars.Length; i = i + 1)
+            {
+                Rect2 bar_rect = bars[i].GetGlobalRect();
+                float bar_center_x = bar_rect.Position.X + bar_rect.Size.X * 0.5f;
+                if (System.Math.Abs(bar_center_x - view_center_x) > 0.5f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ " + bar_names[i] + "未左右居中 " + bar_center_x.ToString("0.###") + "/" + view_center_x.ToString("0.###");
+                }
+                float bar_min_x = bars[i].GetCombinedMinimumSize().X;
+                if (System.Math.Abs(bar_rect.Size.X - bar_min_x) > 0.5f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ " + bar_names[i] + "未按内容宽度 " + bar_rect.Size.X.ToString("0.###") + "/" + bar_min_x.ToString("0.###");
+                }
+            }
             GD.Print("editor_smoke_bars ｜ 模式 " + _mode_registry.Count + " ｜ 钮 " + button_count
                 + " ｜ 激活 " + _mode_bar.Get_Active()
                 + " ｜ 功能窗 " + _page_mode.Get_Mode()
@@ -702,11 +790,11 @@ namespace Keel_Editor
         {
             string[] names = new string[]
             {
-                "EDG_Frame/EDG_Frame_Top",
-                "EDG_Frame/EDG_Frame_Bottom",
-                "EDG_Frame/EDG_Frame_Left",
-                "EDG_Frame/EDG_Frame_Right",
-                "EDG_Frame/EDG_Frame_View"
+                        "EDG_Frame/EDG_Frame_Top",
+                        "EDG_Frame/EDG_Frame_Bottom",
+                        "EDG_Frame/EDG_Frame_Left",
+                        "EDG_Frame/EDG_Frame_Right",
+                        "EDG_Frame/EDG_Frame_View"
             };
             Rect2[] rects = new Rect2[names.Length];
             bool pass = true;
@@ -738,6 +826,131 @@ namespace Keel_Editor
                             detail = detail + " ｜ 骨架重叠 " + names[i] + " × " + names[j];
                         }
                     }
+                }
+            }
+            if (System.Math.Abs(rects[0].Size.Y - 30.0f) > 0.01f)
+            {
+                pass = false;
+                detail = detail + " ｜ 顶栏高 " + rects[0].Size.Y.ToString("0") + "/30";
+            }
+            if (System.Math.Abs(rects[1].Size.Y - 30.0f) > 0.01f)
+            {
+                pass = false;
+                detail = detail + " ｜ 底栏高 " + rects[1].Size.Y.ToString("0") + "/30";
+            }
+            ColorRect? bottom_bg = GetNodeOrNull<ColorRect>("EDG_Frame/EDG_Frame_Bottom/EDG_Bottom_Bg");
+            if (bottom_bg == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 底栏黑底节点缺失";
+            }
+            else
+            {
+                Rect2 bg_rect = bottom_bg.GetGlobalRect();
+                if (System.Math.Abs(bg_rect.Position.X - rects[1].Position.X) > 0.5f
+                    || System.Math.Abs(bg_rect.Position.Y - rects[1].Position.Y) > 0.5f
+                    || System.Math.Abs(bg_rect.Size.X - rects[1].Size.X) > 0.5f
+                    || System.Math.Abs(bg_rect.Size.Y - rects[1].Size.Y) > 0.5f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 底栏黑底未铺满";
+                }
+                if (bottom_bg.Color.A < 0.999f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 底栏黑底透明";
+                }
+            }
+            string[] bottom_regions = new string[]
+            {
+                        "EDG_Frame/EDG_Frame_Bottom/EDG_Region_Pick",
+                        "EDG_Frame/EDG_Frame_Bottom/EDG_Region_Status"
+            };
+            for (int i = 0; i < bottom_regions.Length; i = i + 1)
+            {
+                Control? region_panel = GetNodeOrNull<Control>(bottom_regions[i]);
+                if (region_panel == null)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 底栏区域节点缺失 " + bottom_regions[i];
+                    continue;
+                }
+                StyleBoxFlat? region_style = region_panel.GetThemeStylebox("panel") as StyleBoxFlat;
+                if (region_style == null || region_style.BgColor.A > 0.0f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 底栏区域面板非透明 " + bottom_regions[i];
+                }
+            }
+            Control top_bar = GetNode<Control>("EDG_Frame/EDG_Frame_Top/EDG_Top_Bar");
+            StyleBoxFlat? top_style = top_bar.GetThemeStylebox("panel") as StyleBoxFlat;
+            if (top_style == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 顶栏面板样式缺失";
+            }
+            else
+            {
+                if (System.Math.Abs(top_style.GetMargin(Side.Left) - 10.0f) > 0.01f
+                    || System.Math.Abs(top_style.GetMargin(Side.Right) - 10.0f) > 0.01f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 顶栏内容横向边距变了 " + top_style.GetMargin(Side.Left).ToString("0.###");
+                }
+            }
+            Control top_box = GetNode<Control>("EDG_Frame/EDG_Frame_Top/EDG_Top_Bar/Top_Bar_Box");
+            float top_need = top_box.GetCombinedMinimumSize().Y;
+            if (top_style != null)
+            {
+                top_need = top_need + top_style.GetMargin(Side.Top) + top_style.GetMargin(Side.Bottom);
+            }
+            if (top_need > rects[0].Size.Y + 0.01f)
+            {
+                pass = false;
+                detail = detail + " ｜ 顶栏内容溢出 " + top_need.ToString("0.###") + "/" + rects[0].Size.Y.ToString("0");
+            }
+            Control pick_region = GetNode<Control>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Pick");
+            StyleBoxFlat? pick_style = pick_region.GetThemeStylebox("panel") as StyleBoxFlat;
+            Label pick_text = GetNode<Label>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Pick/EDG_Pick_Text");
+            if (pick_style == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 拾取区面板样式缺失";
+            }
+            else
+            {
+                if (System.Math.Abs(pick_style.GetMargin(Side.Left) - 10.0f) > 0.01f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 底栏拾取文本左边距变了 " + pick_style.GetMargin(Side.Left).ToString("0.###");
+                }
+                float pick_need = pick_text.GetCombinedMinimumSize().Y + pick_style.GetMargin(Side.Top) + pick_style.GetMargin(Side.Bottom);
+                if (pick_need > rects[1].Size.Y + 0.01f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 底栏拾取文本溢出 " + pick_need.ToString("0.###") + "/" + rects[1].Size.Y.ToString("0");
+                }
+            }
+            Control status_region = GetNode<Control>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Status");
+            StyleBoxFlat? status_style = status_region.GetThemeStylebox("panel") as StyleBoxFlat;
+            Control status_box = GetNode<Control>("EDG_Frame/EDG_Frame_Bottom/EDG_Region_Status/Status_Box");
+            if (status_style == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 状态区面板样式缺失";
+            }
+            else
+            {
+                if (System.Math.Abs(status_style.GetMargin(Side.Right) - 10.0f) > 0.01f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 底栏状态右边距变了 " + status_style.GetMargin(Side.Right).ToString("0.###");
+                }
+                float status_need = status_box.GetCombinedMinimumSize().Y + status_style.GetMargin(Side.Top) + status_style.GetMargin(Side.Bottom);
+                if (status_need > rects[1].Size.Y + 0.01f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 底栏状态文本溢出 " + status_need.ToString("0.###") + "/" + rects[1].Size.Y.ToString("0");
                 }
             }
             GD.Print("editor_smoke_frame ｜ 五区 " + names.Length
@@ -1305,6 +1518,43 @@ namespace Keel_Editor
                     pass = false;
                     detail = detail + " ｜ 恢复后未回默认位 (" + got.X + "," + got.Y + ")";
                 }
+            }
+            // [段4] 左列位形——8 钮宽 100（列宽约 1/3）· 靠左 · 整列上下居中
+            Control left_frame = GetNode<Control>("EDG_Frame/EDG_Frame_Left");
+            Rect2 left_rect = left_frame.GetGlobalRect();
+            float stack_top = float.MaxValue;
+            float stack_bottom = float.MinValue;
+            for (int i = 0; i < EDG_Left_Column.Button_Keys.Length; i = i + 1)
+            {
+                string probe_key = EDG_Left_Column.Button_Keys[i];
+                Button probe_button = _left.GetNode<Button>("EDG_Left_Btn_" + probe_key);
+                Rect2 button_rect = probe_button.GetGlobalRect();
+                if (System.Math.Abs(button_rect.Size.X - 100.0f) > 1.0f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 左钮宽 " + button_rect.Size.X.ToString("0.###") + "/100 " + probe_key;
+                }
+                if (System.Math.Abs(button_rect.Position.X - left_rect.Position.X) > 0.5f)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 左钮未靠左 " + probe_key;
+                }
+                if (button_rect.Position.Y < stack_top)
+                {
+                    stack_top = button_rect.Position.Y;
+                }
+                float button_bottom = button_rect.Position.Y + button_rect.Size.Y;
+                if (button_bottom > stack_bottom)
+                {
+                    stack_bottom = button_bottom;
+                }
+            }
+            float left_center_y = left_rect.Position.Y + left_rect.Size.Y * 0.5f;
+            float stack_center_y = (stack_top + stack_bottom) * 0.5f;
+            if (System.Math.Abs(stack_center_y - left_center_y) > 1.0f)
+            {
+                pass = false;
+                detail = detail + " ｜ 左列未上下居中 " + stack_center_y.ToString("0.###") + "/" + left_center_y.ToString("0.###");
             }
             GD.Print("editor_smoke_left ｜ 钮 " + EDG_Left_Column.Button_Keys.Length
                 + " ｜ 窗口 " + All_Window_Keys.Length
@@ -2448,6 +2698,154 @@ namespace Keel_Editor
                 verdict = "PASS";
             }
             GD.Print("editor_smoke_tabs ｜ 默认 模式 ｜ 切页往返 ｜ 角标 " + expect_badge + " ｜ " + verdict + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·重载段（K100）——顶栏重载钮：内存脏改丢弃 · 工作区换新 · 三包不写盘 · 窗口面清空 ·
+        /// debug 勾选与视口一致 · Log 留痕「重载就绪」。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Reload(ref string detail)
+        {
+            ED_Workspace? before_workspace = Workspace;
+            if (before_workspace == null)
+            {
+                detail = detail + " ｜ 重载段工作区缺失";
+                return false;
+            }
+            bool pass = true;
+            int before_count = _model.Instance_Count;
+            int deco_type = 0;
+            for (int index = 0; index < _model.Type_Count; index = index + 1)
+            {
+                Type_Row? probe = _model.Get_Type_At(index);
+                if (probe == null)
+                {
+                    continue;
+                }
+                if (probe.Category == Entity_Category.Deco)
+                {
+                    deco_type = probe.Type_Id;
+                    break;
+                }
+            }
+            if (deco_type == 0)
+            {
+                detail = detail + " ｜ 重载段缺 deco 类型样本";
+                return false;
+            }
+            I_Map smoke_map = before_workspace.Runtime.Map;
+            int grid_x = 0;
+            int grid_y = 0;
+            if (Find_Free_Cell(smoke_map.Size_X / 2, smoke_map.Size_Y / 2, out grid_x, out grid_y) == false)
+            {
+                detail = detail + " ｜ 重载段找不到空格";
+                return false;
+            }
+            if (_edit.Place_At(grid_x, grid_y, deco_type) != ED_Edit_Result.Edit_OK)
+            {
+                detail = detail + " ｜ 重载前放置被拒 ｜ " + _edit.Get_Last_Message();
+                return false;
+            }
+            if (_model.Instance_Count != before_count + 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 重载前脏改未生效 " + _model.Instance_Count + "/" + (before_count + 1);
+            }
+            I_File_IO io = before_workspace.Runtime.File_IO;
+            string data_dir = before_workspace.Data_Dir;
+            string[] file_names = new string[]
+            {
+                        ED_Data_Locator.Entity_File_Name,
+                        ED_Data_Locator.Deco_File_Name,
+                        ED_Data_Locator.Map_File_Name
+            };
+            byte[][] before_bytes = new byte[file_names.Length][];
+            for (int i = 0; i < file_names.Length; i = i + 1)
+            {
+                before_bytes[i] = io.Read_Bytes(data_dir + "/" + file_names[i]);
+            }
+            Button reload_button = _top_bar.GetNodeOrNull<Button>("Top_Bar_Box/EDG_Top_Reload");
+            if (reload_button == null)
+            {
+                detail = detail + " ｜ 重载钮缺失";
+                return false;
+            }
+            reload_button.EmitSignal(BaseButton.SignalName.Pressed);
+            if (Workspace == before_workspace)
+            {
+                pass = false;
+                detail = detail + " ｜ 重载后工作区未换";
+            }
+            if (_model.Instance_Count != before_count)
+            {
+                pass = false;
+                detail = detail + " ｜ 重载后实例数未回磁盘值 " + _model.Instance_Count + "/" + before_count;
+            }
+            if (_edit.Get_Selected_Instance() != -1)
+            {
+                pass = false;
+                detail = detail + " ｜ 重载后控制器选中未清";
+            }
+            if (_world.Get_Selected_Instance() != -1)
+            {
+                pass = false;
+                detail = detail + " ｜ 重载后视口选中未清";
+            }
+            if (_status.Get_Error().Length != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 重载后底栏有错误位 " + _status.Get_Error();
+            }
+            string status_line = _status.Get_Status_Line();
+            if (status_line.Contains("装饰物实例 " + _model.Instance_Count, System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 重载后状态栏实例数不符";
+            }
+            if (Workspace != null && status_line.Contains(Workspace.Runtime.Map.Hash, System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 重载后状态栏缺地图指纹";
+            }
+            int window_count = _windows.Get_Window_Count();
+            if (window_count != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 重载后窗口未清 " + window_count;
+            }
+            for (int i = 0; i < file_names.Length; i = i + 1)
+            {
+                byte[] after = io.Read_Bytes(data_dir + "/" + file_names[i]);
+                bool same = after.Length == before_bytes[i].Length;
+                for (int k = 0; same == true && k < after.Length; k = k + 1)
+                {
+                    if (after[k] != before_bytes[i][k])
+                    {
+                        same = false;
+                    }
+                }
+                if (same == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 重载写盘 " + file_names[i];
+                }
+            }
+            if (EDG_Log.Get_Text().Contains("重载就绪", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ Log 缺重载就绪";
+            }
+            (bool tb, bool tr, bool th, bool tp) = _toggle_bar.Get_Layers();
+            (bool wb, bool wr, bool wh, bool wp) = _world.Get_Debug_Visible();
+            if (tb != wb || tr != wr || th != wh || tp != wp)
+            {
+                pass = false;
+                detail = detail + " ｜ debug 勾选与视口不一致";
+            }
+            GD.Print("editor_smoke_reload ｜ 实例 " + before_count + " ｜ 窗口 " + window_count
+                + " ｜ " + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }
         /// <summary>

@@ -243,6 +243,7 @@ namespace Keel_Editor
 
         /// <summary>
         /// 按已装载的地图配置世界——在工作区装载之后调用；地图为空时出声并保持空视口。
+        /// 重入即全量重建（重载数据集走这里）：地形 / 装饰物 / debug 层全部重配，选中 / 高亮 / 预选态一并复位。
         /// </summary>
         /// <param name="workspace">编辑器工作区。</param>
         /// <param name="model">编辑模型——实例与类型参数的唯一读源。</param>
@@ -269,6 +270,10 @@ namespace Keel_Editor
             _world_y = (float)map.Size_Y * (float)map.Cell_Size / Fixed_Per_Unit;
             _half_x = _world_x * 0.5f;
             _half_y = _world_y * 0.5f;
+            _highlight_type = 0;
+            _selected_instance = -1;
+            _hover_instance = -1;
+            _pick_hover.Visible = false;
             Build_Ground(map);
             Build_Decos(model);
             Build_Debug(model);

@@ -80,7 +80,7 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// Ctrl + 右键拖拽旋转——横移改偏航、纵移改俯仰（向上拖抬高视角）；钳制在 <see cref="ED_Camera_State.Clamp"/> 里。
+        /// Ctrl + 右键拖拽旋转——横移改偏航、纵移改俯仰（拖动方向与镜头转向一致）；钳制在 <see cref="ED_Camera_State.Clamp"/> 里。
         /// </summary>
         /// <param name="relative">鼠标相对位移（像素）。</param>
         public void Rotate_By_Screen(Vector2 relative)

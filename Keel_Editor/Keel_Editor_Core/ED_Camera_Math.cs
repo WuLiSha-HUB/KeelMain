@@ -151,15 +151,15 @@
         }
 
         /// <summary>
-        /// 旋转——横移改偏航、纵移改俯仰（向上拖抬高视角）；钳制归 <see cref="ED_Camera_State.Clamp"/>。
+        /// 旋转——横移改偏航、纵移改俯仰（拖动方向与镜头转向一致：向右拖向右转、向下拖俯角变大）；钳制归 <see cref="ED_Camera_State.Clamp"/>。
         /// </summary>
         /// <param name="state">相机四参（就地改写）。</param>
         /// <param name="screen_dx">屏幕横向位移（像素）。</param>
         /// <param name="screen_dy">屏幕纵向位移（像素）。</param>
         public static void Rotate(ref ED_Camera_State state, int screen_dx, int screen_dy)
         {
-            state.Yaw = state.Yaw + screen_dx * Rotate_Fixed_Per_Pixel;
-            state.Pitch = state.Pitch - screen_dy * Rotate_Fixed_Per_Pixel;
+            state.Yaw = state.Yaw - screen_dx * Rotate_Fixed_Per_Pixel;
+            state.Pitch = state.Pitch + screen_dy * Rotate_Fixed_Per_Pixel;
             ED_Camera_State.Clamp(ref state);
         }
 

@@ -144,6 +144,20 @@ namespace Keel_Editor
         }
 
         /// <summary>
+        /// 清空全部窗口——释放窗口壳并清空表（重载数据集时窗口面随新工作区全量重启）。
+        /// </summary>
+        public void Clear_Windows()
+        {
+            int count = _windows.Count;
+            foreach (KeyValuePair<string, EDG_Window> pair in _windows)
+            {
+                pair.Value.QueueFree();
+            }
+            _windows.Clear();
+            GD.Print("窗口注册表 ｜ 清空窗口 " + count);
+        }
+
+        /// <summary>
         /// 窗口是否已创建（含已隐藏）。
         /// </summary>
         /// <param name="key">窗口键。</param>

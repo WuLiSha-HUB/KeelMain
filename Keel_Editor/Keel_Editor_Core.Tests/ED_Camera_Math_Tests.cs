@@ -50,18 +50,18 @@ namespace Keel_Editor_Core.Tests
         }
 
         /// <summary>
-        /// 旋转——横移 10 像素偏航 +2000，纵移 10 像素俯仰 -2000。
+        /// 旋转——拖动方向与镜头转向一致：横移 10 像素偏航 -2000（向右拖向右转），纵移 10 像素俯仰 +2000（向下拖俯角变大）。
         /// </summary>
         [Fact]
         public void Rotate_Should_Change_Yaw_And_Pitch()
         {
             ED_Camera_State state = ED_Camera_State.Create_Default(0, 0);
             ED_Camera_Math.Rotate(ref state, 10, 0);
-            Assert.Equal(2000, state.Yaw);
+            Assert.Equal(ED_Camera_State.Yaw_Full - 2000, state.Yaw);
             Assert.Equal(30000, state.Pitch);
 
             ED_Camera_Math.Rotate(ref state, 0, 10);
-            Assert.Equal(28000, state.Pitch);
+            Assert.Equal(32000, state.Pitch);
         }
 
         /// <summary>
