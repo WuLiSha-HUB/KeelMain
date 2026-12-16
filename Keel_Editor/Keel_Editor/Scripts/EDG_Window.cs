@@ -8,6 +8,7 @@ namespace Keel_Editor
     /// 壳结构预置在 EDG_Window.tscn；条目按钮按规格生成（数量无上限，无法预置）。
     /// 关闭 = 隐藏（保内容与尺寸），不销毁；销毁归注册表统一处置。
     /// 弹出位置归注册表（每次打开落在鼠标点）；本类不落盘、不报位置事件。
+    /// 置顶 = always_on_top（tscn 预置）——点击主窗压不住弹窗；不用 transient（Windows 非 exclusive 的 transient 不改 z 序）。
     /// </summary>
     public partial class EDG_Window : Window
     {

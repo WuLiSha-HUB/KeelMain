@@ -38,6 +38,7 @@
 |:--|:--|
 | 全局开关 | `display/window/subwindows/embed_subwindows = false`（`project.godot` 已落） |
 | 窗口壳 | **自绘**——无系统边框；标题栏 / 关闭钮 / 拖动 / 焦点全由编辑器自管，不借助 Godot 窗口装饰 |
+| 窗口置顶 | **always_on_top**（`EDG_Window.tscn` 预置 `always_on_top = true`）——点击主窗压不住弹窗；不用 transient（Windows 实现：非 exclusive 的 transient 不设 `GWLP_HWNDPARENT`，不改 z 序；exclusive 会挡主窗输入） |
 | tooltip | 自绘浮层 `EDG_Tip`（系统 tooltip 已随开关失效，禁止逐控件各造一份） |
 | 窗口数量 | **无上限** |
 | 弹出位置 | **每次弹出，窗口左上角落在鼠标所在点**（屏幕坐标；同键已开再点 = 前置并重定）；越界钳回屏内并出声；**位置不落盘**（2026-12-16 裁：位置持久化移除） |

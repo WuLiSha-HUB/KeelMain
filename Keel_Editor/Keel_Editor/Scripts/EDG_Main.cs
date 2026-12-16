@@ -1814,6 +1814,11 @@ namespace Keel_Editor
                 detail = detail + " ｜ 窗口未打开";
                 return false;
             }
+            if (opened.AlwaysOnTop == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 弹窗未设 always_on_top（会被主窗压住）";
+            }
             if (_windows.Get_Window_Count() != 1)
             {
                 pass = false;
