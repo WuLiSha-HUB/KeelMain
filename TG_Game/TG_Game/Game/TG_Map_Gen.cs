@@ -107,7 +107,10 @@ namespace TG_Game
                         solid = false;
                         terrain_id = Terrain_Sand;
                     }
-                    map.Set_Solid(gx, gy, solid);
+                    if (solid == true)
+                    {
+                        Set_Cell_Pass(map, gx, gy, Pass_Level.Block_Walk);
+                    }
                     map.Set_Terrain(gx, gy, terrain_id);
                 }
             }
@@ -137,7 +140,7 @@ namespace TG_Game
                         {
                             continue;
                         }
-                        map.Set_Solid(gx, gy, true);
+                        Set_Cell_Pass(map, gx, gy, Pass_Level.Block_Walk);
                         map.Set_Terrain(gx, gy, Terrain_Rock);
                     }
                 }
@@ -224,6 +227,24 @@ namespace TG_Game
             value = value ^ (value >> 7);
             value = value ^ (value << 17);
             return value;
+        }
+
+        /// <summary>
+        /// 把整格 4×4 子格统一设为某通行等级——生成器按整格设置用。
+        /// </summary>
+        /// <param name="map">内存地图。</param>
+        /// <param name="gx">格 X 下标。</param>
+        /// <param name="gy">格 Y 下标。</param>
+        /// <param name="level">通行等级。</param>
+        private static void Set_Cell_Pass(KSM_Map_Local map, int gx, int gy, Pass_Level level)
+        {
+            for (int sy = 0; sy < I_Map.Sub_Per_Cell; sy = sy + 1)
+            {
+                for (int sx = 0; sx < I_Map.Sub_Per_Cell; sx = sx + 1)
+                {
+                    map.Set_Pass_Level(gx * I_Map.Sub_Per_Cell + sx, gy * I_Map.Sub_Per_Cell + sy, level);
+                }
+            }
         }
     }
 }

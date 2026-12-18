@@ -8,7 +8,7 @@ namespace Keel_Main
     /// <summary>
     /// 地图实现——`Kind:Map` 文件的解析结果（数据三类划分的「静态」层 → design-data.md §十）。
     /// 文件形态：ASCII 头（版本头 / 头段 KV / 地形属性表）+ `#Binary` 行之后的格点数据体。
-    /// 数据体按「碰撞位图 → 地形半字节 → 顶点高度 int16」三段紧排，长度由尺寸精确推出，不匹配即拒。
+    /// 数据体按「通行等级图（子格 2 bit）→ 地形半字节 → 顶点高度 int16」三段紧排，长度由尺寸精确推出，不匹配即拒。
     /// 加载即校验：任一不合法则整包不加载并出声，当前已装载的地图保持原状。
     /// </summary>
     internal sealed class KRT_Map : I_Map
@@ -59,9 +59,10 @@ namespace Keel_Main
         private readonly int _cell_size;
 
         /// <summary>
-        /// 碰撞位图——每行 <c>(Size_X + 7) / 8</c> 字节，位序自低位起，置位即不可通行。
+        /// 通行等级图——子格分辨率（Size_X × 4 列 × Size_Y × 4 行），每子格 2 bit、位序自低位起；
+        /// 每子格行 <c>Size_X</c> 字节（一格宽 4 子格 × 2 bit = 1 字节）。
         /// </summary>
-        private readonly byte[] _collision;
+        private readonly byte[] _pass;
 
         /// <summary>
         /// 地形半字节表——每行 <c>(Size_X + 1) / 2</c> 字节，低半字节为偶数列、高半字节为奇数列。
@@ -84,9 +85,9 @@ namespace Keel_Main
         private readonly ulong _hash;
 
         /// <summary>
-        /// 碰撞行字节数。
+        /// 通行等级图子格行字节数（= Size_X）。
         /// </summary>
-        private readonly int _collision_stride;
+        private readonly int _pass_stride;
 
         /// <summary>
         /// 地形行字节数。
@@ -100,23 +101,23 @@ namespace Keel_Main
         /// <param name="size_x">横向格数。</param>
         /// <param name="size_y">纵向格数。</param>
         /// <param name="cell_size">格距（千分位定点）。</param>
-        /// <param name="collision">碰撞位图。</param>
+        /// <param name="pass">通行等级图。</param>
         /// <param name="terrain">地形半字节表。</param>
         /// <param name="height">顶点高度原始值。</param>
         /// <param name="terrains">地形属性表。</param>
         /// <param name="hash">文件指纹。</param>
-        private KRT_Map(string name, int size_x, int size_y, int cell_size, byte[] collision, byte[] terrain, short[] height, Map_Terrain_Row[] terrains, ulong hash)
+        private KRT_Map(string name, int size_x, int size_y, int cell_size, byte[] pass, byte[] terrain, short[] height, Map_Terrain_Row[] terrains, ulong hash)
         {
             _name = name;
             _size_x = size_x;
             _size_y = size_y;
             _cell_size = cell_size;
-            _collision = collision;
+            _pass = pass;
             _terrain = terrain;
             _height = height;
             _terrains = terrains;
             _hash = hash;
-            _collision_stride = (size_x + 7) / 8;
+            _pass_stride = size_x;
             _terrain_stride = (size_x + 1) / 2;
         }
 
@@ -284,24 +285,20 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 格子是否不可通行——越界按实心处理。
+        /// 取子格通行等级——越界返回 Block_Exist（等价地图外）。
         /// </summary>
-        /// <param name="gx">格 X 下标。</param>
-        /// <param name="gy">格 Y 下标。</param>
-        /// <returns>不可通行返回 true。</returns>
-        public bool Is_Solid(int gx, int gy)
+        /// <param name="sx">子格 X 下标。</param>
+        /// <param name="sy">子格 Y 下标。</param>
+        /// <returns>通行等级。</returns>
+        public Pass_Level Get_Pass_Level(int sx, int sy)
         {
-            if (Is_In_Grid(gx, gy) == false)
+            if (sx < 0 || sy < 0 || sx >= _size_x * I_Map.Sub_Per_Cell || sy >= _size_y * I_Map.Sub_Per_Cell)
             {
-                return true;
+                return Pass_Level.Block_Exist;
             }
-            int offset = gy * _collision_stride + (gx >> 3);
-            int bit = (gx & 7);
-            if (((_collision[offset] >> bit) & 1) != 0)
-            {
-                return true;
-            }
-            return false;
+            int offset = sy * _pass_stride + (sx >> 2);
+            int shift = (sx & 3) * 2;
+            return (Pass_Level)((_pass[offset] >> shift) & 3);
         }
 
         /// <summary>
@@ -446,14 +443,14 @@ namespace Keel_Main
             row.Atlas_Index = 0;
             row.Move_Cost = 1000;
             row.Buildable = true;
-            byte[] collision = new byte[((size_x + 7) / 8) * size_y];
+            byte[] pass = new byte[size_x * size_y * I_Map.Sub_Per_Cell * I_Map.Sub_Per_Cell / 4];
             byte[] terrain = new byte[((size_x + 1) / 2) * size_y];
             for (int i = 0; i < terrain.Length; i = i + 1)
             {
                 terrain[i] = 0x11;
             }
             short[] height = new short[(size_x + 1) * (size_y + 1)];
-            return new KRT_Map(string.Empty, size_x, size_y, cell_size, collision, terrain, height, new Map_Terrain_Row[] { row }, 0UL);
+            return new KRT_Map(string.Empty, size_x, size_y, cell_size, pass, terrain, height, new Map_Terrain_Row[] { row }, 0UL);
         }
 
         /// <summary>
@@ -637,24 +634,24 @@ namespace Keel_Main
                 Report(Log_Levels.Log_Level_Err, "地图加载失败 ｜ 地形种类超上限 15 ｜ path=" + path + " ｜ count=" + terrains.Count);
                 return null;
             }
-            int collision_stride = (size_x + 7) / 8;
+            int pass_stride = size_x;
             int terrain_stride = (size_x + 1) / 2;
-            long collision_length = (long)collision_stride * size_y;
+            long pass_length = (long)pass_stride * size_y * I_Map.Sub_Per_Cell;
             long terrain_length = (long)terrain_stride * size_y;
             long height_count = (long)(size_x + 1) * (size_y + 1);
-            long expected = collision_length + terrain_length + height_count * 2;
+            long expected = pass_length + terrain_length + height_count * 2;
             long actual = data.LongLength - body_start;
             if (actual != expected)
             {
                 Report(Log_Levels.Log_Level_Err, "地图加载失败 ｜ 数据体长度不符 ｜ path=" + path + " ｜ 期望=" + expected + " 实际=" + actual);
                 return null;
             }
-            byte[] collision = new byte[collision_length];
-            Array.Copy(data, body_start, collision, 0, collision_length);
+            byte[] pass = new byte[pass_length];
+            Array.Copy(data, body_start, pass, 0, pass_length);
             byte[] terrain = new byte[terrain_length];
-            Array.Copy(data, body_start + collision_length, terrain, 0, terrain_length);
+            Array.Copy(data, body_start + pass_length, terrain, 0, terrain_length);
             short[] height = new short[height_count];
-            int height_base = body_start + (int)collision_length + (int)terrain_length;
+            int height_base = body_start + (int)pass_length + (int)terrain_length;
             for (int i = 0; i < height.Length; i = i + 1)
             {
                 int offset = height_base + i * 2;
@@ -677,7 +674,7 @@ namespace Keel_Main
                 }
             }
             Map_Terrain_Row[] terrain_rows = terrains.ToArray();
-            return new KRT_Map(name, size_x, size_y, cell_size, collision, terrain, height, terrain_rows, hash);
+            return new KRT_Map(name, size_x, size_y, cell_size, pass, terrain, height, terrain_rows, hash);
         }
 
         /// <summary>

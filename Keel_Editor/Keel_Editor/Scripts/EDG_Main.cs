@@ -36,7 +36,7 @@ namespace Keel_Editor
         /// </summary>
         private int _last_highlight_count;
         /// <summary>
-        /// 视口下缘勾选条——四层勾选的唯一界面入口，变更经本类转给视口（K96）。
+        /// 视口下缘勾选条——五层勾选的唯一界面入口，变更经本类转给视口（K96）。
         /// </summary>
         private EDG_View_Toggle_Bar _toggle_bar = null!;
         /// <summary>
@@ -130,7 +130,7 @@ namespace Keel_Editor
             _top_bar.Set_Edit_Enabled(true);
             if (Has_User_Arg("--editor-debug") == true)
             {
-                _toggle_bar.Set_Layers(true, true, true, true);
+                _toggle_bar.Set_Layers(true, true, true, true, true);
                 On_Debug_Layers_Changed();
             }
             if (Has_User_Arg("--editor-log-open") == true)
@@ -407,10 +407,10 @@ namespace Keel_Editor
                     pass = false;
                     detail = detail + " ｜ 地形号与地图不符";
                 }
-                if (center_pick.Solid != map.Is_Solid(center_pick.Grid_X, center_pick.Grid_Y))
+                if (center_pick.Pass != map.Get_Pass_Level(center_pick.Sub_X, center_pick.Sub_Y))
                 {
                     pass = false;
-                    detail = detail + " ｜ 通行与地图不符";
+                    detail = detail + " ｜ 通行等级与地图不符";
                 }
                 if (center_pick.Vertex_Height != map.Get_Vertex_Height(center_pick.Grid_X, center_pick.Grid_Y))
                 {
@@ -468,19 +468,19 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 两包指纹相同（疑似串用）";
             }
-            (bool db0, bool dr0, bool dh0, bool dp0) = _world.Get_Debug_Visible();
-            if (db0 == true || dr0 == true || dh0 == true || dp0 == true)
+            (bool db0, bool dr0, bool dh0, bool dp0, bool dt0) = _world.Get_Debug_Visible();
+            if (db0 == true || dr0 == true || dh0 == true || dp0 == true || dt0 == true)
             {
                 pass = false;
                 detail = detail + " ｜ debug 层默认应为关";
             }
-            _toggle_bar.Set_Layers(true, true, true, true);
+            _toggle_bar.Set_Layers(true, true, true, true, true);
             On_Debug_Layers_Changed();
-            (bool db1, bool dr1, bool dh1, bool dp1) = _world.Get_Debug_Visible();
-            if (db1 == false || dr1 == false || dh1 == false || dp1 == false)
+            (bool db1, bool dr1, bool dh1, bool dp1, bool dt1) = _world.Get_Debug_Visible();
+            if (db1 == false || dr1 == false || dh1 == false || dp1 == false || dt1 == false)
             {
                 pass = false;
-                detail = detail + " ｜ debug 四层未全开";
+                detail = detail + " ｜ debug 五层未全开";
             }
             (int debug_blocks, int debug_radii, int debug_heights, int debug_pick_box, int debug_pick_cylinder) = _world.Get_Debug_Counts();
             if (debug_blocks <= 0)
@@ -504,14 +504,25 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 点击盒层实例数异常 " + debug_picks;
             }
+            if (_world.Get_Terrain_Grid_Segments() <= 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形网格零线段";
+            }
             Color block_color = Read_Layer_Color("EDG_World_Blocks");
             Color radius_color = Read_Layer_Color("EDG_World_Radii");
             Color height_color = Read_Layer_Color("EDG_World_Heights");
             Color pick_color = Read_Layer_Color("EDG_World_Picks_Cylinder");
+            Color terrain_color = Read_Layer_Color("EDG_World_Terrain_Grid");
             if (Is_Same_Rgb(block_color, EDG_Colors.Debug_Block) == false)
             {
                 pass = false;
                 detail = detail + " ｜ 阻挡层色不符";
+            }
+            if (Is_Same_Rgb(terrain_color, EDG_Colors.Debug_Terrain) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形网格层色不符（应为黄）";
             }
             if (Is_Same_Rgb(radius_color, EDG_Colors.Debug_Radius) == false)
             {
@@ -533,24 +544,24 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 半径与高度同色（软硬未分色）";
             }
-            _toggle_bar.Set_Layers(true, false, false, false);
+            _toggle_bar.Set_Layers(true, false, false, false, false);
             On_Debug_Layers_Changed();
-            (bool db2, bool dr2, bool dh2, bool dp2) = _world.Get_Debug_Visible();
-            if (db2 == false || dr2 == true || dh2 == true || dp2 == true)
+            (bool db2, bool dr2, bool dh2, bool dp2, bool dt2) = _world.Get_Debug_Visible();
+            if (db2 == false || dr2 == true || dh2 == true || dp2 == true || dt2 == true)
             {
                 pass = false;
                 detail = detail + " ｜ 分层开关不独立";
             }
-            _toggle_bar.Set_Layers(false, false, false, false);
+            _toggle_bar.Set_Layers(false, false, false, false, false);
             On_Debug_Layers_Changed();
-            (bool db3, bool dr3, bool dh3, bool dp3) = _world.Get_Debug_Visible();
-            if (db3 == true || dr3 == true || dh3 == true || dp3 == true)
+            (bool db3, bool dr3, bool dh3, bool dp3, bool dt3) = _world.Get_Debug_Visible();
+            if (db3 == true || dr3 == true || dh3 == true || dp3 == true || dt3 == true)
             {
                 pass = false;
                 detail = detail + " ｜ 全关后仍有层可见";
             }
-            (bool ub, bool ur, bool uh, bool up) = _toggle_bar.Get_Layers();
-            if (ub == true || ur == true || uh == true || up == true)
+            (bool ub, bool ur, bool uh, bool up, bool ut) = _toggle_bar.Get_Layers();
+            if (ub == true || ur == true || uh == true || up == true || ut == true)
             {
                 pass = false;
                 detail = detail + " ｜ 界面勾选未随视口复位";
@@ -573,6 +584,13 @@ namespace Keel_Editor
             {
                 pass = false;
                 detail = detail + " ｜ 编辑段未通过";
+            }
+            bool seg_box = Run_Smoke_Box(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "框选", seg_box);
+            if (seg_box == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 框选段未通过";
             }
             bool seg_frame = Run_Smoke_Frame(ref detail);
             Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "五区", seg_frame);
@@ -692,8 +710,8 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 回镜头模式失败";
             }
-            (bool tb, bool tr, bool th, bool tp) = _toggle_bar.Get_Layers();
-            if (tb == true || tr == true || th == true || tp == true)
+            (bool tb, bool tr, bool th, bool tp, bool tt) = _toggle_bar.Get_Layers();
+            if (tb == true || tr == true || th == true || tp == true || tt == true)
             {
                 pass = false;
                 detail = detail + " ｜ 勾选条默认应为全不勾";
@@ -1927,12 +1945,13 @@ namespace Keel_Editor
         /// </summary>
         private void On_Debug_Layers_Changed()
         {
-            (bool blocks, bool radii, bool heights, bool picks) = _toggle_bar.Get_Layers();
-            _world.Set_Debug_Layers(blocks, radii, heights, picks);
+            (bool blocks, bool radii, bool heights, bool picks, bool terrain) = _toggle_bar.Get_Layers();
+            _world.Set_Debug_Layers(blocks, radii, heights, picks, terrain);
             GD.Print("debug 开关 ｜ 阻挡 " + Debug_State_Text(blocks)
                 + " ｜ 半径 " + Debug_State_Text(radii)
                 + " ｜ 高度 " + Debug_State_Text(heights)
-                + " ｜ 点击盒 " + Debug_State_Text(picks));
+                + " ｜ 点击盒 " + Debug_State_Text(picks)
+                + " ｜ 地形网格 " + Debug_State_Text(terrain));
         }
         /// <summary>
         /// 开关态文本——日志与冒烟共用同一写法。
@@ -1954,13 +1973,22 @@ namespace Keel_Editor
         /// <returns>反照率色；链路缺失时返回全零（会被判据判红）。</returns>
         private Color Read_Layer_Color(string node_name)
         {
-            MultiMeshInstance3D node = _world.GetNode<MultiMeshInstance3D>(node_name);
-            MultiMesh? mesh = node.Multimesh;
-            if (mesh == null)
+            Node node = _world.GetNode(node_name);
+            Mesh? shape = null;
+            MeshInstance3D? single = node as MeshInstance3D;
+            if (single != null)
             {
-                return new Color(0.0f, 0.0f, 0.0f, 0.0f);
+                shape = single.Mesh;
             }
-            Mesh? shape = mesh.Mesh;
+            MultiMeshInstance3D? multi = node as MultiMeshInstance3D;
+            if (multi != null)
+            {
+                MultiMesh? multimesh = multi.Multimesh;
+                if (multimesh != null)
+                {
+                    shape = multimesh.Mesh;
+                }
+            }
             if (shape == null)
             {
                 return new Color(0.0f, 0.0f, 0.0f, 0.0f);
@@ -2427,6 +2455,105 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
+        /// 冒烟·框选段——镜头 / RTS 两模式长按都可框选；按下点在已选中点击盒上时长按不转框选（K108）。
+        /// 走 Press_Left / Advance_Box_Hold / Release_Left 三个受控时刻入口，不经真实鼠标。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Box(ref string detail)
+        {
+            bool pass = true;
+            int sample = -1;
+            Vector2 center = Vector2.Zero;
+            for (int i = 0; i < _model.Instance_Count && sample < 0; i = i + 1)
+            {
+                Vector2 point = _world.Screen_Point_Of_Instance(i, 0.0f);
+                if (_world.Pick_Instance_At(point) == i)
+                {
+                    sample = i;
+                    center = point;
+                }
+            }
+            if (sample < 0)
+            {
+                detail = detail + " ｜ 框选段找不到可命中的实例样本";
+                return false;
+            }
+            On_Mode_Selected("camera");
+            _edit.Set_Enabled(true);
+            _edit.Clear_Selection();
+            _world.Press_Left(center, 1000);
+            _world.Advance_Box_Hold(1250);
+            if (_world.Get_Box_Dragging() == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 镜头模式长按未进拉框";
+            }
+            _world.Release_Left(new Vector2(center.X + 20.0f, center.Y + 20.0f), 1300);
+            if (_world.Get_Box_Dragging() == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 镜头模式框选松手后拉框态未清";
+            }
+            if (Contains_Selected_Instance(_edit.Get_Selected_Instances(), sample) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 镜头模式框选未命中样本实例";
+            }
+            _world.Press_Left(center, 2000);
+            if (_world.Get_Box_Blocked() == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 按下已选中点击盒未出门禁";
+            }
+            _world.Advance_Box_Hold(2300);
+            if (_world.Get_Box_Dragging() == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 门禁成立仍进了拉框";
+            }
+            _edit.Set_Enabled(false);
+            _world.Release_Left(center, 2400);
+            On_Mode_Selected("rts");
+            _edit.Set_Enabled(true);
+            _edit.Clear_Selection();
+            _world.Press_Left(center, 3000);
+            _world.Advance_Box_Hold(3250);
+            if (_world.Get_Box_Dragging() == false)
+            {
+                pass = false;
+                detail = detail + " ｜ RTS 模式长按未进拉框";
+            }
+            _world.Release_Left(new Vector2(center.X + 20.0f, center.Y + 20.0f), 3300);
+            if (Contains_Selected_Instance(_edit.Get_Selected_Instances(), sample) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ RTS 模式框选未命中样本实例";
+            }
+            On_Mode_Selected("camera");
+            _edit.Clear_Selection();
+            _edit.Set_Enabled(false);
+            GD.Print("editor_smoke_box ｜ 镜头 / RTS 框选 + 已选中点击盒门禁 " + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 实例序号数组是否含指定实例——冒烟断言小工具。
+        /// </summary>
+        /// <param name="list">实例序号数组。</param>
+        /// <param name="target">目标实例序号。</param>
+        /// <returns>含则 true。</returns>
+        private static bool Contains_Selected_Instance(int[] list, int target)
+        {
+            for (int i = 0; i < list.Length; i = i + 1)
+            {
+                if (list[i] == target)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        /// <summary>
         /// 顶部按钮栏——编辑态与保存两钮的唯一界面入口（K80；区域显隐已随五区常驻退役，K98）。
         /// </summary>
         private EDG_Top_Bar _top_bar = null!;
@@ -2700,9 +2827,9 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ Log 缺重载就绪";
             }
-            (bool tb, bool tr, bool th, bool tp) = _toggle_bar.Get_Layers();
-            (bool wb, bool wr, bool wh, bool wp) = _world.Get_Debug_Visible();
-            if (tb != wb || tr != wr || th != wh || tp != wp)
+            (bool tb, bool tr, bool th, bool tp, bool tt) = _toggle_bar.Get_Layers();
+            (bool wb, bool wr, bool wh, bool wp, bool wt) = _world.Get_Debug_Visible();
+            if (tb != wb || tr != wr || th != wh || tp != wp || tt != wt)
             {
                 pass = false;
                 detail = detail + " ｜ debug 勾选与视口不一致";

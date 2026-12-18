@@ -6,7 +6,7 @@
 
 | 文件 | 类型 | 消费方 | 说明 |
 |:--|:--|:--|:--|
-| `map_base.bin` | `Kind:Map` · 二进制 | 逻辑层（`I_Runtime.Load_Map`） | 世界底图：碰撞位图 / 地形半字节 / 顶点高度 |
+| `map_base.bin` | `Kind:Map` · 二进制 | 逻辑层（`I_Runtime.Load_Map`） | 世界底图：通行等级图（子格 2 bit）/ 地形半字节 / 顶点高度 |
 | `map_base.summary.txt` | `Kind:Map_Summary` · 文本 | 人读与 diff | 尺寸 / 格距 / 障碍计数 / 高度范围 / 地形格数 |
 | `deco_base.bin` | `Kind:Deco_Set` · 二进制 | 编辑器（`I_Runtime.Load_Deco_Set`）· 外观层 | 纯外观装饰物：实例表（类型住 `entity_base.txt` 统一类型表） |
 | `deco_base.summary.txt` | `Kind:Deco_Summary` · 文本 | 人读与 diff | 实例总数 / 各类型条数 |

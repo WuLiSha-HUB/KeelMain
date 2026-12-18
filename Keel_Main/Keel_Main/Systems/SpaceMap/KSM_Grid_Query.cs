@@ -26,6 +26,7 @@ namespace Keel_Main
                 throw new ArgumentOutOfRangeException("radius", "半径不可为负");
             }
             long cell = map.Cell_Size;
+            long sub = cell / I_Map.Sub_Per_Cell;
             long extent_x = map.World_Extent_X;
             long extent_y = map.World_Extent_Y;
             if (center.X - radius < 0 || center.Y - radius < 0)
@@ -36,27 +37,29 @@ namespace Keel_Main
             {
                 return false;
             }
-            int gx0 = (int)((center.X - radius) / cell);
-            int gx1 = (int)((center.X + radius) / cell);
-            int gy0 = (int)((center.Y - radius) / cell);
-            int gy1 = (int)((center.Y + radius) / cell);
-            if (gx1 >= map.Size_X)
+            int sx_max = map.Size_X * I_Map.Sub_Per_Cell;
+            int sy_max = map.Size_Y * I_Map.Sub_Per_Cell;
+            int sx0 = (int)((center.X - radius) / sub);
+            int sx1 = (int)((center.X + radius) / sub);
+            int sy0 = (int)((center.Y - radius) / sub);
+            int sy1 = (int)((center.Y + radius) / sub);
+            if (sx1 >= sx_max)
             {
-                gx1 = map.Size_X - 1;
+                sx1 = sx_max - 1;
             }
-            if (gy1 >= map.Size_Y)
+            if (sy1 >= sy_max)
             {
-                gy1 = map.Size_Y - 1;
+                sy1 = sy_max - 1;
             }
-            for (int gy = gy0; gy <= gy1; gy = gy + 1)
+            for (int sy = sy0; sy <= sy1; sy = sy + 1)
             {
-                for (int gx = gx0; gx <= gx1; gx = gx + 1)
+                for (int sx = sx0; sx <= sx1; sx = sx + 1)
                 {
-                    if (map.Is_Solid(gx, gy) == false)
+                    if (map.Get_Pass_Level(sx, sy) == Pass_Level.Pass_Free)
                     {
                         continue;
                     }
-                    if (Overlaps_Cell(cell, gx, gy, center, radius) == true)
+                    if (Overlaps_Cell(sub, sx, sy, center, radius) == true)
                     {
                         return false;
                     }
@@ -131,9 +134,10 @@ namespace Keel_Main
             }
             long magnitude = delta * sign;
             long step = radius;
-            if (step > map.Cell_Size / 2)
+            long step_cap = map.Cell_Size / I_Map.Sub_Per_Cell / 2;
+            if (step > step_cap)
             {
-                step = map.Cell_Size / 2;
+                step = step_cap;
             }
             if (step < 1)
             {

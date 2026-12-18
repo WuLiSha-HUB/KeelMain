@@ -52,9 +52,9 @@ namespace TG_Game
         public static TG_Deco_Set Gen(I_Map map)
         {
             TG_Deco_Set set = new TG_Deco_Set("deco_base");
-            set.Types.Add(new TG_Deco_Type(1, "tree_pine", "", 150000, 600000, 1));
-            set.Types.Add(new TG_Deco_Type(2, "rock_big", "", 100000, 120000, 2));
-            set.Types.Add(new TG_Deco_Type(3, "bush", "", 50000, 70000, 0));
+            set.Types.Add(new TG_Deco_Type(10, "deco_tree_pine", "", 150000, 600000, 1));
+            set.Types.Add(new TG_Deco_Type(11, "deco_rock_big", "", 100000, 120000, 2));
+            set.Types.Add(new TG_Deco_Type(12, "deco_bush", "", 50000, 70000, 0));
             ulong state = Default_Seed;
             int half_cell = map.Cell_Size / 2;
             for (int gy = 0; gy < map.Size_Y; gy = gy + Sample_Step)
@@ -62,7 +62,7 @@ namespace TG_Game
                 for (int gx = 0; gx < map.Size_X; gx = gx + Sample_Step)
                 {
                     int terrain_id = map.Get_Terrain(gx, gy);
-                    if (map.Is_Solid(gx, gy) == true)
+                    if (map.Get_Pass_Level(gx * I_Map.Sub_Per_Cell, gy * I_Map.Sub_Per_Cell) != Pass_Level.Pass_Free)
                     {
                         terrain_id = TG_Map_Gen.Terrain_Rock;
                     }
@@ -98,7 +98,7 @@ namespace TG_Game
             {
                 if (roll < Grass_Tree_Percent)
                 {
-                    return 1;
+                    return 10;
                 }
                 return 0;
             }
@@ -106,7 +106,7 @@ namespace TG_Game
             {
                 if (roll < Rock_Percent)
                 {
-                    return 2;
+                    return 11;
                 }
                 return 0;
             }
@@ -114,7 +114,7 @@ namespace TG_Game
             {
                 if (roll < Sand_Bush_Percent)
                 {
-                    return 3;
+                    return 12;
                 }
                 return 0;
             }

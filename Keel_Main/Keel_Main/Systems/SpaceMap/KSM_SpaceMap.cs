@@ -495,14 +495,14 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 格子是否实心——越界视为实心。
+        /// 取子格通行等级——越界返回 Block_Exist。
         /// </summary>
-        /// <param name="gx">格 X 下标。</param>
-        /// <param name="gy">格 Y 下标。</param>
-        /// <returns>实心返回 true。</returns>
-        public bool Is_Solid(int gx, int gy)
+        /// <param name="sx">子格 X 下标。</param>
+        /// <param name="sy">子格 Y 下标。</param>
+        /// <returns>通行等级。</returns>
+        public Pass_Level Get_Pass_Level(int sx, int sy)
         {
-            return _map.Is_Solid(gx, gy);
+            return _map.Get_Pass_Level(sx, sy);
         }
 
         /// <summary>

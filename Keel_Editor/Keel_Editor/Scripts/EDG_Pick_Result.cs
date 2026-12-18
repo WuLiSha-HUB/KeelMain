@@ -1,4 +1,5 @@
 ﻿using Godot;
+using Keel_Main;
 
 namespace Keel_Editor
 {
@@ -41,9 +42,25 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 是否不可通行（地图碰撞位图直读）。
+        /// 子格 X 下标（碰撞格，格内 4×4）。
         /// </summary>
-        public bool Solid
+        public int Sub_X
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 子格 Y 下标（碰撞格，格内 4×4）。
+        /// </summary>
+        public int Sub_Y
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 命中子格的通行等级（地图通行等级图直读）。
+        /// </summary>
+        public Pass_Level Pass
         {
             get;
         }
@@ -69,17 +86,21 @@ namespace Keel_Editor
         /// </summary>
         /// <param name="grid_x">格 X。</param>
         /// <param name="grid_y">格 Y。</param>
+        /// <param name="sub_x">子格 X。</param>
+        /// <param name="sub_y">子格 Y。</param>
         /// <param name="terrain_id">地形编号。</param>
-        /// <param name="solid">是否不可通行。</param>
+        /// <param name="pass">子格通行等级。</param>
         /// <param name="vertex_height">格点高度。</param>
         /// <param name="world_position">命中点世界坐标。</param>
-        public EDG_Pick_Result(int grid_x, int grid_y, int terrain_id, bool solid, int vertex_height, Vector3 world_position)
+        public EDG_Pick_Result(int grid_x, int grid_y, int sub_x, int sub_y, int terrain_id, Pass_Level pass, int vertex_height, Vector3 world_position)
         {
             Hit = true;
             Grid_X = grid_x;
             Grid_Y = grid_y;
+            Sub_X = sub_x;
+            Sub_Y = sub_y;
             Terrain_Id = terrain_id;
-            Solid = solid;
+            Pass = pass;
             Vertex_Height = vertex_height;
             World_Position = world_position;
         }

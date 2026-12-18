@@ -1,9 +1,10 @@
 ﻿using Godot;
+using Keel_Main;
 
 namespace Keel_Editor
 {
     /// <summary>
-    /// debug 对照层几何生成器（K68）——四层各一套网格与材质（阻挡 / 半径 / 高度 / 点击盒线框），参数只取类型事实量
+    /// debug 对照层几何生成器（K68）——四层各一套网格与材质（阻挡格面 / 半径 / 高度 / 点击盒线框），参数只取类型事实量
     /// （口径 → docs/asset-spec.md §六 / §八）。
     /// 与 <see cref="EDG_Placeholder"/> 分工：后者产占位替代几何，本类产事实对照叠加层；
     /// 两者共用同一套尺寸口径（radius / height 走类型参数，不从模型包围盒反量）。
@@ -15,11 +16,6 @@ namespace Keel_Editor
         /// 薄片厚度（引擎单位）——阻挡格与半径盘共用。
         /// </summary>
         public const float Slice_Thickness = 0.02f;
-
-        /// <summary>
-        /// 阻挡薄片离地抬升（引擎单位）——贴地但不插入地面。
-        /// </summary>
-        public const float Block_Lift = 0.01f;
 
         /// <summary>
         /// 半径盘离地抬升（引擎单位）——与阻挡层错开，避免同平面闪烁。
@@ -37,15 +33,162 @@ namespace Keel_Editor
         public const float Layer_Alpha = 0.55f;
 
         /// <summary>
-        /// 阻挡格薄片——1 × 薄片厚 × 1 的方盒，实例按格宽缩放。
+        /// 阻挡格面——通行等级非自由的子格贴面（子格 4×4），事实来源 = 地图通行等级图；
+        /// 整格 16 子格全阻挡的格合并为一张格面（与逐子格拼出的形状等价，省顶点）。
         /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="fixed_per_unit">世界单位到引擎单位的换算。</param>
+        /// <param name="height_scale">高度可视放大系数。</param>
         /// <returns>网格。</returns>
-        public static BoxMesh Build_Block_Mesh()
+        public static ArrayMesh Build_Block_Face_Mesh(I_Map map, float fixed_per_unit, float height_scale)
         {
-            BoxMesh box = new BoxMesh();
-            box.Size = new Vector3(1.0f, Slice_Thickness, 1.0f);
-            box.Material = Build_Material(EDG_Colors.Debug_Block);
-            return box;
+            int size_x = map.Size_X;
+            int size_y = map.Size_Y;
+            int sub = I_Map.Sub_Per_Cell;
+            int full = sub * sub;
+            float cell = (float)map.Cell_Size / fixed_per_unit;
+            float half_x = (float)size_x * cell * 0.5f;
+            float half_y = (float)size_y * cell * 0.5f;
+            int quad_count = 0;
+            for (int gy = 0; gy < size_y; gy = gy + 1)
+            {
+                for (int gx = 0; gx < size_x; gx = gx + 1)
+                {
+                    int blocked = Count_Blocked_Sub(map, gx, gy);
+                    if (blocked == 0)
+                    {
+                        continue;
+                    }
+                    if (blocked == full)
+                    {
+                        quad_count = quad_count + 1;
+                    }
+                    else
+                    {
+                        quad_count = quad_count + blocked;
+                    }
+                }
+            }
+            Vector3[] vertices = new Vector3[quad_count * 6];
+            int cursor = 0;
+            for (int gy = 0; gy < size_y; gy = gy + 1)
+            {
+                for (int gx = 0; gx < size_x; gx = gx + 1)
+                {
+                    int blocked = Count_Blocked_Sub(map, gx, gy);
+                    if (blocked == 0)
+                    {
+                        continue;
+                    }
+                    if (blocked == full)
+                    {
+                        Vector3 f00 = Sub_Corner(map, gx, gy, 0, 0, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                        Vector3 f10 = Sub_Corner(map, gx, gy, sub, 0, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                        Vector3 f01 = Sub_Corner(map, gx, gy, 0, sub, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                        Vector3 f11 = Sub_Corner(map, gx, gy, sub, sub, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                        Append_Quad(vertices, ref cursor, f00, f10, f01, f11);
+                        continue;
+                    }
+                    for (int sy = 0; sy < sub; sy = sy + 1)
+                    {
+                        for (int sx = 0; sx < sub; sx = sx + 1)
+                        {
+                            if (map.Get_Pass_Level(gx * sub + sx, gy * sub + sy) == Pass_Level.Pass_Free)
+                            {
+                                continue;
+                            }
+                            Vector3 p00 = Sub_Corner(map, gx, gy, sx, sy, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                            Vector3 p10 = Sub_Corner(map, gx, gy, sx + 1, sy, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                            Vector3 p01 = Sub_Corner(map, gx, gy, sx, sy + 1, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                            Vector3 p11 = Sub_Corner(map, gx, gy, sx + 1, sy + 1, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                            Append_Quad(vertices, ref cursor, p00, p10, p01, p11);
+                        }
+                    }
+                }
+            }
+            Godot.Collections.Array arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+            ArrayMesh mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            mesh.SurfaceSetMaterial(0, Build_Material(EDG_Colors.Debug_Block));
+            return mesh;
+        }
+
+        /// <summary>
+        /// 一个格内通行等级非自由的子格数——0 = 整格自由，16 = 整格阻挡。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="gx">格 X 下标。</param>
+        /// <param name="gy">格 Y 下标。</param>
+        /// <returns>阻挡子格数。</returns>
+        private static int Count_Blocked_Sub(I_Map map, int gx, int gy)
+        {
+            int sub = I_Map.Sub_Per_Cell;
+            int count = 0;
+            for (int sy = 0; sy < sub; sy = sy + 1)
+            {
+                for (int sx = 0; sx < sub; sx = sx + 1)
+                {
+                    if (map.Get_Pass_Level(gx * sub + sx, gy * sub + sy) != Pass_Level.Pass_Free)
+                    {
+                        count = count + 1;
+                    }
+                }
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// 格内子格角点的世界坐标——X / Z 按子格角在格内的分数位置、Y 取格四角顶点高度的双线性插值乘可视放大。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="gx">格 X 下标。</param>
+        /// <param name="gy">格 Y 下标。</param>
+        /// <param name="i">子格角 X 分数步（0..sub）。</param>
+        /// <param name="j">子格角 Y 分数步（0..sub）。</param>
+        /// <param name="sub">每格子格数。</param>
+        /// <param name="cell">格宽（引擎单位）。</param>
+        /// <param name="half_x">横向半宽（引擎单位）。</param>
+        /// <param name="half_y">纵向半宽（引擎单位）。</param>
+        /// <param name="fixed_per_unit">世界单位到引擎单位的换算。</param>
+        /// <param name="height_scale">高度可视放大系数。</param>
+        /// <returns>世界坐标。</returns>
+        private static Vector3 Sub_Corner(I_Map map, int gx, int gy, int i, int j, int sub, float cell, float half_x, float half_y, float fixed_per_unit, float height_scale)
+        {
+            float tx = (float)i / (float)sub;
+            float ty = (float)j / (float)sub;
+            float h00 = (float)map.Get_Vertex_Height(gx, gy);
+            float h10 = (float)map.Get_Vertex_Height(gx + 1, gy);
+            float h01 = (float)map.Get_Vertex_Height(gx, gy + 1);
+            float h11 = (float)map.Get_Vertex_Height(gx + 1, gy + 1);
+            float top = h00 + (h10 - h00) * tx;
+            float bottom = h01 + (h11 - h01) * tx;
+            float height = top + (bottom - top) * ty;
+            float world_x = ((float)gx + tx) * cell - half_x;
+            float world_z = ((float)gy + ty) * cell - half_y;
+            float world_y = height / fixed_per_unit * height_scale;
+            return new Vector3(world_x, world_y, world_z);
+        }
+
+        /// <summary>
+        /// 追加一张四边形面——两张三角形，顶点序与地形网格同向（p00 → p10 → p11 / p00 → p11 → p01）。
+        /// </summary>
+        /// <param name="vertices">顶点缓冲。</param>
+        /// <param name="cursor">写入游标。</param>
+        /// <param name="p00">左下角。</param>
+        /// <param name="p10">右下角。</param>
+        /// <param name="p01">左上角。</param>
+        /// <param name="p11">右上角。</param>
+        private static void Append_Quad(Vector3[] vertices, ref int cursor, Vector3 p00, Vector3 p10, Vector3 p01, Vector3 p11)
+        {
+            vertices[cursor] = p00;
+            vertices[cursor + 1] = p10;
+            vertices[cursor + 2] = p11;
+            vertices[cursor + 3] = p00;
+            vertices[cursor + 4] = p11;
+            vertices[cursor + 5] = p01;
+            cursor = cursor + 6;
         }
 
         /// <summary>

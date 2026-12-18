@@ -227,8 +227,8 @@ namespace Keel_Main.Tests
         /// <returns>地图数据集。</returns>
         public static KSM_Map_Data Open(int size)
         {
-            byte[] grid = new byte[size * size];
-            return new KSM_Map_Data(Cell, size, grid);
+            KSM_Map_Local local = new KSM_Map_Local(size, size, Cell);
+            return new KSM_Map_Data(local);
         }
 
         /// <summary>
@@ -240,9 +240,9 @@ namespace Keel_Main.Tests
         /// <returns>地图数据集。</returns>
         public static KSM_Map_Data With_Solid(int size, int gx, int gy)
         {
-            byte[] grid = new byte[size * size];
-            grid[gy * size + gx] = KSM_Map_Data.Cell_Solid;
-            return new KSM_Map_Data(Cell, size, grid);
+            KSM_Map_Local local = new KSM_Map_Local(size, size, Cell);
+            Set_Cell(local, gx, gy, Pass_Level.Block_Walk);
+            return new KSM_Map_Data(local);
         }
 
         /// <summary>
@@ -253,12 +253,12 @@ namespace Keel_Main.Tests
         /// <returns>地图数据集。</returns>
         public static KSM_Map_Data Solid_Column(int size, int gx)
         {
-            byte[] grid = new byte[size * size];
+            KSM_Map_Local local = new KSM_Map_Local(size, size, Cell);
             for (int gy = 0; gy < size; gy = gy + 1)
             {
-                grid[gy * size + gx] = KSM_Map_Data.Cell_Solid;
+                Set_Cell(local, gx, gy, Pass_Level.Block_Walk);
             }
-            return new KSM_Map_Data(Cell, size, grid);
+            return new KSM_Map_Data(local);
         }
 
         /// <summary>
@@ -268,12 +268,33 @@ namespace Keel_Main.Tests
         /// <returns>地图数据集。</returns>
         public static KSM_Map_Data All_Solid(int size)
         {
-            byte[] grid = new byte[size * size];
-            for (int i = 0; i < grid.Length; i = i + 1)
+            KSM_Map_Local local = new KSM_Map_Local(size, size, Cell);
+            for (int gy = 0; gy < size; gy = gy + 1)
             {
-                grid[i] = KSM_Map_Data.Cell_Solid;
+                for (int gx = 0; gx < size; gx = gx + 1)
+                {
+                    Set_Cell(local, gx, gy, Pass_Level.Block_Walk);
+                }
             }
-            return new KSM_Map_Data(Cell, size, grid);
+            return new KSM_Map_Data(local);
+        }
+
+        /// <summary>
+        /// 把整格 4×4 子格统一设为某通行等级——测试造图用。
+        /// </summary>
+        /// <param name="map">内存地图。</param>
+        /// <param name="gx">格 X 下标。</param>
+        /// <param name="gy">格 Y 下标。</param>
+        /// <param name="level">通行等级。</param>
+        private static void Set_Cell(KSM_Map_Local map, int gx, int gy, Pass_Level level)
+        {
+            for (int sy = 0; sy < I_Map.Sub_Per_Cell; sy = sy + 1)
+            {
+                for (int sx = 0; sx < I_Map.Sub_Per_Cell; sx = sx + 1)
+                {
+                    map.Set_Pass_Level(gx * I_Map.Sub_Per_Cell + sx, gy * I_Map.Sub_Per_Cell + sy, level);
+                }
+            }
         }
     }
 }

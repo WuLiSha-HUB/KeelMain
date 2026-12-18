@@ -3,7 +3,7 @@
 namespace Keel_Editor
 {
     /// <summary>
-    /// 编辑器自持色常量——只放「必须由代码读取」的颜色：视口类型高亮与 debug 对照四层。
+    /// 编辑器自持色常量——只放「必须由代码读取」的颜色：视口类型高亮与 debug 对照五层。
     /// 界面主题色一律只存于 `Themes/EDG_Theme.tres`——代码与场景不写界面裸色值
     /// （口径 → docs/editor-ui.md §五；debug 三色与视口高亮属例外，见同节「三色 CH4 没有」）。
     /// </summary>
@@ -20,9 +20,14 @@ namespace Keel_Editor
         public static readonly Color Selected = new Color(0.054902f, 0.388235f, 0.611765f, 1.0f);
 
         /// <summary>
-        /// debug 阻挡格（硬对照 #f48771）——事实来源 = 地图碰撞位图。
+        /// debug 阻挡格（半透明紫 #a659d9）——事实来源 = 地图通行等级图，按子格贴面绘制。
         /// </summary>
-        public static readonly Color Debug_Block = new Color(0.956863f, 0.529412f, 0.443137f, 1.0f);
+        public static readonly Color Debug_Block = new Color(0.65f, 0.35f, 0.85f, 1.0f);
+
+        /// <summary>
+        /// debug 地形网格线（黄 #ffd900）——逻辑格顶点正交连线，顶点高度取地图顶点阵列。
+        /// </summary>
+        public static readonly Color Debug_Terrain = new Color(1.0f, 0.85f, 0.0f, 1.0f);
 
         /// <summary>
         /// debug 半径圆柱（硬对照 #569cd6）——E1 取类型参数 radius，不等于碰撞验证通过。

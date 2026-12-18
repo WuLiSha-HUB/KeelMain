@@ -109,24 +109,14 @@ namespace TG_Game
         }
 
         /// <summary>
-        /// 可通行网格副本——行主序，0 可通行 / 1 实心。
+        /// 取子格通行等级——0 = 自由 · 1 = 不可步行 · 2 = 不可飞行 · 3 = 不可存在（口径 → <see cref="Pass_Level"/>）。
         /// </summary>
-        /// <returns>网格副本。</returns>
-        public static byte[] Get_Grid_Copy()
+        /// <param name="sx">子格 X 下标。</param>
+        /// <param name="sy">子格 Y 下标。</param>
+        /// <returns>通行等级。</returns>
+        public static int Get_Pass_Level(int sx, int sy)
         {
-            I_Map map = Require();
-            byte[] grid = new byte[(long)map.Size_X * map.Size_Y];
-            for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
-            {
-                for (int gx = 0; gx < map.Size_X; gx = gx + 1)
-                {
-                    if (map.Is_Solid(gx, gy) == true)
-                    {
-                        grid[gy * map.Size_X + gx] = 1;
-                    }
-                }
-            }
-            return grid;
+            return (int)Require().Get_Pass_Level(sx, sy);
         }
 
         /// <summary>

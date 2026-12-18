@@ -1,4 +1,5 @@
 ﻿using Godot;
+using Keel_Main;
 
 namespace Keel_Editor
 {
@@ -78,12 +79,21 @@ namespace Keel_Editor
                 _text.Text = "拾取：[无]";
                 return result;
             }
-            string passing = "可通行";
-            if (result.Solid == true)
+            string passing = "自由";
+            if (result.Pass == Pass_Level.Block_Walk)
             {
-                passing = "不可通行";
+                passing = "不可步行";
             }
-            _text.Text = "格(" + result.Grid_X + "," + result.Grid_Y + ") · 地形 " + result.Terrain_Id
+            if (result.Pass == Pass_Level.Block_Fly)
+            {
+                passing = "不可飞行";
+            }
+            if (result.Pass == Pass_Level.Block_Exist)
+            {
+                passing = "不可存在";
+            }
+            _text.Text = "格(" + result.Grid_X + "," + result.Grid_Y + ") 子格(" + result.Sub_X + "," + result.Sub_Y
+                + ") · 地形 " + result.Terrain_Id
                 + " · " + passing + " · 高度 " + result.Vertex_Height;
             return result;
         }

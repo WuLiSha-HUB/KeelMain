@@ -30,11 +30,6 @@ namespace Keel_Editor
         public const float Height_Visual_Scale = 2.0f;
 
         /// <summary>
-        /// 地面网格的显示分辨率（长边格数）——地形色与高度按显示格聚合，不为每逻辑格建面片（与 TG 侧同口径）。
-        /// </summary>
-        public const int Ground_Display_Size = 128;
-
-        /// <summary>
         /// 世界横向宽度（引擎单位）。
         /// </summary>
         private float _world_x;
@@ -60,9 +55,9 @@ namespace Keel_Editor
         private Camera3D _camera = null!;
 
         /// <summary>
-        /// 地形网格节点。
+        /// 地形网格线节点——逻辑格顶点正交连线（第五层 debug 对照）。
         /// </summary>
-        private MeshInstance3D _ground = null!;
+        private MeshInstance3D _terrain_grid = null!;
         /// <summary>
         /// 装饰物实例网格节点——一个 MultiMesh 承载全部占位柱，靠 transform 表达位置、朝向与尺寸。
         /// </summary>
@@ -72,9 +67,9 @@ namespace Keel_Editor
         /// </summary>
         private MultiMesh? _deco_mesh;
         /// <summary>
-        /// 阻挡格对照层节点——MultiMesh 承载全部阻挡格薄片。
+        /// 阻挡格对照层节点——Mesh 承载全部阻挡格面（逻辑格逐格贴四角高度）。
         /// </summary>
-        private MultiMeshInstance3D _blocks = null!;
+        private MeshInstance3D _blocks = null!;
         /// <summary>
         /// 半径圆柱对照层节点。
         /// </summary>
@@ -127,6 +122,14 @@ namespace Keel_Editor
         /// 点击盒层当前可见态（方柱与圆柱两节点同开同关）。
         /// </summary>
         private bool _picks_on;
+        /// <summary>
+        /// 地形网格线层当前可见态。
+        /// </summary>
+        private bool _terrain_grid_on;
+        /// <summary>
+        /// 地形网格线段数——冒烟据此断言网格层有内容。
+        /// </summary>
+        private int _terrain_grid_segments;
         /// <summary>
         /// 每个实例槽位的类型号——高亮按类型号筛选。
         /// </summary>
@@ -229,7 +232,11 @@ namespace Keel_Editor
         /// </summary>
         private bool _rts_enabled;
         /// <summary>
-        /// 左键按住转框选的时长阈值（秒）——RTS 模式专用。
+        /// 按下点落在已选中点击盒上——长按门禁（按下时判一次），成立则长按不转拉框。
+        /// </summary>
+        private bool _box_blocked;
+        /// <summary>
+        /// 左键按住转框选的时长阈值（秒）——两种模式共用。
         /// </summary>
         public const double Left_Box_Hold_Threshold = 0.25;
         /// <summary>
@@ -267,9 +274,9 @@ namespace Keel_Editor
         public override void _Ready()
         {
             _camera = GetNode<Camera3D>("EDG_World_Camera");
-            _ground = GetNode<MeshInstance3D>("EDG_World_Ground");
+            _terrain_grid = GetNode<MeshInstance3D>("EDG_World_Terrain_Grid");
             _decos = GetNode<MultiMeshInstance3D>("EDG_World_Decos");
-            _blocks = GetNode<MultiMeshInstance3D>("EDG_World_Blocks");
+            _blocks = GetNode<MeshInstance3D>("EDG_World_Blocks");
             _radii = GetNode<MultiMeshInstance3D>("EDG_World_Radii");
             _heights = GetNode<MultiMeshInstance3D>("EDG_World_Heights");
             _picks_box = GetNode<MultiMeshInstance3D>("EDG_World_Picks_Box");
@@ -311,7 +318,7 @@ namespace Keel_Editor
             _highlight_type = 0;
             _selected_instances = Array.Empty<int>();
             _hover_instances = Array.Empty<int>();
-            Build_Ground(map);
+            Build_Terrain_Grid(map);
             Build_Decos(model);
             Build_Debug(model);
             GD.Print("视口已配置 ｜ 格 " + map.Size_X + "×" + map.Size_Y
@@ -356,11 +363,101 @@ namespace Keel_Editor
         public override void _Process(double delta)
         {
             Update_Hover_Blink(delta);
-            if (_rts_enabled == false || _left_down == false || _box_dragging == true)
+            Advance_Box_Hold(Time.GetTicksMsec());
+        }
+        /// <summary>
+        /// 左键按下核心——两种模式共用：记按下点与时刻，并做门禁判定（按下点是否落在已选中点击盒上）。
+        /// </summary>
+        /// <param name="screen">屏幕坐标（像素）。</param>
+        /// <param name="now_msec">当前时刻（毫秒）。</param>
+        public void Press_Left(Vector2 screen, ulong now_msec)
+        {
+            _left_down = true;
+            _left_down_position = screen;
+            _mouse_position = screen;
+            _left_down_msec = now_msec;
+            _box_dragging = false;
+            int hit = Pick_Instance_At(screen);
+            _box_blocked = hit >= 0 && Contains_Selected(hit) == true;
+        }
+        /// <summary>
+        /// 左键抬起核心——两种模式共用：拉框态即收框选 · 门禁成立且超时或超阈即收拖拽 · 镜头模式超阈即收拖拽 · 其余走点击。
+        /// </summary>
+        /// <param name="screen">屏幕坐标（像素）。</param>
+        /// <param name="now_msec">当前时刻（毫秒）。</param>
+        public void Release_Left(Vector2 screen, ulong now_msec)
+        {
+            if (_left_down == false)
             {
                 return;
             }
-            if (Time.GetTicksMsec() - _left_down_msec < (ulong)(Left_Box_Hold_Threshold * 1000.0))
+            _left_down = false;
+            if (_box_dragging == true)
+            {
+                Finish_Box_Select(screen);
+                return;
+            }
+            bool dragged = _left_down_position.DistanceTo(screen) > Left_Drag_Threshold;
+            bool held = now_msec >= _left_down_msec && now_msec - _left_down_msec >= (ulong)(Left_Box_Hold_Threshold * 1000.0);
+            if (_box_blocked == true)
+            {
+                if (dragged == true || held == true)
+                {
+                    Finish_Drag_Move(screen);
+                    return;
+                }
+            }
+            else if (_rts_enabled == false && dragged == true)
+            {
+                Finish_Drag_Move(screen);
+                return;
+            }
+            int hit_instance = Pick_Instance_At(_left_down_position);
+            if (hit_instance >= 0)
+            {
+                Action<int>? instance_handler = Instance_Clicked;
+                if (instance_handler != null)
+                {
+                    instance_handler(hit_instance);
+                }
+                return;
+            }
+            if (_rts_enabled == true)
+            {
+                Action<int[]>? miss_handler = Box_Selected;
+                if (miss_handler != null)
+                {
+                    miss_handler(Array.Empty<int>());
+                }
+                return;
+            }
+            int grid_x = 0;
+            int grid_y = 0;
+            if (Pick_Cell_At(_left_down_position, out grid_x, out grid_y) == false)
+            {
+                return;
+            }
+            Action<int, int>? click_handler = Cell_Clicked;
+            if (click_handler != null)
+            {
+                click_handler(grid_x, grid_y);
+            }
+        }
+        /// <summary>
+        /// 长按推进——两种模式共用：按下未转拉框、且按下点不落在已选中点击盒上，按住达阈值即入拉框。
+        /// </summary>
+        /// <param name="now_msec">当前时刻（毫秒）。</param>
+        public void Advance_Box_Hold(ulong now_msec)
+        {
+            if (_left_down == false || _box_dragging == true || _box_blocked == true)
+            {
+                return;
+            }
+            if (now_msec < _left_down_msec)
+            {
+                return;
+            }
+            if (now_msec - _left_down_msec < (ulong)(Left_Box_Hold_Threshold * 1000.0))
             {
                 return;
             }
@@ -368,6 +465,62 @@ namespace Keel_Editor
             Rect2 hold_box = new Rect2(_left_down_position, _mouse_position - _left_down_position).Abs();
             _box_overlay.Set_Box(hold_box);
             Apply_Box_Hover(hold_box);
+        }
+        /// <summary>
+        /// 收框选——拉框矩形与点击盒底面屏幕包围矩形相交的实例序号发 Box_Selected；未命中同样发空数组。
+        /// </summary>
+        /// <param name="screen">松手点屏幕坐标（像素）。</param>
+        private void Finish_Box_Select(Vector2 screen)
+        {
+            _box_dragging = false;
+            _box_overlay.Clear_Box();
+            Rect2 rect = new Rect2(_left_down_position, screen - _left_down_position).Abs();
+            int count = Box_Select_At(rect, _box_select_buffer);
+            int[] selected = new int[count];
+            for (int i = 0; i < count; i = i + 1)
+            {
+                selected[i] = _box_select_buffer[i];
+            }
+            Action<int[]>? handler = Box_Selected;
+            if (handler != null)
+            {
+                handler(selected);
+            }
+            Set_Hover_Instance(Pick_Instance_At(screen));
+        }
+        /// <summary>
+        /// 收拖拽——松手处取格坐标并发 Cell_Drag_End（两种模式共用）。
+        /// </summary>
+        /// <param name="screen">屏幕坐标（像素）。</param>
+        private void Finish_Drag_Move(Vector2 screen)
+        {
+            int grid_x = 0;
+            int grid_y = 0;
+            if (Pick_Cell_At(screen, out grid_x, out grid_y) == false)
+            {
+                return;
+            }
+            Action<int, int>? drag_handler = Cell_Drag_End;
+            if (drag_handler != null)
+            {
+                drag_handler(grid_x, grid_y);
+            }
+        }
+        /// <summary>
+        /// 是否处于拉框态——冒烟读它。
+        /// </summary>
+        /// <returns>拉框中返回 true。</returns>
+        public bool Get_Box_Dragging()
+        {
+            return _box_dragging;
+        }
+        /// <summary>
+        /// 按下点是否落在已选中点击盒上——长按门禁态，冒烟读它。
+        /// </summary>
+        /// <returns>门禁成立返回 true。</returns>
+        public bool Get_Box_Blocked()
+        {
+            return _box_blocked;
         }
         /// <summary>
         /// 视口输入——只处理左键（点击 / 拖拽选格改实例）与悬停预选；相机手势归 EDG_Camera_Orbit。
@@ -381,13 +534,14 @@ namespace Keel_Editor
             {
                 if (button.ButtonIndex == MouseButton.Left)
                 {
-                    if (_rts_enabled == true)
+                    ulong now_msec = Time.GetTicksMsec();
+                    if (button.Pressed == true)
                     {
-                        Handle_Rts_Left_Button(button);
+                        Press_Left(button.Position, now_msec);
                     }
                     else
                     {
-                        Handle_Left_Button(button);
+                        Release_Left(button.Position, now_msec);
                     }
                 }
                 return;
@@ -471,13 +625,17 @@ namespace Keel_Editor
                 return EDG_Pick_Result.Miss;
             }
             float cell = (float)_map.Cell_Size / Fixed_Per_Unit;
-            int gx = Floor_To_Int((hit.X + _half_x) / cell);
-            int gy = Floor_To_Int((hit.Z + _half_y) / cell);
+            float local_x = (hit.X + _half_x) / cell;
+            float local_y = (hit.Z + _half_y) / cell;
+            int gx = Floor_To_Int(local_x);
+            int gy = Floor_To_Int(local_y);
             if (_map.Is_In_Grid(gx, gy) == false)
             {
                 return EDG_Pick_Result.Miss;
             }
-            return new EDG_Pick_Result(gx, gy, _map.Get_Terrain(gx, gy), _map.Is_Solid(gx, gy), _map.Get_Vertex_Height(gx, gy), hit);
+            int sx = Floor_To_Int(local_x * I_Map.Sub_Per_Cell);
+            int sy = Floor_To_Int(local_y * I_Map.Sub_Per_Cell);
+            return new EDG_Pick_Result(gx, gy, sx, sy, _map.Get_Terrain(gx, gy), _map.Get_Pass_Level(sx, sy), _map.Get_Vertex_Height(gx, gy), hit);
         }
         /// <summary>
         /// 世界坐标处的地面可视高度——格点高度双线性插值后乘可视放大系数（与地形网格同一口径）。
@@ -567,29 +725,14 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 配地面——按显示格聚合出一张网格：顶点高度取自地图顶点阵列，颜色取自地形编号。
-        /// 地形色走纹理（一格一像素），高度走顶点位移——两者都不为每逻辑格建面片。
+        /// 配地形网格线——逻辑格顶点正交线段，顶点高度取地图顶点阵列（真实逻辑空间，不为显示格聚合）。
         /// </summary>
         /// <param name="map">地图契约。</param>
-        private void Build_Ground(I_Map map)
+        private void Build_Terrain_Grid(I_Map map)
         {
-            int size_x = map.Size_X;
-            int size_y = map.Size_Y;
-            int display_x = Ground_Display_Size;
-            int display_y = Ground_Display_Size * size_y / size_x;
-            if (display_y < 1)
-            {
-                display_y = 1;
-            }
-            ArrayMesh mesh = Build_Ground_Mesh(map, size_x, size_y, display_x, display_y);
-            ImageTexture texture = Build_Ground_Texture(map, size_x, size_y, display_x, display_y);
-            StandardMaterial3D material = new StandardMaterial3D();
-            material.AlbedoTexture = texture;
-            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
-            material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
-            _ground.Mesh = mesh;
-            _ground.MaterialOverride = material;
-            _ground.Position = new Vector3(0.0f, 0.0f, 0.0f);
+            _terrain_grid.Mesh = EDG_Terrain_Grid.Build_Mesh(map, Fixed_Per_Unit, Height_Visual_Scale);
+            _terrain_grid_segments = map.Size_X * (map.Size_Y + 1) + map.Size_Y * (map.Size_X + 1);
+            GD.Print("地形网格 ｜ 逻辑格 " + map.Size_X + "×" + map.Size_Y + " ｜ 线段 " + _terrain_grid_segments);
         }
         /// <summary>
         /// 配装饰物实例网格——一个 MultiMesh 承载全部占位柱（口径 → docs/asset-spec.md §五 deco 行：圆柱 · 半透明 · tint 配色）。
@@ -680,7 +823,7 @@ namespace Keel_Editor
             }
         }
         /// <summary>
-        /// 构建三层 debug 对照几何——按地图碰撞位图与类型参数装配，默认全部隐藏。
+        /// 构建三层 debug 对照几何——按地图通行等级图与类型参数装配，默认全部隐藏。
         /// 事实来源口径 → docs/asset-spec.md §八；E1 的半径取类型参数（声明对照，非碰撞验证）。
         /// </summary>
         /// <param name="model">编辑模型——实例与类型参数的唯一读源。</param>
@@ -694,64 +837,45 @@ namespace Keel_Editor
             _radii_on = false;
             _heights_on = false;
             _picks_on = false;
+            _terrain_grid_on = false;
             _blocks.Visible = false;
             _radii.Visible = false;
             _heights.Visible = false;
             _picks_box.Visible = false;
             _picks_cylinder.Visible = false;
-            GD.Print("debug 对照层 ｜ 阻挡 " + _block_placed + " ｜ 半径 " + _radius_placed + " ｜ 高度 " + _height_placed
+            _terrain_grid.Visible = false;
+            GD.Print("debug 对照层 ｜ 阻挡子格 " + _block_placed + " ｜ 地形网格 线段 " + _terrain_grid_segments
+                + " ｜ 半径 " + _radius_placed + " ｜ 高度 " + _height_placed
                 + " ｜ 点击盒 方柱 " + _pick_box_placed + " 圆柱 " + _pick_cylinder_placed
                 + " ｜ 默认隐藏 ｜ 半径取类型参数（声明对照，非碰撞验证）");
         }
         /// <summary>
-        /// 阻挡格层——事实来源 = 地图碰撞位图；每格一张贴地薄片，格宽按 <see cref="I_Map.Cell_Size"/> 换算。
+        /// 阻挡格层——事实来源 = 地图通行等级图；通行等级非自由的子格贴面（子格 4×4，双面半透明紫）。
         /// </summary>
         private void Build_Blocks()
         {
-            MultiMesh mesh = new MultiMesh();
-            mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
-            mesh.Mesh = EDG_Debug_Shapes.Build_Block_Mesh();
-            mesh.CustomAabb = Build_Bounds();
             I_Map? map = _map;
             if (map == null)
             {
-                mesh.InstanceCount = 0;
-                _blocks.Multimesh = mesh;
+                _blocks.Mesh = null;
                 _block_placed = 0;
                 return;
             }
+            _blocks.Mesh = EDG_Debug_Shapes.Build_Block_Face_Mesh(map, Fixed_Per_Unit, Height_Visual_Scale);
+            int pass_x = map.Size_X * I_Map.Sub_Per_Cell;
+            int pass_y = map.Size_Y * I_Map.Sub_Per_Cell;
             int total = 0;
-            for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
+            for (int sy = 0; sy < pass_y; sy = sy + 1)
             {
-                for (int gx = 0; gx < map.Size_X; gx = gx + 1)
+                for (int sx = 0; sx < pass_x; sx = sx + 1)
                 {
-                    if (map.Is_Solid(gx, gy) == true)
+                    if (map.Get_Pass_Level(sx, sy) != Pass_Level.Pass_Free)
                     {
                         total = total + 1;
                     }
                 }
             }
-            mesh.InstanceCount = total;
-            float cell = (float)map.Cell_Size / Fixed_Per_Unit;
-            int placed = 0;
-            for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
-            {
-                for (int gx = 0; gx < map.Size_X; gx = gx + 1)
-                {
-                    if (map.Is_Solid(gx, gy) == false)
-                    {
-                        continue;
-                    }
-                    Vector3 center = Get_World_Of_Cell(gx, gy);
-                    Basis basis = Basis.Identity.Scaled(new Vector3(cell, 1.0f, cell));
-                    Vector3 origin = new Vector3(center.X, center.Y + EDG_Debug_Shapes.Block_Lift, center.Z);
-                    mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
-                    placed = placed + 1;
-                }
-            }
-            mesh.VisibleInstanceCount = placed;
-            _blocks.Multimesh = mesh;
-            _block_placed = placed;
+            _block_placed = total;
         }
         /// <summary>
         /// 半径圆柱层——E1 取类型参数 radius（声明对照）；位置 / 缩放与装饰物占位同口径。
@@ -1181,32 +1305,43 @@ namespace Keel_Editor
             return Vector2.Zero;
         }
         /// <summary>
-        /// 设置四层可见态——命令行初态与界面勾选走同一出口，逐层独立可关。
+        /// 设置五层可见态——命令行初态与界面勾选走同一出口，逐层独立可关。
         /// </summary>
         /// <param name="blocks">阻挡格层。</param>
         /// <param name="radii">半径圆柱层。</param>
         /// <param name="heights">高度线框层。</param>
         /// <param name="picks">点击盒线框层（方柱与圆柱两节点同开同关）。</param>
-        public void Set_Debug_Layers(bool blocks, bool radii, bool heights, bool picks)
+        /// <param name="terrain">地形网格线层。</param>
+        public void Set_Debug_Layers(bool blocks, bool radii, bool heights, bool picks, bool terrain)
         {
             _blocks_on = blocks;
             _radii_on = radii;
             _heights_on = heights;
             _picks_on = picks;
+            _terrain_grid_on = terrain;
             _blocks.Visible = blocks;
             _radii.Visible = radii;
             _heights.Visible = heights;
             _picks_box.Visible = picks;
             _picks_cylinder.Visible = picks;
+            _terrain_grid.Visible = terrain;
             Apply_Hover_Overlay();
         }
         /// <summary>
-        /// 四层当前可见态——冒烟断言读它，与节点 Visible 双面核对。
+        /// 五层当前可见态——冒烟断言读它，与节点 Visible 双面核对。
         /// </summary>
-        /// <returns>四层可见态。</returns>
-        public (bool Blocks, bool Radii, bool Heights, bool Picks) Get_Debug_Visible()
+        /// <returns>五层可见态。</returns>
+        public (bool Blocks, bool Radii, bool Heights, bool Picks, bool Terrain) Get_Debug_Visible()
         {
-            return (_blocks_on, _radii_on, _heights_on, _picks_on);
+            return (_blocks_on, _radii_on, _heights_on, _picks_on, _terrain_grid_on);
+        }
+        /// <summary>
+        /// 地形网格线段数——冒烟据此断言网格层有内容。
+        /// </summary>
+        /// <returns>线段总数。</returns>
+        public int Get_Terrain_Grid_Segments()
+        {
+            return _terrain_grid_segments;
         }
         /// <summary>
         /// 已提交实例数——区分「层关」与「层开但零实例」；点击盒按形状分两项。
@@ -1278,251 +1413,6 @@ namespace Keel_Editor
         {
             float top = 64.0f;
             return new Aabb(new Vector3(-_half_x, -top, -_half_y), new Vector3(_world_x, top * 2.0f, _world_y));
-        }
-
-        /// <summary>
-        /// 建地面网格——顶点数 (display_x + 1) × (display_y + 1)，高度按格点阵列采样。
-        /// </summary>
-        /// <param name="map">地图契约。</param>
-        /// <param name="size_x">逻辑横向格数。</param>
-        /// <param name="size_y">逻辑纵向格数。</param>
-        /// <param name="display_x">显示横向格数。</param>
-        /// <param name="display_y">显示纵向格数。</param>
-        /// <returns>地面网格。</returns>
-        private ArrayMesh Build_Ground_Mesh(I_Map map, int size_x, int size_y, int display_x, int display_y)
-        {
-            int vertex_x = display_x + 1;
-            int vertex_y = display_y + 1;
-            Vector3[] vertices = new Vector3[vertex_x * vertex_y];
-            Vector3[] normals = new Vector3[vertex_x * vertex_y];
-            Vector2[] uvs = new Vector2[vertex_x * vertex_y];
-            for (int vy = 0; vy < vertex_y; vy = vy + 1)
-            {
-                for (int vx = 0; vx < vertex_x; vx = vx + 1)
-                {
-                    int index = vy * vertex_x + vx;
-                    float u = (float)vx / (float)display_x;
-                    float v = (float)vy / (float)display_y;
-                    int gx = vx * size_x / display_x;
-                    int gy = vy * size_y / display_y;
-                    if (gx > size_x)
-                    {
-                        gx = size_x;
-                    }
-                    if (gy > size_y)
-                    {
-                        gy = size_y;
-                    }
-                    float ground_y = (float)map.Get_Vertex_Height(gx, gy) / Fixed_Per_Unit * Height_Visual_Scale;
-                    vertices[index] = new Vector3(u * _world_x - _half_x, ground_y, v * _world_y - _half_y);
-                    normals[index] = new Vector3(0.0f, 1.0f, 0.0f);
-                    uvs[index] = new Vector2(u, 1.0f - v);
-                }
-            }
-            int[] indices = new int[display_x * display_y * 6];
-            int cursor = 0;
-            for (int vy = 0; vy < display_y; vy = vy + 1)
-            {
-                for (int vx = 0; vx < display_x; vx = vx + 1)
-                {
-                    int base_index = vy * vertex_x + vx;
-                    indices[cursor] = base_index;
-                    indices[cursor + 1] = base_index + vertex_x;
-                    indices[cursor + 2] = base_index + 1;
-                    indices[cursor + 3] = base_index + 1;
-                    indices[cursor + 4] = base_index + vertex_x;
-                    indices[cursor + 5] = base_index + vertex_x + 1;
-                    cursor = cursor + 6;
-                }
-            }
-            Godot.Collections.Array arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
-            arrays[(int)Mesh.ArrayType.Normal] = normals;
-            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-            arrays[(int)Mesh.ArrayType.Index] = indices;
-            ArrayMesh mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            return mesh;
-        }
-
-        /// <summary>
-        /// 地形纹理——一个显示格取覆盖区左上角逻辑格的地形编号，映射成颜色。
-        /// </summary>
-        /// <param name="map">地图契约。</param>
-        /// <param name="size_x">逻辑横向格数。</param>
-        /// <param name="size_y">逻辑纵向格数。</param>
-        /// <param name="display_x">显示横向格数。</param>
-        /// <param name="display_y">显示纵向格数。</param>
-        /// <returns>纹理。</returns>
-        private static ImageTexture Build_Ground_Texture(I_Map map, int size_x, int size_y, int display_x, int display_y)
-        {
-            Image image = Image.CreateEmpty(display_x, display_y, false, Image.Format.Rgba8);
-            for (int dy = 0; dy < display_y; dy = dy + 1)
-            {
-                for (int dx = 0; dx < display_x; dx = dx + 1)
-                {
-                    int gx = dx * size_x / display_x;
-                    int gy = dy * size_y / display_y;
-                    if (gx >= size_x)
-                    {
-                        gx = size_x - 1;
-                    }
-                    if (gy >= size_y)
-                    {
-                        gy = size_y - 1;
-                    }
-                    image.SetPixel(dx, display_y - 1 - dy, Terrain_Color(map.Get_Terrain(gx, gy)));
-                }
-            }
-            return ImageTexture.CreateFromImage(image);
-        }
-
-        /// <summary>
-        /// 地形编号到占位色——真实贴图接入前的地形区分方式，取值与 TG 侧同口径。
-        /// 这是地形数据色，不属编辑器界面主题（主题色只在 EDG_Theme.tres 出现，见 docs/editor-ui.md §五）。
-        /// </summary>
-        /// <param name="terrain_id">地形编号。</param>
-        /// <returns>颜色。</returns>
-        private static Color Terrain_Color(int terrain_id)
-        {
-            if (terrain_id == 1)
-            {
-                return new Color(0.42f, 0.58f, 0.34f);
-            }
-            if (terrain_id == 2)
-            {
-                return new Color(0.46f, 0.46f, 0.48f);
-            }
-            if (terrain_id == 3)
-            {
-                return new Color(0.76f, 0.68f, 0.45f);
-            }
-            if (terrain_id == 0)
-            {
-                return new Color(0.30f, 0.30f, 0.34f);
-            }
-            return new Color(0.55f, 0.42f, 0.60f);
-        }
-        /// <summary>
-        /// 左键处理——松手时按位移量分流：小位移算点击（取按下点的格），大位移算拖拽（取松手点的格）。
-        /// 视口只报格坐标，选谁 / 放什么 / 移去哪一律由控制器决定（视口不持编辑模型）。
-        /// </summary>
-        /// <param name="button">左键事件。</param>
-        private void Handle_Left_Button(InputEventMouseButton button)
-        {
-            if (button.Pressed == true)
-            {
-                _left_down = true;
-                _left_down_position = button.Position;
-                return;
-            }
-            bool pressed_before = _left_down;
-            _left_down = false;
-            if (pressed_before == false)
-            {
-                return;
-            }
-            bool dragged = false;
-            if (_left_down_position.DistanceTo(button.Position) > Left_Drag_Threshold)
-            {
-                dragged = true;
-            }
-            Vector2 point = _left_down_position;
-            if (dragged == true)
-            {
-                point = button.Position;
-            }
-            if (dragged == false)
-            {
-                int hit_instance = Pick_Instance_At(point);
-                if (hit_instance >= 0)
-                {
-                    Action<int>? instance_handler = Instance_Clicked;
-                    if (instance_handler != null)
-                    {
-                        instance_handler(hit_instance);
-                    }
-                    return;
-                }
-            }
-            int grid_x = 0;
-            int grid_y = 0;
-            if (Pick_Cell_At(point, out grid_x, out grid_y) == false)
-            {
-                return;
-            }
-            if (dragged == true)
-            {
-                Action<int, int>? drag_handler = Cell_Drag_End;
-                if (drag_handler != null)
-                {
-                    drag_handler(grid_x, grid_y);
-                }
-                return;
-            }
-            Action<int, int>? click_handler = Cell_Clicked;
-            if (click_handler != null)
-            {
-                click_handler(grid_x, grid_y);
-            }
-        }
-        /// <summary>
-        /// RTS 左键——短按 = 点选（射线盒判）；按住超阈值 = 拉框，松手 = 框选（底面屏幕包围矩形相交）。
-        /// 未命中同样发框选事件（空数组），控制器据此清空选中。
-        /// </summary>
-        /// <param name="button">左键事件。</param>
-        private void Handle_Rts_Left_Button(InputEventMouseButton button)
-        {
-            if (button.Pressed == true)
-            {
-                _left_down = true;
-                _left_down_position = button.Position;
-                _mouse_position = button.Position;
-                _left_down_msec = Time.GetTicksMsec();
-                _box_dragging = false;
-                return;
-            }
-            bool pressed_before = _left_down;
-            _left_down = false;
-            if (pressed_before == false)
-            {
-                return;
-            }
-            if (_box_dragging == true)
-            {
-                _box_dragging = false;
-                _box_overlay.Clear_Box();
-                Rect2 rect = new Rect2(_left_down_position, button.Position - _left_down_position).Abs();
-                int count = Box_Select_At(rect, _box_select_buffer);
-                int[] selected = new int[count];
-                for (int i = 0; i < count; i = i + 1)
-                {
-                    selected[i] = _box_select_buffer[i];
-                }
-                Action<int[]>? handler = Box_Selected;
-                if (handler != null)
-                {
-                    handler(selected);
-                }
-                Set_Hover_Instance(Pick_Instance_At(button.Position));
-                return;
-            }
-            int hit_instance = Pick_Instance_At(_left_down_position);
-            if (hit_instance >= 0)
-            {
-                Action<int>? instance_handler = Instance_Clicked;
-                if (instance_handler != null)
-                {
-                    instance_handler(hit_instance);
-                }
-                return;
-            }
-            Action<int[]>? miss_handler = Box_Selected;
-            if (miss_handler != null)
-            {
-                miss_handler(Array.Empty<int>());
-            }
         }
         /// <summary>
         /// 拉框预选——把框内命中的点击盒设为当前预选集（黄框渐变同 hover 效果）。
@@ -1598,7 +1488,7 @@ namespace Keel_Editor
             Build_Radius_Layer(model);
             Build_Height_Layer(model);
             Build_Pick_Layer(model);
-            Set_Debug_Layers(_blocks_on, _radii_on, _heights_on, _picks_on);
+            Set_Debug_Layers(_blocks_on, _radii_on, _heights_on, _picks_on, _terrain_grid_on);
         }
         /// <summary>
         /// 选中一组实例——选中色优先于类型高亮；返回渲染面可见的选中数。
@@ -1722,6 +1612,7 @@ namespace Keel_Editor
         public void Set_Rts_Enabled(bool enabled)
         {
             _rts_enabled = enabled;
+            _box_blocked = false;
             if (enabled == false)
             {
                 _left_down = false;

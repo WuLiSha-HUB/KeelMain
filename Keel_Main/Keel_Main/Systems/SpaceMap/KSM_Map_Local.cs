@@ -31,9 +31,9 @@ namespace Keel_Main
         private readonly int _cell_size;
 
         /// <summary>
-        /// 碰撞表——一格一字节，非 0 即不可通行。
+        /// 通行等级表——子格分辨率（Size_X × 4 列 × Size_Y × 4 行），一子格一字节存通行等级。
         /// </summary>
-        private readonly byte[] _solid;
+        private readonly byte[] _pass;
 
         /// <summary>
         /// 地形表——一格一字节，存地形编号（0 = 未铺设）。
@@ -100,7 +100,7 @@ namespace Keel_Main
             _size_x = size_x;
             _size_y = size_y;
             _cell_size = cell_size;
-            _solid = new byte[size_x * size_y];
+            _pass = new byte[size_x * size_y * I_Map.Sub_Per_Cell * I_Map.Sub_Per_Cell];
             _terrain = new byte[size_x * size_y];
             _height = new int[(size_x + 1) * (size_y + 1)];
             _terrains = new List<Terrain_Row>();
@@ -223,20 +223,18 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 设定一格的通行位——越界即抛异常（写面不做静默丢弃）。
+        /// 设定一个子格的通行等级——越界即抛异常（写面不做静默丢弃）。
         /// </summary>
-        /// <param name="gx">格 X 下标。</param>
-        /// <param name="gy">格 Y 下标。</param>
-        /// <param name="solid">是否不可通行。</param>
-        public void Set_Solid(int gx, int gy, bool solid)
+        /// <param name="sx">子格 X 下标。</param>
+        /// <param name="sy">子格 Y 下标。</param>
+        /// <param name="level">通行等级。</param>
+        public void Set_Pass_Level(int sx, int sy, Pass_Level level)
         {
-            Require_Cell(gx, gy);
-            byte value = 0;
-            if (solid == true)
+            if (sx < 0 || sy < 0 || sx >= _size_x * I_Map.Sub_Per_Cell || sy >= _size_y * I_Map.Sub_Per_Cell)
             {
-                value = 1;
+                throw new ArgumentException("子格坐标越界 ｜ sx=" + sx + " sy=" + sy);
             }
-            _solid[gy * _size_x + gx] = value;
+            _pass[sy * (_size_x * I_Map.Sub_Per_Cell) + sx] = (byte)level;
         }
 
         /// <summary>
@@ -286,22 +284,18 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 格子是否不可通行——越界按实心处理。
+        /// 取子格通行等级——越界返回 Block_Exist（等价地图外）。
         /// </summary>
-        /// <param name="gx">格 X 下标。</param>
-        /// <param name="gy">格 Y 下标。</param>
-        /// <returns>不可通行返回 true。</returns>
-        public bool Is_Solid(int gx, int gy)
+        /// <param name="sx">子格 X 下标。</param>
+        /// <param name="sy">子格 Y 下标。</param>
+        /// <returns>通行等级。</returns>
+        public Pass_Level Get_Pass_Level(int sx, int sy)
         {
-            if (Is_In_Grid(gx, gy) == false)
+            if (sx < 0 || sy < 0 || sx >= _size_x * I_Map.Sub_Per_Cell || sy >= _size_y * I_Map.Sub_Per_Cell)
             {
-                return true;
+                return Pass_Level.Block_Exist;
             }
-            if (_solid[gy * _size_x + gx] != 0)
-            {
-                return true;
-            }
-            return false;
+            return (Pass_Level)_pass[sy * (_size_x * I_Map.Sub_Per_Cell) + sx];
         }
 
         /// <summary>

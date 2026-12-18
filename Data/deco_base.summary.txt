@@ -1,7 +1,11 @@
 #Keel
-Protocol:0.34
+Protocol:1.0
 Kind:Deco_Summary
 #Summary
 Name:deco_base
-File_Bytes:63
-Instance_Count:0
+File_Bytes:96272
+Type_Count:3
+Instance_Count:5345
+deco_tree_pine:4924
+deco_rock_big:415
+deco_bush:6

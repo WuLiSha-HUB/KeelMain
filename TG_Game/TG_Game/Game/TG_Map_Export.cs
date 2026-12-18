@@ -7,7 +7,7 @@ namespace TG_Game
     /// <summary>
     /// 地图导出器——把内存地图序列化成 `Kind:Map` 文件，并写一份伴生摘要文本。
     /// 文件形态与 <c>KRT_Map</c> 的解析一一对应：ASCII 头（版本头 / 头段 / 地形段）+ `#Binary` 行 + 格点数据体。
-    /// 二进制的是数据体：碰撞位图 · 地形半字节 · 顶点高度 int16（存储单位 250 千分位定点 = 四分之一格）。
+    /// 二进制的是数据体：通行等级图（子格 2 bit）· 地形半字节 · 顶点高度 int16（存储单位 250 千分位定点 = 四分之一格）。
     /// 摘要只作人读与 diff，解析侧不读它——两份文件不构成双真相，摘要缺了不影响装载。
     /// </summary>
     public static class TG_Map_Export
@@ -34,25 +34,29 @@ namespace TG_Game
         private static byte[] Serialize(I_Map map)
         {
             byte[] header = Encoding.UTF8.GetBytes(Build_Header(map));
-            int collision_stride = (map.Size_X + 7) / 8;
+            int pass_stride = map.Size_X;
             int terrain_stride = (map.Size_X + 1) / 2;
-            long collision_length = (long)collision_stride * map.Size_Y;
+            long pass_length = (long)pass_stride * map.Size_Y * I_Map.Sub_Per_Cell;
             long terrain_length = (long)terrain_stride * map.Size_Y;
             long vertex_count = (long)(map.Size_X + 1) * (map.Size_Y + 1);
-            long total = header.LongLength + collision_length + terrain_length + vertex_count * 2;
+            long total = header.LongLength + pass_length + terrain_length + vertex_count * 2;
             byte[] data = new byte[total];
             System.Array.Copy(header, 0, data, 0, header.Length);
             long body = header.LongLength;
-            for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
+            int pass_size_x = map.Size_X * I_Map.Sub_Per_Cell;
+            int pass_size_y = map.Size_Y * I_Map.Sub_Per_Cell;
+            for (int sy = 0; sy < pass_size_y; sy = sy + 1)
             {
-                for (int gx = 0; gx < map.Size_X; gx = gx + 1)
+                for (int sx = 0; sx < pass_size_x; sx = sx + 1)
                 {
-                    if (map.Is_Solid(gx, gy) == true)
+                    int level = (int)map.Get_Pass_Level(sx, sy);
+                    if (level == 0)
                     {
-                        long offset = body + (long)gy * collision_stride + (gx >> 3);
-                        int bit = gx & 7;
-                        data[offset] = (byte)(data[offset] | (1 << bit));
+                        continue;
                     }
+                    long offset = body + (long)sy * pass_stride + (sx >> 2);
+                    int shift = (sx & 3) * 2;
+                    data[offset] = (byte)(data[offset] | (level << shift));
                 }
             }
             for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
@@ -60,7 +64,7 @@ namespace TG_Game
                 for (int gx = 0; gx < map.Size_X; gx = gx + 1)
                 {
                     int terrain_id = map.Get_Terrain(gx, gy);
-                    long offset = body + collision_length + (long)gy * terrain_stride + (gx >> 1);
+                    long offset = body + pass_length + (long)gy * terrain_stride + (gx >> 1);
                     if ((gx & 1) == 0)
                     {
                         data[offset] = (byte)((data[offset] & 0xF0) | (terrain_id & 0x0F));
@@ -71,7 +75,7 @@ namespace TG_Game
                     }
                 }
             }
-            long height_base = body + collision_length + terrain_length;
+            long height_base = body + pass_length + terrain_length;
             for (int vy = 0; vy < map.Size_Y + 1; vy = vy + 1)
             {
                 for (int vx = 0; vx < map.Size_X + 1; vx = vx + 1)
@@ -161,16 +165,24 @@ namespace TG_Game
         /// <returns>摘要文本。</returns>
         private static string Build_Summary(I_Map map, byte[] bytes)
         {
-            long solid_count = 0;
+            long blocked_sub_count = 0;
             long[] terrain_count = new long[map.Terrain_Count + 1];
+            int pass_size_x = map.Size_X * I_Map.Sub_Per_Cell;
+            int pass_size_y = map.Size_Y * I_Map.Sub_Per_Cell;
+            for (int sy = 0; sy < pass_size_y; sy = sy + 1)
+            {
+                for (int sx = 0; sx < pass_size_x; sx = sx + 1)
+                {
+                    if (map.Get_Pass_Level(sx, sy) != Pass_Level.Pass_Free)
+                    {
+                        blocked_sub_count = blocked_sub_count + 1;
+                    }
+                }
+            }
             for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
             {
                 for (int gx = 0; gx < map.Size_X; gx = gx + 1)
                 {
-                    if (map.Is_Solid(gx, gy) == true)
-                    {
-                        solid_count = solid_count + 1;
-                    }
                     int terrain_id = map.Get_Terrain(gx, gy);
                     if (terrain_id >= 0 && terrain_id < terrain_count.Length)
                     {
@@ -233,8 +245,8 @@ namespace TG_Game
             builder.Append("File_Bytes:");
             builder.Append(bytes.LongLength.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n");
-            builder.Append("Solid_Cells:");
-            builder.Append(solid_count.ToString(CultureInfo.InvariantCulture));
+            builder.Append("Blocked_Sub_Cells:");
+            builder.Append(blocked_sub_count.ToString(CultureInfo.InvariantCulture));
             builder.Append("\n");
             builder.Append("Height_Min:");
             builder.Append(height_min.ToString(CultureInfo.InvariantCulture));

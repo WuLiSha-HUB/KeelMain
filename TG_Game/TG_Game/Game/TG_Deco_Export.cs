@@ -82,25 +82,6 @@ namespace TG_Game
             builder.Append(set.Name);
             builder.Append("\n");
             builder.Append("#");
-            builder.Append(Format_Keys.Title_Deco_Types);
-            builder.Append("\n");
-            for (int i = 0; i < set.Types.Count; i = i + 1)
-            {
-                TG_Deco_Type type = set.Types[i];
-                builder.Append(type.Type_Id.ToString(CultureInfo.InvariantCulture));
-                builder.Append(":");
-                builder.Append(type.Key);
-                builder.Append("|");
-                builder.Append(type.Asset_Key);
-                builder.Append("|");
-                builder.Append(type.Radius.ToString(CultureInfo.InvariantCulture));
-                builder.Append("|");
-                builder.Append(type.Height.ToString(CultureInfo.InvariantCulture));
-                builder.Append("|");
-                builder.Append(type.Color_Id.ToString(CultureInfo.InvariantCulture));
-                builder.Append("\n");
-            }
-            builder.Append("#");
             builder.Append(Format_Keys.Title_Binary);
             builder.Append("\n");
             return builder.ToString();

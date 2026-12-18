@@ -2,7 +2,7 @@
 {
     /// <summary>
     /// 地图契约——世界的静态底图（数据三类划分的「静态」层 → design-data.md §十）。
-    /// 承载三层满铺格点数据：通行位 / 地形编号 / 顶点高度，外加地形属性表。
+    /// 承载三层满铺格点数据：通行等级（子格 4×4）/ 地形编号（格子）/ 顶点高度（格点），外加地形属性表。
     /// 宿主启动运行环境时一次性装载，内核经会话按需拉取；不进快照、不参与演进。
     /// 热路径走单点访问，不向调用方暴露内部数组。
     /// </summary>
@@ -81,12 +81,17 @@
         bool Is_In_Grid(int gx, int gy);
 
         /// <summary>
-        /// 格子是否不可通行——越界按实心处理。
+        /// 每格子格数——一格沿每边分四个子格（子格边长 = 格距 / Sub_Per_Cell）。
         /// </summary>
-        /// <param name="gx">格 X 下标。</param>
-        /// <param name="gy">格 Y 下标。</param>
-        /// <returns>不可通行返回 true。</returns>
-        bool Is_Solid(int gx, int gy);
+        const int Sub_Per_Cell = 4;
+
+        /// <summary>
+        /// 取子格通行等级——子格坐标域为 [0, Size_X × Sub_Per_Cell) × [0, Size_Y × Sub_Per_Cell)；越界返回 Block_Exist。
+        /// </summary>
+        /// <param name="sx">子格 X 下标。</param>
+        /// <param name="sy">子格 Y 下标。</param>
+        /// <returns>通行等级。</returns>
+        Pass_Level Get_Pass_Level(int sx, int sy);
 
         /// <summary>
         /// 取格子的地形编号——越界返回 0（无地形）。

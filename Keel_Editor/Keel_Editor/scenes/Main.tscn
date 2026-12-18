@@ -59,11 +59,11 @@ current = true
 fov = 60.0
 script = ExtResource("12_camera")
 
-[node name="EDG_World_Ground" type="MeshInstance3D" parent="EDG_World" unique_id=551967088]
+[node name="EDG_World_Terrain_Grid" type="MeshInstance3D" parent="EDG_World" unique_id=2026121811]
 
 [node name="EDG_World_Decos" type="MultiMeshInstance3D" parent="EDG_World" unique_id=159599047]
 
-[node name="EDG_World_Blocks" type="MultiMeshInstance3D" parent="EDG_World" unique_id=1368190404]
+[node name="EDG_World_Blocks" type="MeshInstance3D" parent="EDG_World" unique_id=1368190404]
 
 [node name="EDG_World_Radii" type="MultiMeshInstance3D" parent="EDG_World" unique_id=366435865]
 
@@ -431,6 +431,11 @@ text = "高度"
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "点击盒"
+
+[node name="EDG_Debug_Terrain" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=2026121812]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "地形网格"
 
 [node name="EDG_Window_Registry" type="Node" parent="." unique_id=2026121521]
 script = ExtResource("10_windows")

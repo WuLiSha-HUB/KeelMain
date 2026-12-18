@@ -4,7 +4,7 @@ using Godot;
 namespace Keel_Editor
 {
     /// <summary>
-    /// 视口下缘勾选条——四层事实对照的界面开关：阻挡格 / 半径 / 高度 / 点击盒
+    /// 视口下缘勾选条——五层事实对照的界面开关：阻挡格 / 半径 / 高度 / 点击盒 / 地形网格
     /// （口径 → docs/editor-ui.md §六）。勾选即显、不勾即隐，默认全不勾；说明文字走悬停浮层
     /// <see cref="EDG_Tip"/>，不再占独立区域。真正改视口由根节点转给 <see cref="EDG_World"/>。
     /// E1 的半径取类型参数（声明对照），不等于碰撞验证通过。
@@ -50,6 +50,11 @@ namespace Keel_Editor
         private CheckBox _picks = null!;
 
         /// <summary>
+        /// 地形网格线勾选框。
+        /// </summary>
+        private CheckBox _terrain = null!;
+
+        /// <summary>
         /// 程序化设值中——抑制回发事件，避免「设值 → 事件 → 再设值」回环。
         /// </summary>
         private bool _applying;
@@ -62,7 +67,7 @@ namespace Keel_Editor
         /// <summary>
         /// 四个勾选项的悬停说明——文字只在本类内，与说明语义同源。
         /// </summary>
-        private const string Tip_Blocks = "阻挡格 ｜ 硬对照：地图碰撞位图";
+        private const string Tip_Blocks = "阻挡格 ｜ 硬对照：地图通行等级图（子格 4×4）";
 
         /// <summary>
         /// 半径勾选项的悬停说明。
@@ -80,7 +85,12 @@ namespace Keel_Editor
         private const string Tip_Picks = "点击盒 ｜ 取类型参数 pick_shape / pick_radius / pick_height";
 
         /// <summary>
-        /// 进入场景树：取四个勾选框（tscn 预置）并接线。
+        /// 地形网格勾选项的悬停说明。
+        /// </summary>
+        private const string Tip_Terrain = "地形网格 ｜ 逻辑格正交网格线：顶点高度";
+
+        /// <summary>
+        /// 进入场景树：取五个勾选框（tscn 预置）并接线。
         /// </summary>
         public override void _Ready()
         {
@@ -88,45 +98,51 @@ namespace Keel_Editor
             _radii = GetNode<CheckBox>("EDG_Debug_Radii");
             _heights = GetNode<CheckBox>("EDG_Debug_Heights");
             _picks = GetNode<CheckBox>("EDG_Debug_Picks");
+            _terrain = GetNode<CheckBox>("EDG_Debug_Terrain");
             _blocks.Toggled += On_Toggled;
             _radii.Toggled += On_Toggled;
             _heights.Toggled += On_Toggled;
             _picks.Toggled += On_Toggled;
+            _terrain.Toggled += On_Toggled;
             _blocks.MouseEntered += delegate { Show_Hover_Tip(Tip_Blocks); };
             _radii.MouseEntered += delegate { Show_Hover_Tip(Tip_Radii); };
             _heights.MouseEntered += delegate { Show_Hover_Tip(Tip_Heights); };
             _picks.MouseEntered += delegate { Show_Hover_Tip(Tip_Picks); };
+            _terrain.MouseEntered += delegate { Show_Hover_Tip(Tip_Terrain); };
             _blocks.MouseExited += delegate { Hide_Hover_Tip(); };
             _radii.MouseExited += delegate { Hide_Hover_Tip(); };
             _heights.MouseExited += delegate { Hide_Hover_Tip(); };
             _picks.MouseExited += delegate { Hide_Hover_Tip(); };
+            _terrain.MouseExited += delegate { Hide_Hover_Tip(); };
             _wired = true;
         }
 
         /// <summary>
-        /// 按给定状态设置四个勾选框——程序化设值不回发事件，调用方自行应用一次。
+        /// 按给定状态设置五个勾选框——程序化设值不回发事件，调用方自行应用一次。
         /// </summary>
         /// <param name="blocks">阻挡格。</param>
         /// <param name="radii">半径圆柱。</param>
         /// <param name="heights">高度线框。</param>
         /// <param name="picks">点击盒线框。</param>
-        public void Set_Layers(bool blocks, bool radii, bool heights, bool picks)
+        /// <param name="terrain">地形网格线。</param>
+        public void Set_Layers(bool blocks, bool radii, bool heights, bool picks, bool terrain)
         {
             _applying = true;
             _blocks.ButtonPressed = blocks;
             _radii.ButtonPressed = radii;
             _heights.ButtonPressed = heights;
             _picks.ButtonPressed = picks;
+            _terrain.ButtonPressed = terrain;
             _applying = false;
         }
 
         /// <summary>
         /// 当前勾选状态——根节点据此驱动视口，冒烟据此断言界面真实态。
         /// </summary>
-        /// <returns>四层勾选状态。</returns>
-        public (bool Blocks, bool Radii, bool Heights, bool Picks) Get_Layers()
+        /// <returns>五层勾选状态。</returns>
+        public (bool Blocks, bool Radii, bool Heights, bool Picks, bool Terrain) Get_Layers()
         {
-            return (_blocks.ButtonPressed, _radii.ButtonPressed, _heights.ButtonPressed, _picks.ButtonPressed);
+            return (_blocks.ButtonPressed, _radii.ButtonPressed, _heights.ButtonPressed, _picks.ButtonPressed, _terrain.ButtonPressed);
         }
 
         /// <summary>
