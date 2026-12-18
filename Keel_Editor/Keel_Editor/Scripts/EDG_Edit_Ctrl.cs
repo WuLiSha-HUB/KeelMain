@@ -46,9 +46,9 @@ namespace Keel_Editor
         private int _selected_type;
 
         /// <summary>
-        /// 当前选中实例序号（-1 = 无）。
+        /// 当前选中实例序号集合（空 = 无选中）——框选可多选，点选为单个。
         /// </summary>
-        private int _selected_instance = -1;
+        private int[] _selected_instances = new int[0];
 
         /// <summary>
         /// 编辑态开关——关时一切编辑动作不生效（E1 只读路径原样保留）。
@@ -102,7 +102,7 @@ namespace Keel_Editor
             _map = workspace.Runtime.Map;
             _status = status;
             _selected_type = 0;
-            _selected_instance = -1;
+            _selected_instances = new int[0];
         }
 
         /// <summary>
@@ -157,12 +157,30 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 当前选中实例序号（-1 = 无）。
+        /// 当前单选实例序号——恰一个选中时返回它，多选或未选返回 -1。
         /// </summary>
         /// <returns>实例序号。</returns>
         public int Get_Selected_Instance()
         {
-            return _selected_instance;
+            if (_selected_instances.Length == 1)
+            {
+                return _selected_instances[0];
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// 当前选中实例序号数组的副本（空数组 = 无选中）。
+        /// </summary>
+        /// <returns>实例序号数组。</returns>
+        public int[] Get_Selected_Instances()
+        {
+            int[] copy = new int[_selected_instances.Length];
+            for (int i = 0; i < _selected_instances.Length; i = i + 1)
+            {
+                copy[i] = _selected_instances[i];
+            }
+            return copy;
         }
 
         /// <summary>
@@ -191,7 +209,7 @@ namespace Keel_Editor
             {
                 return;
             }
-            if (_selected_instance >= 0)
+            if (_selected_instances.Length > 0)
             {
                 Clear_Instance_Selection();
                 _last_message = "已取消选中实例";
@@ -223,6 +241,57 @@ namespace Keel_Editor
             }
             Select_Instance(instance_index);
         }
+        /// <summary>
+        /// 框选命中——视口发来实例序号数组（空数组 = 未命中即清空选中）。
+        /// </summary>
+        /// <param name="instance_indices">命中的模型实例序号数组（空数组即清空选中）。</param>
+        public void On_Box_Selected(int[] instance_indices)
+        {
+            if (_enabled == false)
+            {
+                return;
+            }
+            if (_model == null)
+            {
+                return;
+            }
+            if (instance_indices == null || instance_indices.Length == 0)
+            {
+                Clear_Instance_Selection();
+                _last_message = "框选 ｜ 未命中实例 ｜ 已清空选中";
+                GD.Print(_last_message);
+                return;
+            }
+            int[] valid = new int[instance_indices.Length];
+            int count = 0;
+            for (int i = 0; i < instance_indices.Length; i = i + 1)
+            {
+                if (instance_indices[i] < 0 || instance_indices[i] >= _model.Instance_Count)
+                {
+                    continue;
+                }
+                valid[count] = instance_indices[i];
+                count = count + 1;
+            }
+            if (count == 0)
+            {
+                Clear_Instance_Selection();
+                _last_message = "框选 ｜ 实例序号全部越界 ｜ 已清空选中";
+                GD.PushWarning(_last_message);
+                return;
+            }
+            int[] selected = new int[count];
+            for (int i = 0; i < count; i = i + 1)
+            {
+                selected[i] = valid[i];
+            }
+            _selected_instances = selected;
+            _selected_type = 0;
+            _world.Clear_Highlight();
+            int visible = _world.Set_Selected_Instances(selected);
+            _last_message = "已框选 ｜ 实例 " + count + " 个 ｜ 渲染可见 " + visible;
+            GD.Print(_last_message);
+        }
 
         /// <summary>
         /// 格拖拽结束——有选中实例即移动到落点格。
@@ -235,7 +304,7 @@ namespace Keel_Editor
             {
                 return;
             }
-            if (_selected_instance < 0)
+            if (_selected_instances.Length == 0)
             {
                 _last_message = "拖拽结束 ｜ 无选中实例，未移动";
                 GD.Print(_last_message);
@@ -290,9 +359,15 @@ namespace Keel_Editor
         /// <returns>结果码。</returns>
         public ED_Edit_Result Move_Selected(int grid_x, int grid_y)
         {
-            if (_selected_instance < 0)
+            if (_selected_instances.Length == 0)
             {
                 _last_message = "移动失败 ｜ 无选中实例";
+                GD.PushWarning(_last_message);
+                return ED_Edit_Result.Edit_Rejected;
+            }
+            if (_selected_instances.Length > 1)
+            {
+                _last_message = "移动失败 ｜ 多选不支持移动 ｜ 选中 " + _selected_instances.Length + " 个";
                 GD.PushWarning(_last_message);
                 return ED_Edit_Result.Edit_Rejected;
             }
@@ -305,14 +380,14 @@ namespace Keel_Editor
             int x = Cell_Center(grid_x);
             int y = Cell_Center(grid_y);
             int z = _world.Get_Cell_Height(grid_x, grid_y);
-            ED_Edit_Result result = _model.Move_Instance(_selected_instance, x, y, z);
+            ED_Edit_Result result = _model.Move_Instance(_selected_instances[0], x, y, z);
             if (result != ED_Edit_Result.Edit_OK)
             {
                 _last_message = _model.Last_Error;
                 GD.PushWarning("移动失败 ｜ " + _last_message);
                 return result;
             }
-            _last_message = "已移动 ｜ 实例 " + _selected_instance + " ｜ 格 (" + grid_x + "," + grid_y + ") ｜ Z " + z;
+            _last_message = "已移动 ｜ 实例 " + _selected_instances[0] + " ｜ 格 (" + grid_x + "," + grid_y + ") ｜ Z " + z;
             GD.Print(_last_message);
             Refresh_All();
             return result;
@@ -330,13 +405,19 @@ namespace Keel_Editor
                 GD.PushWarning(_last_message);
                 return ED_Edit_Result.Edit_Rejected;
             }
-            if (_selected_instance < 0)
+            if (_selected_instances.Length == 0)
             {
                 _last_message = "删除失败 ｜ 无选中实例";
                 GD.PushWarning(_last_message);
                 return ED_Edit_Result.Edit_Rejected;
             }
-            int index = _selected_instance;
+            if (_selected_instances.Length > 1)
+            {
+                _last_message = "删除失败 ｜ 多选不支持删除 ｜ 选中 " + _selected_instances.Length + " 个";
+                GD.PushWarning(_last_message);
+                return ED_Edit_Result.Edit_Rejected;
+            }
+            int index = _selected_instances[0];
             ED_Edit_Result result = _model.Remove_Instance(index);
             if (result != ED_Edit_Result.Edit_OK)
             {
@@ -344,7 +425,7 @@ namespace Keel_Editor
                 GD.PushWarning("删除失败 ｜ " + _last_message);
                 return result;
             }
-            _selected_instance = -1;
+            _selected_instances = new int[0];
             _last_message = "已删除 ｜ 实例序号 " + index + " ｜ 余 " + _model.Instance_Count;
             GD.Print(_last_message);
             Refresh_All();
@@ -545,7 +626,7 @@ namespace Keel_Editor
         /// <param name="index">模型实例序号。</param>
         private void Select_Instance(int index)
         {
-            _selected_instance = index;
+            _selected_instances = new int[] { index };
             _selected_type = 0;
             _world.Clear_Highlight();
             bool visible = _world.Set_Selected_Instance(index);
@@ -571,12 +652,12 @@ namespace Keel_Editor
         /// </summary>
         private void Clear_Instance_Selection()
         {
-            if (_selected_instance < 0)
+            if (_selected_instances.Length == 0)
             {
                 return;
             }
-            _selected_instance = -1;
-            _world.Clear_Selected_Instance();
+            _selected_instances = new int[0];
+            _world.Clear_Selected_Instances();
         }
 
         /// <summary>
@@ -595,7 +676,7 @@ namespace Keel_Editor
         /// </summary>
         private void Refresh_All()
         {
-            _world.Set_Selected_Instance(_selected_instance);
+            _world.Set_Selected_Instances(_selected_instances);
             _world.Refresh_Decos(_model);
             Raise_Model_Changed();
             _status.Refresh();

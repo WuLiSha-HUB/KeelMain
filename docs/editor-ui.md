@@ -158,7 +158,8 @@
 
 | 模式 | 状态 | 功能窗内容 |
 |:--|:--|:--|
-| 镜头 | **本期唯一实现** | 相机参数显示（焦点 / 距离 / 偏航 / 俯仰）与复位 |
+| 镜头 | 已实现 | 相机参数显示（焦点 / 距离 / 偏航 / 俯仰）与复位 |
+| RTS | **已实现（K86）** | 点选 + 框选（第一条 RTS 指令） |
 | 放置 | 预留（不实现） | 可放置实体 / 装饰类型列表 + 选中类型参数 |
 | 地形刷 | 预留（不实现） | 笔刷半径 · 地形号 · 材质选择 |
 | 区域 / 天气 | 预留（不实现） | —— |
@@ -190,6 +191,20 @@
 参数为**初值**，实测后微调；四项状态由 Core 持有（定点 `int`），GUI 只做换算与相机驱动。
 
 **拾取：** 沿用 `KGV_Pick_Query`（射线求交路径与相机模型无关，投影矩阵变化不影响判定）。
+
+**RTS 模式（`rts`）：** 独立操作模式——第一条指令 = 点选 / 框选（后续平滑缩放 · 小地图点击 · 边缘滚屏同属本模式）。
+
+| 手势 | 行为 |
+|:--|:--|
+| 左键短按 | 点选——射线盒判（`KGV_Pick_Query.Pick_Unit`） |
+| 左键按住 ≥ 0.25 s | 转拉框——拖出屏幕矩形，松手框选（底面屏幕包围矩形相交，`KGV_Pick_Query.Box_Select`） |
+| 未命中 | 清空选中（点空 / 空框同一条出口） |
+
+- 拉框视觉：`EDG_View_Box_Overlay`（视口区屏幕矩形 · `EDG_Colors.Box_Select`）
+- 拉框预选：框内命中的点击盒走 hover 黄框渐变（`Set_Hover_Instances`，与悬停同一材质）
+- 本模式不接管相机手势（镜头交互只在 `camera` 模式）
+- 多选后移动 / 删除只认单选（多选时拒绝并出声）
+- 点击与框选只读点击盒（`KGV_Pick_Box`）——不读其他单位数据
 
 **上缘模式条**（`EDG_View_Mode_Bar`）：按注册表列出全部模式，当前态高亮；切换即换「视口交互 + 功能窗」；**左右居中**——按内容宽度居中（锚点 0.5 · `grow_horizontal` 双向），不铺满视口宽。
 
@@ -280,12 +295,13 @@
 | 17 | 模式与注册表 | `ED_Mode` / `ED_Mode_Registry` | Core |
 | 18 | 参数行控件 | `EDG_Param_Row` | GUI |
 | 19 | 自绘浮层 | `EDG_Tip` | GUI |
+| 20 | 拉框覆盖层（K86） | `EDG_View_Box_Overlay` | GUI |
 
 **v1 沿用：** `EDG_Main`（根节点）· `EDG_Theme.tres` · `EDG_Font_UI.tres` · `EDG_Font_Content.tres` · `EDG_Colors` · `EDG_Region`（区域基类，v2 下仅页签与条带沿用）。
 
 **v1 退役：** `EDG_Top_Bar`（拓扑改为顶栏）· `EDG_Region_View` / `EDG_Region_Types` / `EDG_Region_Pick` / `EDG_Region_Debug` / `EDG_Region_Status`（并入五区骨架）· `EDG_Panel_Host`（骨架直接落节点）· 撤销族 `ED_Edit_Stack` / `Undo` / `Can_Undo` / `Clear_Undo` / `EDG_Top_Undo`（冻结移除）。
 
-**启动参数：** `--editor-smoke` · `--editor-debug` · `--editor-edit` · `--editor-log-open`（沿用）；`--editor-probe`（v2 真机探针入口，K98）
+**启动参数：** `--editor-smoke` · `--editor-debug` · `--editor-log-open`（沿用）；`--editor-probe`（v2 真机探针入口，K98）；~~`--editor-edit`~~ → **退役（2026-12-18：编辑态默认开）**
 
 形态约束照 `L2/Job/Keel` exp §四：下划线分段 · 方法大写开头 · 单值走属性 · 多值走 `Get_` 方法。
 

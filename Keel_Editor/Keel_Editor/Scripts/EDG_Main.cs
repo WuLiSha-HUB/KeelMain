@@ -115,6 +115,7 @@ namespace Keel_Editor
             _world.Cell_Clicked += On_Cell_Clicked;
             _world.Instance_Clicked += On_Instance_Clicked;
             _world.Cell_Drag_End += On_Cell_Drag_End;
+            _world.Box_Selected += On_Box_Selected;
             _top_bar = GetNode<EDG_Top_Bar>("EDG_Frame/EDG_Frame_Top/EDG_Top_Bar");
             _top_bar.Save_Pressed += On_Save_Pressed;
             _top_bar.Edit_Toggled += On_Edit_Toggled;
@@ -125,11 +126,8 @@ namespace Keel_Editor
             _right_tabs.Set_Active("mode");
             _windows = GetNode<EDG_Window_Registry>("EDG_Window_Registry");
             Reload_Data();
-            if (Has_User_Arg("--editor-edit") == true)
-            {
-                _edit.Set_Enabled(true);
-            }
-            _top_bar.Set_Edit_Enabled(_edit.Get_Enabled());
+            _edit.Set_Enabled(true);
+            _top_bar.Set_Edit_Enabled(true);
             if (Has_User_Arg("--editor-debug") == true)
             {
                 _toggle_bar.Set_Layers(true, true, true, true);
@@ -1905,7 +1903,7 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
-        /// 模式切换——模式条高亮、功能窗换内容、视口交互按模式键切换（本期只有镜头交互）。
+        /// 模式切换——模式条高亮、功能窗换内容、视口交互按模式键分流（camera → 镜头交互 · rts → RTS 交互）。
         /// </summary>
         /// <param name="key">模式键。</param>
         private void On_Mode_Selected(string key)
@@ -1918,7 +1916,10 @@ namespace Keel_Editor
             }
             _mode_bar.Set_Active(key);
             _page_mode.Set_Mode(key);
-            _orbit.SetProcessUnhandledInput(string.Equals(mode.Input_Key, "camera", System.StringComparison.Ordinal) == true);
+            bool camera_on = string.Equals(mode.Input_Key, "camera", System.StringComparison.Ordinal) == true;
+            bool rts_on = string.Equals(mode.Input_Key, "rts", System.StringComparison.Ordinal) == true;
+            _orbit.SetProcessUnhandledInput(camera_on);
+            _world.Set_Rts_Enabled(rts_on);
             GD.Print("模式切换 ｜ " + key + " ｜ 交互 " + mode.Input_Key);
         }
         /// <summary>
@@ -2071,6 +2072,14 @@ namespace Keel_Editor
         public void On_Instance_Clicked(int instance_index)
         {
             _edit.On_Instance_Clicked(instance_index);
+        }
+        /// <summary>
+        /// 视口框选结果——命中实例序号数组交给编辑控制器（空数组 = 清空选中）。
+        /// </summary>
+        /// <param name="instance_indices">命中的模型实例序号数组。</param>
+        public void On_Box_Selected(int[] instance_indices)
+        {
+            _edit.On_Box_Selected(instance_indices);
         }
         /// <summary>
         /// 视口格拖拽结束——转给编辑控制器。
@@ -2302,6 +2311,40 @@ namespace Keel_Editor
                 detail = detail + " ｜ 预选态未生效";
             }
             _world.Set_Hover_Instance(-1);
+            Vector2 box_center = _world.Screen_Point_Of_Instance(new_instance, 0.0f);
+            Rect2 box_rect = new Rect2(box_center - new Vector2(2.0f, 2.0f), new Vector2(4.0f, 4.0f));
+            int[] box_buffer = new int[64];
+            int box_count = _world.Box_Select_At(box_rect, box_buffer);
+            bool box_hit = false;
+            for (int i = 0; i < box_count; i = i + 1)
+            {
+                if (box_buffer[i] == new_instance)
+                {
+                    box_hit = true;
+                }
+            }
+            if (box_hit == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 框选未命中盒底中心 ｜ 得 " + box_count;
+            }
+            if (_world.Box_Select_At(new Rect2(-9999.0f, -9999.0f, 1.0f, 1.0f), box_buffer) != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 框选空矩形命中非 0";
+            }
+            _edit.On_Box_Selected(new int[] { new_instance });
+            if (_edit.Get_Selected_Instances().Length != 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 框选命中未入选中集";
+            }
+            _edit.On_Box_Selected(new int[0]);
+            if (_edit.Get_Selected_Instances().Length != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 空框未清空选中";
+            }
             _edit.On_Instance_Clicked(center_hit);
             if (_edit.Get_Selected_Instance() != new_instance)
             {

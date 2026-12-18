@@ -43,5 +43,9 @@ namespace Keel_Editor
         /// debug 点击盒预选渐变档（黄 #ffd900）—— hover 预选中的盒线框在红与黄之间插值渐变（红→黄→红）。
         /// </summary>
         public static readonly Color Debug_Pick_Hover = new Color(1.0f, 0.85f, 0.0f, 1.0f);
+        /// <summary>
+        /// 拉框矩形色（信息蓝 #569cd6）——RTS 框选的屏幕矩形边框，填充取同色 15% 透明。
+        /// </summary>
+        public static readonly Color Box_Select = new Color(0.337255f, 0.611765f, 0.839216f, 1.0f);
     }
 }

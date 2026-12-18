@@ -62,11 +62,9 @@ namespace Keel_Godot
             return best_id;
         }
 
-        /// <summary>
-        /// 框选——底面中心投影落入屏幕矩形的目标全部选中。
-        /// </summary>
+        /// <summary>框选——底面投影的屏幕包围矩形与屏幕矩形相交的目标全部选中。底面取外接方柱四角（圆柱同取外接方柱，略偏大），四角投影取 min/max；任一角落落在相机后方即跳过该盒。</summary>
         /// <param name="camera">相机（须属于当前视口）。</param>
-        /// <param name="screen">屏幕矩形。</param>
+        /// <param name="screen">屏幕矩形（负宽高自动规整）。</param>
         /// <param name="boxes">候选点击盒。</param>
         /// <param name="unit_ids">输出缓冲；长度即容量上限。</param>
         /// <returns>写入的编号数量；容量不足即停。</returns>
@@ -76,6 +74,7 @@ namespace Keel_Godot
             {
                 return 0;
             }
+            Rect2 selection = screen.Abs();
             int count = 0;
             for (int index = 0; index < boxes.Length; index = index + 1)
             {
@@ -83,17 +82,66 @@ namespace Keel_Godot
                 {
                     break;
                 }
-                Vector3 bottom = boxes[index].Bottom;
-                if (camera.IsPositionInFrustum(bottom) == false)
+                KGV_Pick_Box box = boxes[index];
+                float radius = box.Radius;
+                float min_x = float.MaxValue;
+                float min_y = float.MaxValue;
+                float max_x = float.MinValue;
+                float max_y = float.MinValue;
+                bool usable = true;
+                for (int corner_x = 0; corner_x < 2; corner_x = corner_x + 1)
+                {
+                    float offset_x = -radius;
+                    if (corner_x == 1)
+                    {
+                        offset_x = radius;
+                    }
+                    for (int corner_z = 0; corner_z < 2; corner_z = corner_z + 1)
+                    {
+                        float offset_z = -radius;
+                        if (corner_z == 1)
+                        {
+                            offset_z = radius;
+                        }
+                        Vector3 corner = new Vector3(box.Bottom.X + offset_x, box.Bottom.Y, box.Bottom.Z + offset_z);
+                        if (camera.IsPositionBehind(corner) == true)
+                        {
+                            usable = false;
+                            break;
+                        }
+                        Vector2 projected = camera.UnprojectPosition(corner);
+                        if (projected.X < min_x)
+                        {
+                            min_x = projected.X;
+                        }
+                        if (projected.X > max_x)
+                        {
+                            max_x = projected.X;
+                        }
+                        if (projected.Y < min_y)
+                        {
+                            min_y = projected.Y;
+                        }
+                        if (projected.Y > max_y)
+                        {
+                            max_y = projected.Y;
+                        }
+                    }
+                    if (usable == false)
+                    {
+                        break;
+                    }
+                }
+                if (usable == false)
                 {
                     continue;
                 }
-                Vector2 projected = camera.UnprojectPosition(bottom);
-                if (screen.HasPoint(projected) == false)
+                Rect2 bottom_rect = new Rect2(new Vector2(min_x, min_y), new Vector2(max_x - min_x, max_y - min_y));
+                if (selection.Intersects(bottom_rect) == false)
                 {
                     continue;
                 }
-                unit_ids[count] = boxes[index].Unit_Id;
+                unit_ids[count] = box.Unit_Id;
                 count = count + 1;
             }
             return count;

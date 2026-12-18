@@ -165,9 +165,13 @@ namespace Keel_Editor
         /// </summary>
         private Transform3D[] _pick_transform_of_instance = Array.Empty<Transform3D>();
         /// <summary>
-        /// 预选（hover）黄框覆盖节点——悬停实例的点击盒线框叠画一层，材质色插值即红→黄→红渐变。
+        /// 预选（hover）黄框覆盖节点·方柱——预选实例的点击盒线框叠画一层，材质色插值即红→黄→红渐变。
         /// </summary>
-        private MeshInstance3D _pick_hover = null!;
+        private MultiMeshInstance3D _pick_hover_box = null!;
+        /// <summary>
+        /// 预选（hover）黄框覆盖节点·圆柱。
+        /// </summary>
+        private MultiMeshInstance3D _pick_hover_cylinder = null!;
         /// <summary>
         /// 预选黄框的方柱线框网格（黄色材质）。
         /// </summary>
@@ -177,9 +181,9 @@ namespace Keel_Editor
         /// </summary>
         private ArrayMesh _hover_cylinder_mesh = null!;
         /// <summary>
-        /// 当前预选（hover）实例的模型序号（-1 = 无）。
+        /// 当前预选（hover）实例的模型序号集合（空 = 无预选）——框选拉框时为框内命中集。
         /// </summary>
-        private int _hover_instance = -1;
+        private int[] _hover_instances = Array.Empty<int>();
         /// <summary>
         /// hover 渐变计时——累计秒数，跑满一个循环（红→黄→红）归零。
         /// </summary>
@@ -193,9 +197,9 @@ namespace Keel_Editor
         /// </summary>
         public const double Hover_Blink_Period = 0.25;
         /// <summary>
-        /// 当前选中实例的模型序号（-1 = 无选中）——选中色优先于类型高亮。
+        /// 当前选中实例的模型序号集合（空 = 无选中）——选中色优先于类型高亮。
         /// </summary>
-        private int _selected_instance = -1;
+        private int[] _selected_instances = Array.Empty<int>();
         /// <summary>
         /// 左键是否按下中——松手时按位移量区分点击与拖拽。
         /// </summary>
@@ -208,6 +212,38 @@ namespace Keel_Editor
         /// 点击与拖拽的分界（像素）——位移小于它即点击。
         /// </summary>
         public float Left_Drag_Threshold = 4.0f;
+        /// <summary>
+        /// 左键按下的时刻（毫秒）——RTS 模式判「按住超阈值转框选」的计时起点。
+        /// </summary>
+        private ulong _left_down_msec;
+        /// <summary>
+        /// 是否处于拉框态——RTS 模式按住超阈值后为 true，松手即框选。
+        /// </summary>
+        private bool _box_dragging;
+        /// <summary>
+        /// 鼠标当前屏幕位置——拉框矩形随它更新。
+        /// </summary>
+        private Vector2 _mouse_position;
+        /// <summary>
+        /// RTS 交互是否启用——模式切换（EDG_Main）经 Set_Rts_Enabled 写入。
+        /// </summary>
+        private bool _rts_enabled;
+        /// <summary>
+        /// 左键按住转框选的时长阈值（秒）——RTS 模式专用。
+        /// </summary>
+        public const double Left_Box_Hold_Threshold = 0.25;
+        /// <summary>
+        /// RTS 框选输出缓冲——实例序号（Unit_Id 减一），长度 = 实例数，复用不重分配。
+        /// </summary>
+        private int[] _box_select_buffer = Array.Empty<int>();
+        /// <summary>
+        /// 拉框覆盖层——屏幕空间矩形，拉框态可见。
+        /// </summary>
+        private EDG_View_Box_Overlay _box_overlay = null!;
+        /// <summary>
+        /// 框选结束事件——参数为命中的模型实例序号数组（空数组 = 未命中）。
+        /// </summary>
+        public event Action<int[]>? Box_Selected;
         /// <summary>
         /// 格点击事件——参数为格坐标；有选中实例时控制器据此决定放置还是选中。
         /// </summary>
@@ -238,7 +274,9 @@ namespace Keel_Editor
             _heights = GetNode<MultiMeshInstance3D>("EDG_World_Heights");
             _picks_box = GetNode<MultiMeshInstance3D>("EDG_World_Picks_Box");
             _picks_cylinder = GetNode<MultiMeshInstance3D>("EDG_World_Picks_Cylinder");
-            _pick_hover = GetNode<MeshInstance3D>("EDG_World_Pick_Hover");
+            _pick_hover_box = GetNode<MultiMeshInstance3D>("EDG_World_Pick_Hover_Box");
+            _pick_hover_cylinder = GetNode<MultiMeshInstance3D>("EDG_World_Pick_Hover_Cylinder");
+            _box_overlay = GetNode<EDG_View_Box_Overlay>("../EDG_Frame/EDG_Frame_View/EDG_View_Box_Overlay");
         }
 
         /// <summary>
@@ -271,9 +309,8 @@ namespace Keel_Editor
             _half_x = _world_x * 0.5f;
             _half_y = _world_y * 0.5f;
             _highlight_type = 0;
-            _selected_instance = -1;
-            _hover_instance = -1;
-            _pick_hover.Visible = false;
+            _selected_instances = Array.Empty<int>();
+            _hover_instances = Array.Empty<int>();
             Build_Ground(map);
             Build_Decos(model);
             Build_Debug(model);
@@ -319,6 +356,18 @@ namespace Keel_Editor
         public override void _Process(double delta)
         {
             Update_Hover_Blink(delta);
+            if (_rts_enabled == false || _left_down == false || _box_dragging == true)
+            {
+                return;
+            }
+            if (Time.GetTicksMsec() - _left_down_msec < (ulong)(Left_Box_Hold_Threshold * 1000.0))
+            {
+                return;
+            }
+            _box_dragging = true;
+            Rect2 hold_box = new Rect2(_left_down_position, _mouse_position - _left_down_position).Abs();
+            _box_overlay.Set_Box(hold_box);
+            Apply_Box_Hover(hold_box);
         }
         /// <summary>
         /// 视口输入——只处理左键（点击 / 拖拽选格改实例）与悬停预选；相机手势归 EDG_Camera_Orbit。
@@ -332,13 +381,28 @@ namespace Keel_Editor
             {
                 if (button.ButtonIndex == MouseButton.Left)
                 {
-                    Handle_Left_Button(button);
+                    if (_rts_enabled == true)
+                    {
+                        Handle_Rts_Left_Button(button);
+                    }
+                    else
+                    {
+                        Handle_Left_Button(button);
+                    }
                 }
                 return;
             }
             InputEventMouseMotion? motion = @event as InputEventMouseMotion;
             if (motion == null)
             {
+                return;
+            }
+            _mouse_position = motion.Position;
+            if (_box_dragging == true)
+            {
+                Rect2 drag_box = new Rect2(_left_down_position, motion.Position - _left_down_position).Abs();
+                _box_overlay.Set_Box(drag_box);
+                Apply_Box_Hover(drag_box);
                 return;
             }
             Set_Hover_Instance(Pick_Instance_At(motion.Position));
@@ -814,6 +878,7 @@ namespace Keel_Editor
             _pick_box_count = 0;
             _pick_cylinder_of_instance = new bool[count];
             _pick_transform_of_instance = new Transform3D[count];
+            _box_select_buffer = new int[count];
             int box_total = 0;
             int cylinder_total = 0;
             for (int i = 0; i < count; i = i + 1)
@@ -895,9 +960,21 @@ namespace Keel_Editor
             _hover_box_mesh.SurfaceSetMaterial(0, _hover_material);
             _hover_cylinder_mesh = EDG_Debug_Shapes.Build_Pick_Cylinder_Mesh();
             _hover_cylinder_mesh.SurfaceSetMaterial(0, _hover_material);
-            _pick_hover.Mesh = null;
-            _pick_hover.Visible = false;
-            _hover_instance = -1;
+            MultiMesh hover_box_mesh = new MultiMesh();
+            hover_box_mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
+            hover_box_mesh.Mesh = _hover_box_mesh;
+            hover_box_mesh.CustomAabb = Build_Bounds();
+            hover_box_mesh.InstanceCount = count;
+            _pick_hover_box.Multimesh = hover_box_mesh;
+            _pick_hover_box.Visible = false;
+            MultiMesh hover_cylinder_mesh = new MultiMesh();
+            hover_cylinder_mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
+            hover_cylinder_mesh.Mesh = _hover_cylinder_mesh;
+            hover_cylinder_mesh.CustomAabb = Build_Bounds();
+            hover_cylinder_mesh.InstanceCount = count;
+            _pick_hover_cylinder.Multimesh = hover_cylinder_mesh;
+            _pick_hover_cylinder.Visible = false;
+            _hover_instances = Array.Empty<int>();
             _hover_blink_time = 0.0;
         }
         /// <summary>
@@ -926,25 +1003,80 @@ namespace Keel_Editor
         /// <param name="instance_index">模型实例序号（-1 = 无预选）。</param>
         public void Set_Hover_Instance(int instance_index)
         {
-            if (instance_index < 0 || instance_index >= _pick_transform_of_instance.Length)
+            if (instance_index < 0)
             {
-                instance_index = -1;
+                Set_Hover_Instances(Array.Empty<int>());
+                return;
             }
-            if (instance_index == _hover_instance)
+            Set_Hover_Instances(new int[] { instance_index });
+        }
+        /// <summary>
+        /// 预选（hover）实例集合——框选拉框时为框内命中集；空数组即清预选。
+        /// </summary>
+        /// <param name="instance_indices">模型实例序号数组（空数组 = 清预选）。</param>
+        public void Set_Hover_Instances(int[] instance_indices)
+        {
+            int[] valid = new int[instance_indices.Length];
+            int count = 0;
+            for (int i = 0; i < instance_indices.Length; i = i + 1)
+            {
+                int instance = instance_indices[i];
+                if (instance < 0 || instance >= _pick_transform_of_instance.Length)
+                {
+                    continue;
+                }
+                bool exists = false;
+                for (int j = 0; j < count; j = j + 1)
+                {
+                    if (valid[j] == instance)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (exists == true)
+                {
+                    continue;
+                }
+                valid[count] = instance;
+                count = count + 1;
+            }
+            bool same = count == _hover_instances.Length;
+            if (same == true)
+            {
+                for (int i = 0; i < count; i = i + 1)
+                {
+                    if (valid[i] != _hover_instances[i])
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+            }
+            if (same == true)
             {
                 return;
             }
-            _hover_instance = instance_index;
+            int[] hover = new int[count];
+            for (int i = 0; i < count; i = i + 1)
+            {
+                hover[i] = valid[i];
+            }
+            _hover_instances = hover;
             _hover_blink_time = 0.0;
             Apply_Hover_Overlay();
         }
         /// <summary>
-        /// 当前预选（hover）实例的模型序号（-1 = 无）。
+        /// 当前预选（hover）实例的模型序号——恰一个预选时返回它，多选或未选返回 -1。
         /// </summary>
         /// <returns>模型实例序号。</returns>
         public int Get_Hover_Instance()
         {
-            return _hover_instance;
+            if (_hover_instances.Length == 1)
+            {
+                return _hover_instances[0];
+            }
+            return -1;
         }
         /// <summary>
         /// hover 渐变——每帧推进计时并按三角波插值覆盖层材质色（红 → 黄 → 红，一圈 2 × Hover_Blink_Period）。
@@ -952,7 +1084,7 @@ namespace Keel_Editor
         /// <param name="delta">帧间隔（秒）。</param>
         private void Update_Hover_Blink(double delta)
         {
-            if (_hover_instance < 0)
+            if (_hover_instances.Length == 0)
             {
                 return;
             }
@@ -969,21 +1101,38 @@ namespace Keel_Editor
         /// </summary>
         private void Apply_Hover_Overlay()
         {
-            if (_hover_instance < 0 || _picks_on == false)
+            if (_hover_instances.Length == 0 || _picks_on == false)
             {
-                _pick_hover.Visible = false;
+                _pick_hover_box.Visible = false;
+                _pick_hover_cylinder.Visible = false;
                 return;
             }
-            if (_pick_cylinder_of_instance[_hover_instance] == true)
+            MultiMesh? box_mesh = _pick_hover_box.Multimesh;
+            MultiMesh? cylinder_mesh = _pick_hover_cylinder.Multimesh;
+            if (box_mesh == null || cylinder_mesh == null)
             {
-                _pick_hover.Mesh = _hover_cylinder_mesh;
+                return;
             }
-            else
+            int box_placed = 0;
+            int cylinder_placed = 0;
+            for (int i = 0; i < _hover_instances.Length; i = i + 1)
             {
-                _pick_hover.Mesh = _hover_box_mesh;
+                int instance = _hover_instances[i];
+                if (_pick_cylinder_of_instance[instance] == true)
+                {
+                    cylinder_mesh.SetInstanceTransform(cylinder_placed, _pick_transform_of_instance[instance]);
+                    cylinder_placed = cylinder_placed + 1;
+                }
+                else
+                {
+                    box_mesh.SetInstanceTransform(box_placed, _pick_transform_of_instance[instance]);
+                    box_placed = box_placed + 1;
+                }
             }
-            _pick_hover.Transform = _pick_transform_of_instance[_hover_instance];
-            _pick_hover.Visible = true;
+            box_mesh.VisibleInstanceCount = box_placed;
+            cylinder_mesh.VisibleInstanceCount = cylinder_placed;
+            _pick_hover_box.Visible = box_placed > 0;
+            _pick_hover_cylinder.Visible = cylinder_placed > 0;
             Apply_Hover_Color();
         }
         /// <summary>
@@ -1107,7 +1256,7 @@ namespace Keel_Editor
             }
             for (int i = 0; i < _deco_placed; i = i + 1)
             {
-                if (_slot_instance.Length > i && _slot_instance[i] == _selected_instance)
+                if (_slot_instance.Length > i && Contains_Selected(_slot_instance[i]) == true)
                 {
                     mesh.SetInstanceColor(i, EDG_Colors.Selected);
                     continue;
@@ -1319,6 +1468,77 @@ namespace Keel_Editor
             }
         }
         /// <summary>
+        /// RTS 左键——短按 = 点选（射线盒判）；按住超阈值 = 拉框，松手 = 框选（底面屏幕包围矩形相交）。
+        /// 未命中同样发框选事件（空数组），控制器据此清空选中。
+        /// </summary>
+        /// <param name="button">左键事件。</param>
+        private void Handle_Rts_Left_Button(InputEventMouseButton button)
+        {
+            if (button.Pressed == true)
+            {
+                _left_down = true;
+                _left_down_position = button.Position;
+                _mouse_position = button.Position;
+                _left_down_msec = Time.GetTicksMsec();
+                _box_dragging = false;
+                return;
+            }
+            bool pressed_before = _left_down;
+            _left_down = false;
+            if (pressed_before == false)
+            {
+                return;
+            }
+            if (_box_dragging == true)
+            {
+                _box_dragging = false;
+                _box_overlay.Clear_Box();
+                Rect2 rect = new Rect2(_left_down_position, button.Position - _left_down_position).Abs();
+                int count = Box_Select_At(rect, _box_select_buffer);
+                int[] selected = new int[count];
+                for (int i = 0; i < count; i = i + 1)
+                {
+                    selected[i] = _box_select_buffer[i];
+                }
+                Action<int[]>? handler = Box_Selected;
+                if (handler != null)
+                {
+                    handler(selected);
+                }
+                Set_Hover_Instance(Pick_Instance_At(button.Position));
+                return;
+            }
+            int hit_instance = Pick_Instance_At(_left_down_position);
+            if (hit_instance >= 0)
+            {
+                Action<int>? instance_handler = Instance_Clicked;
+                if (instance_handler != null)
+                {
+                    instance_handler(hit_instance);
+                }
+                return;
+            }
+            Action<int[]>? miss_handler = Box_Selected;
+            if (miss_handler != null)
+            {
+                miss_handler(Array.Empty<int>());
+            }
+        }
+        /// <summary>
+        /// 拉框预选——把框内命中的点击盒设为当前预选集（黄框渐变同 hover 效果）。
+        /// </summary>
+        /// <param name="box">屏幕矩形（已规整）。</param>
+        private void Apply_Box_Hover(Rect2 box)
+        {
+            int count = Box_Select_At(box, _box_select_buffer);
+            int[] hover = new int[count];
+            for (int i = 0; i < count; i = i + 1)
+            {
+                hover[i] = _box_select_buffer[i];
+            }
+            Set_Hover_Instances(hover);
+        }
+        /// <summary>
         /// 屏幕点取格坐标——命中地形才算数，未命中不出声（点在空处是常态）。
         /// </summary>
         /// <param name="screen_position">屏幕坐标（像素）。</param>
@@ -1381,17 +1601,60 @@ namespace Keel_Editor
             Set_Debug_Layers(_blocks_on, _radii_on, _heights_on, _picks_on);
         }
         /// <summary>
-        /// 选中某个实例——选中色优先于类型高亮；返回该实例是否真的渲染出来了（尺寸非法被跳过时为 false）。
+        /// 选中一组实例——选中色优先于类型高亮；返回渲染面可见的选中数。
         /// </summary>
-        /// <param name="instance_index">模型实例序号（-1 = 清选中）。</param>
-        /// <returns>渲染面可见返回 true。</returns>
-        public bool Set_Selected_Instance(int instance_index)
+        /// <param name="instance_indices">模型实例序号数组（空数组 = 清选中）。</param>
+        /// <returns>渲染面可见的选中数。</returns>
+        public int Set_Selected_Instances(int[] instance_indices)
         {
-            _selected_instance = instance_index;
+            int[] copy = new int[instance_indices.Length];
+            for (int i = 0; i < instance_indices.Length; i = i + 1)
+            {
+                copy[i] = instance_indices[i];
+            }
+            _selected_instances = copy;
             Apply_Deco_Colors();
+            int visible = 0;
             for (int i = 0; i < _deco_placed; i = i + 1)
             {
-                if (_slot_instance[i] == instance_index)
+                if (Contains_Selected(_slot_instance[i]) == true)
+                {
+                    visible = visible + 1;
+                }
+            }
+            return visible;
+        }
+        /// <summary>
+        /// 清除选中实例——全部实例回到类型高亮或原色。
+        /// </summary>
+        public void Clear_Selected_Instances()
+        {
+            _selected_instances = Array.Empty<int>();
+            Apply_Deco_Colors();
+        }
+        /// <summary>
+        /// 当前选中实例序号数组的副本——冒烟与控制器读它。
+        /// </summary>
+        /// <returns>模型实例序号数组（空数组 = 无选中）。</returns>
+        public int[] Get_Selected_Instances()
+        {
+            int[] copy = new int[_selected_instances.Length];
+            for (int i = 0; i < _selected_instances.Length; i = i + 1)
+            {
+                copy[i] = _selected_instances[i];
+            }
+            return copy;
+        }
+        /// <summary>
+        /// 某实例序号是否在选中集内。
+        /// </summary>
+        /// <param name="instance_index">模型实例序号。</param>
+        /// <returns>在选中集内为 true。</returns>
+        private bool Contains_Selected(int instance_index)
+        {
+            for (int i = 0; i < _selected_instances.Length; i = i + 1)
+            {
+                if (_selected_instances[i] == instance_index)
                 {
                     return true;
                 }
@@ -1399,20 +1662,75 @@ namespace Keel_Editor
             return false;
         }
         /// <summary>
-        /// 清除选中实例——全部实例回到类型高亮或原色。
+        /// 选中单个实例——单选入口（-1 = 清选中）；多选用 Set_Selected_Instances。
+        /// </summary>
+        /// <param name="instance_index">模型实例序号（-1 = 清选中）。</param>
+        /// <returns>渲染面可见返回 true。</returns>
+        public bool Set_Selected_Instance(int instance_index)
+        {
+            if (instance_index < 0)
+            {
+                Clear_Selected_Instances();
+                return false;
+            }
+            return Set_Selected_Instances(new int[] { instance_index }) > 0;
+        }
+        /// <summary>
+        /// 清除选中实例——单选入口的清除。
         /// </summary>
         public void Clear_Selected_Instance()
         {
-            _selected_instance = -1;
-            Apply_Deco_Colors();
+            Clear_Selected_Instances();
         }
         /// <summary>
-        /// 当前选中实例序号——冒烟断言与控制器状态判据读它。
+        /// 当前单选实例序号——恰一个选中时返回它，多选或未选返回 -1。
         /// </summary>
-        /// <returns>模型实例序号（-1 = 无选中）。</returns>
+        /// <returns>模型实例序号（-1 = 非单选态）。</returns>
         public int Get_Selected_Instance()
         {
-            return _selected_instance;
+            if (_selected_instances.Length == 1)
+            {
+                return _selected_instances[0];
+            }
+            return -1;
+        }
+        /// <summary>
+        /// 框选查询——屏幕矩形与点击盒底面屏幕包围矩形相交的实例序号写入缓冲。
+        /// 只读点击盒表（`_pick_boxes`），不读任何其他单位数据。
+        /// </summary>
+        /// <param name="screen">屏幕矩形（负宽高自动规整）。</param>
+        /// <param name="instance_indices">输出缓冲——模型实例序号；长度即容量上限。</param>
+        /// <returns>写入数量；容量不足即停。</returns>
+        public int Box_Select_At(Rect2 screen, Span<int> instance_indices)
+        {
+            if (_camera == null || _pick_box_count <= 0 || instance_indices.Length == 0)
+            {
+                return 0;
+            }
+            ReadOnlySpan<KGV_Pick_Box> boxes = new ReadOnlySpan<KGV_Pick_Box>(_pick_boxes, 0, _pick_box_count);
+            int count = KGV_Pick_Query.Box_Select(_camera, screen, boxes, instance_indices);
+            for (int i = 0; i < count; i = i + 1)
+            {
+                instance_indices[i] = instance_indices[i] - 1;
+            }
+            return count;
+        }
+        /// <summary>
+        /// 开 / 关 RTS 交互——模式切换（EDG_Main）唯一入口；关时左键回到原编辑交互，拉框态一并复位。
+        /// </summary>
+        /// <param name="enabled">是否启用 RTS 交互。</param>
+        public void Set_Rts_Enabled(bool enabled)
+        {
+            _rts_enabled = enabled;
+            if (enabled == false)
+            {
+                _left_down = false;
+                _box_dragging = false;
+                if (_box_overlay != null)
+                {
+                    _box_overlay.Clear_Box();
+                }
+            }
         }
         /// <summary>
         /// 取类型参数的文本值——模型里参数按原文本存，这里只找键不解释语义。
