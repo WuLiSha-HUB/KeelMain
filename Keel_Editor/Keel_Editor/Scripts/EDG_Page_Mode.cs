@@ -5,11 +5,8 @@ using Keel_Editor_Core;
 
 namespace Keel_Editor
 {
-    /// <summary>
-    /// 模式功能窗——当前模式的常驻界面（口径 → docs/editor-ui.md §五）。
-    /// 本期只有「实体编辑」一个实现：显示相机四参（焦点 / 距离 / 偏航 / 俯仰）并提供复位。
-    /// 其余模式键只出占位文本（预留）；切模式即换内容。
-    /// </summary>
+    /// <summary>模式功能窗——当前模式的常驻界面（口径 → docs/editor-ui.md §五）。
+    /// 本期「实体编辑」显示相机四参（焦点 / 距离 / 偏航 / 俯仰）并提供复位；「地形刷」为空壳（K113）；其余模式键只出占位文本（预留）；切模式即换内容。</summary>
     public partial class EDG_Page_Mode : PanelContainer
     {
         /// <summary>
@@ -70,9 +67,7 @@ namespace Keel_Editor
             Refresh();
         }
 
-        /// <summary>
-        /// 切模式——换标题与正文（实体编辑模式出四参 + 复位钮，其余出占位文本）。
-        /// </summary>
+        /// <summary>切模式——换标题与正文（实体编辑模式出四参 + 复位钮，地形刷出空壳文本，其余出占位文本）。</summary>
         /// <param name="key">模式键。</param>
         public void Set_Mode(string key)
         {
@@ -81,6 +76,11 @@ namespace Keel_Editor
             {
                 _title.Text = "实体编辑";
                 _reset.Visible = true;
+            }
+            else if (string.Equals(_mode, "brush", StringComparison.Ordinal) == true)
+            {
+                _title.Text = "地形刷";
+                _reset.Visible = false;
             }
             else
             {
@@ -100,11 +100,14 @@ namespace Keel_Editor
             return _mode;
         }
 
-        /// <summary>
-        /// 刷新正文——实体编辑模式写相机四参，其余模式写占位文本。
-        /// </summary>
+        /// <summary>刷新正文——实体编辑模式写相机四参，地形刷写空壳文本，其余模式写占位文本。</summary>
         public void Refresh()
         {
+            if (string.Equals(_mode, "brush", StringComparison.Ordinal) == true)
+            {
+                _text.Text = "地形刷 ｜ 属性层 · 值 · 笔刷形状与半径——后续阶段接入";
+                return;
+            }
             if (string.Equals(_mode, "entity_change", StringComparison.Ordinal) == false)
             {
                 _text.Text = "模式「" + _mode + "」预留——功能窗未实现";

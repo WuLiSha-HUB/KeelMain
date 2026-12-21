@@ -420,30 +420,20 @@ grow_horizontal = 2
 grow_vertical = 0
 script = ExtResource("14_toggle_bar")
 
+[node name="EDG_Debug_Terrain" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=2026121812]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "地形网格"
+
 [node name="EDG_Debug_Blocks" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=1025767284]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "阻挡格"
 
-[node name="EDG_Debug_Radii" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=1840380407]
+[node name="EDG_Debug_Non_Terrain" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=2026122101]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
-text = "半径"
-
-[node name="EDG_Debug_Heights" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=903118364]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "高度"
-
-[node name="EDG_Debug_Picks" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=2026121501]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "点击盒"
-
-[node name="EDG_Debug_Terrain" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=2026121812]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "地形网格"
+text = "非地形"
 
 [node name="EDG_Window_Registry" type="Node" parent="." unique_id=2026121521]
 script = ExtResource("10_windows")

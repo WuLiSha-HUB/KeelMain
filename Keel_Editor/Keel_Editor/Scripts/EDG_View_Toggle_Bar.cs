@@ -4,10 +4,10 @@ using Godot;
 namespace Keel_Editor
 {
     /// <summary>
-    /// 视口下缘勾选条——五层事实对照的界面开关：阻挡格 / 半径 / 高度 / 点击盒 / 地形网格
-    /// （口径 → docs/editor-ui.md §六）。勾选即显、不勾即隐，默认全不勾；说明文字走悬停浮层
+    /// 视口下缘勾选条——渲染开关按模式分组的三项界面入口：地形网格 / 阻挡格 / 非地形总开关
+    /// （口径 → docs/editor-ui.md §六；K137）。非地形总开关同开同关装饰物实例 + 半径 + 高度 + 点击盒；
+    /// 勾选即显、不勾即隐，默认随模式（由根节点在切模式时写入）。说明文字走悬停浮层
     /// <see cref="EDG_Tip"/>，不再占独立区域。真正改视口由根节点转给 <see cref="EDG_World"/>。
-    /// E1 的半径取类型参数（声明对照），不等于碰撞验证通过。
     /// </summary>
     public partial class EDG_View_Toggle_Bar : HBoxContainer
     {
@@ -30,29 +30,19 @@ namespace Keel_Editor
         }
 
         /// <summary>
+        /// 地形网格勾选框。
+        /// </summary>
+        private CheckBox _terrain = null!;
+
+        /// <summary>
         /// 阻挡格勾选框。
         /// </summary>
         private CheckBox _blocks = null!;
 
         /// <summary>
-        /// 半径圆柱勾选框。
+        /// 非地形总开关勾选框——同开同关装饰物实例 + 半径 + 高度 + 点击盒。
         /// </summary>
-        private CheckBox _radii = null!;
-
-        /// <summary>
-        /// 高度线框勾选框。
-        /// </summary>
-        private CheckBox _heights = null!;
-
-        /// <summary>
-        /// 点击盒线框勾选框。
-        /// </summary>
-        private CheckBox _picks = null!;
-
-        /// <summary>
-        /// 地形网格线勾选框。
-        /// </summary>
-        private CheckBox _terrain = null!;
+        private CheckBox _non_terrain = null!;
 
         /// <summary>
         /// 程序化设值中——抑制回发事件，避免「设值 → 事件 → 再设值」回环。
@@ -65,84 +55,62 @@ namespace Keel_Editor
         private bool _wired;
 
         /// <summary>
-        /// 四个勾选项的悬停说明——文字只在本类内，与说明语义同源。
-        /// </summary>
-        private const string Tip_Blocks = "阻挡格 ｜ 硬对照：地图通行等级图（子格 4×4）";
-
-        /// <summary>
-        /// 半径勾选项的悬停说明。
-        /// </summary>
-        private const string Tip_Radii = "半径 ｜ 硬对照：取类型参数 radius（声明对照）";
-
-        /// <summary>
-        /// 高度勾选项的悬停说明。
-        /// </summary>
-        private const string Tip_Heights = "高度 ｜ 软对照：逻辑侧从不消费 height";
-
-        /// <summary>
-        /// 点击盒勾选项的悬停说明。
-        /// </summary>
-        private const string Tip_Picks = "点击盒 ｜ 取类型参数 pick_shape / pick_radius / pick_height";
-
-        /// <summary>
-        /// 地形网格勾选项的悬停说明。
+        /// 地形网格勾选项的悬停说明——文字只在本类内，与说明语义同源。
         /// </summary>
         private const string Tip_Terrain = "地形网格 ｜ 逻辑格正交网格线：顶点高度";
 
         /// <summary>
-        /// 进入场景树：取五个勾选框（tscn 预置）并接线。
+        /// 阻挡格勾选项的悬停说明。
+        /// </summary>
+        private const string Tip_Blocks = "阻挡格 ｜ 硬对照：地图通行等级图（子格 4×4）";
+
+        /// <summary>
+        /// 非地形总开关的悬停说明。
+        /// </summary>
+        private const string Tip_Non_Terrain = "非地形 ｜ 装饰物实例 + 半径 + 高度 + 点击盒";
+
+        /// <summary>
+        /// 进入场景树：取三个勾选框（tscn 预置）并接线。
         /// </summary>
         public override void _Ready()
         {
-            _blocks = GetNode<CheckBox>("EDG_Debug_Blocks");
-            _radii = GetNode<CheckBox>("EDG_Debug_Radii");
-            _heights = GetNode<CheckBox>("EDG_Debug_Heights");
-            _picks = GetNode<CheckBox>("EDG_Debug_Picks");
             _terrain = GetNode<CheckBox>("EDG_Debug_Terrain");
-            _blocks.Toggled += On_Toggled;
-            _radii.Toggled += On_Toggled;
-            _heights.Toggled += On_Toggled;
-            _picks.Toggled += On_Toggled;
+            _blocks = GetNode<CheckBox>("EDG_Debug_Blocks");
+            _non_terrain = GetNode<CheckBox>("EDG_Debug_Non_Terrain");
             _terrain.Toggled += On_Toggled;
-            _blocks.MouseEntered += delegate { Show_Hover_Tip(Tip_Blocks); };
-            _radii.MouseEntered += delegate { Show_Hover_Tip(Tip_Radii); };
-            _heights.MouseEntered += delegate { Show_Hover_Tip(Tip_Heights); };
-            _picks.MouseEntered += delegate { Show_Hover_Tip(Tip_Picks); };
+            _blocks.Toggled += On_Toggled;
+            _non_terrain.Toggled += On_Toggled;
             _terrain.MouseEntered += delegate { Show_Hover_Tip(Tip_Terrain); };
-            _blocks.MouseExited += delegate { Hide_Hover_Tip(); };
-            _radii.MouseExited += delegate { Hide_Hover_Tip(); };
-            _heights.MouseExited += delegate { Hide_Hover_Tip(); };
-            _picks.MouseExited += delegate { Hide_Hover_Tip(); };
+            _blocks.MouseEntered += delegate { Show_Hover_Tip(Tip_Blocks); };
+            _non_terrain.MouseEntered += delegate { Show_Hover_Tip(Tip_Non_Terrain); };
             _terrain.MouseExited += delegate { Hide_Hover_Tip(); };
+            _blocks.MouseExited += delegate { Hide_Hover_Tip(); };
+            _non_terrain.MouseExited += delegate { Hide_Hover_Tip(); };
             _wired = true;
         }
 
         /// <summary>
-        /// 按给定状态设置五个勾选框——程序化设值不回发事件，调用方自行应用一次。
+        /// 按给定状态设置三个勾选框——程序化设值不回发事件，调用方自行应用一次。
         /// </summary>
+        /// <param name="terrain">地形网格。</param>
         /// <param name="blocks">阻挡格。</param>
-        /// <param name="radii">半径圆柱。</param>
-        /// <param name="heights">高度线框。</param>
-        /// <param name="picks">点击盒线框。</param>
-        /// <param name="terrain">地形网格线。</param>
-        public void Set_Layers(bool blocks, bool radii, bool heights, bool picks, bool terrain)
+        /// <param name="non_terrain">非地形总开关（装饰物实例 + 半径 + 高度 + 点击盒）。</param>
+        public void Set_Layers(bool terrain, bool blocks, bool non_terrain)
         {
             _applying = true;
-            _blocks.ButtonPressed = blocks;
-            _radii.ButtonPressed = radii;
-            _heights.ButtonPressed = heights;
-            _picks.ButtonPressed = picks;
             _terrain.ButtonPressed = terrain;
+            _blocks.ButtonPressed = blocks;
+            _non_terrain.ButtonPressed = non_terrain;
             _applying = false;
         }
 
         /// <summary>
         /// 当前勾选状态——根节点据此驱动视口，冒烟据此断言界面真实态。
         /// </summary>
-        /// <returns>五层勾选状态。</returns>
-        public (bool Blocks, bool Radii, bool Heights, bool Picks, bool Terrain) Get_Layers()
+        /// <returns>三组勾选状态。</returns>
+        public (bool Terrain, bool Blocks, bool Non_Terrain) Get_Layers()
         {
-            return (_blocks.ButtonPressed, _radii.ButtonPressed, _heights.ButtonPressed, _picks.ButtonPressed, _terrain.ButtonPressed);
+            return (_terrain.ButtonPressed, _blocks.ButtonPressed, _non_terrain.ButtonPressed);
         }
 
         /// <summary>
@@ -155,7 +123,7 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 任一勾选框变更——统一出口，不在四个回调里各写一份。
+        /// 任一勾选框变更——统一出口，不在三个回调里各写一份。
         /// </summary>
         /// <param name="pressed">勾选态。</param>
         private void On_Toggled(bool pressed)

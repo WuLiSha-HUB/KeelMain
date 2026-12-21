@@ -2,10 +2,8 @@
 
 namespace Keel_Editor_Core
 {
-    /// <summary>
-    /// 模式注册表——上缘模式条与功能窗的唯一数据源（口径 → docs/editor-ui.md §五）。
-    /// 加模式 = 注册表加一条，骨架不动；本期登记「实体编辑」与「RTS」两条。
-    /// </summary>
+    /// <summary>模式注册表——上缘模式条与功能窗的唯一数据源（口径 → docs/editor-ui.md §五）。
+    /// 加模式 = 注册表加一条，骨架不动；本期登记「实体编辑」「RTS」「地形刷」三条。</summary>
     public sealed class ED_Mode_Registry
     {
         /// <summary>
@@ -13,9 +11,7 @@ namespace Keel_Editor_Core
         /// </summary>
         private readonly List<ED_Mode> _modes = new List<ED_Mode>();
 
-        /// <summary>
-        /// 造默认注册表——本期两条：「实体编辑」（`camera` / 实体编辑 / `camera`）与「RTS」（`rts` / RTS / `rts`）。
-        /// </summary>
+        /// <summary>造默认注册表——本期三条：「实体编辑」（`entity_change` / 实体编辑 / `entity_change`）·「RTS」（`rts` / RTS / `rts`）·「地形刷」（`brush` / 地形刷 / `brush`）。</summary>
         /// <returns>注册表。</returns>
         public static ED_Mode_Registry Create_Default()
         {
@@ -30,6 +26,11 @@ namespace Keel_Editor_Core
             rts.Name = "RTS";
             rts.Input_Key = "rts";
             registry._modes.Add(rts);
+            ED_Mode brush = new ED_Mode();
+            brush.Key = "brush";
+            brush.Name = "地形刷";
+            brush.Input_Key = "brush";
+            registry._modes.Add(brush);
             return registry;
         }
 

@@ -35,6 +35,10 @@ namespace Keel_Editor
         /// 笔刷预览浮层——地形刷 hover 高亮的贴地格面（K112），冒烟受控入口读它。
         /// </summary>
         private EDG_View_Brush_Overlay _brush_overlay = null!;
+        /// <summary>
+        /// 地形刷一笔提交回调的累计次数——冒烟与处理器笔数对账（落盘次数 == 笔数 · K114）。
+        /// </summary>
+        private int _stroke_committed_count;
 
         /// <summary>
         /// 轨道相机——手势与四参状态归它，冒烟断言经它读数（K95）。
@@ -128,6 +132,7 @@ namespace Keel_Editor
             _router.Instance_Clicked += On_Instance_Clicked;
             _router.Cell_Drag_End += On_Cell_Drag_End;
             _router.Box_Selected += On_Box_Selected;
+            _router.Stroke_Committed += On_Stroke_Committed;
             _top_bar = GetNode<EDG_Top_Bar>("EDG_Frame/EDG_Frame_Top/EDG_Top_Bar");
             _top_bar.Save_Pressed += On_Save_Pressed;
             _top_bar.Edit_Toggled += On_Edit_Toggled;
@@ -142,7 +147,7 @@ namespace Keel_Editor
             _top_bar.Set_Edit_Enabled(true);
             if (Has_User_Arg("--editor-debug") == true)
             {
-                _toggle_bar.Set_Layers(true, true, true, true, true);
+                _toggle_bar.Set_Layers(true, true, true);
                 On_Debug_Layers_Changed();
             }
             if (Has_User_Arg("--editor-log-open") == true)
@@ -480,19 +485,19 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 两包指纹相同（疑似串用）";
             }
-            (bool db0, bool dr0, bool dh0, bool dp0, bool dt0) = _world.Get_Debug_Visible();
-            if (db0 == true || dr0 == true || dh0 == true || dp0 == true || dt0 == true)
+            (bool db0, bool dr0, bool dh0, bool dp0, bool dt0, bool dd0) = _world.Get_Debug_Visible();
+            if (db0 == true || dr0 == true || dh0 == true || dp0 == true || dt0 == true || dd0 == true)
             {
                 pass = false;
-                detail = detail + " ｜ debug 层默认应为关";
+                detail = detail + " ｜ 渲染层默认应为关";
             }
-            _toggle_bar.Set_Layers(true, true, true, true, true);
+            _toggle_bar.Set_Layers(true, true, true);
             On_Debug_Layers_Changed();
-            (bool db1, bool dr1, bool dh1, bool dp1, bool dt1) = _world.Get_Debug_Visible();
-            if (db1 == false || dr1 == false || dh1 == false || dp1 == false || dt1 == false)
+            (bool db1, bool dr1, bool dh1, bool dp1, bool dt1, bool dd1) = _world.Get_Debug_Visible();
+            if (db1 == false || dr1 == false || dh1 == false || dp1 == false || dt1 == false || dd1 == false)
             {
                 pass = false;
-                detail = detail + " ｜ debug 五层未全开";
+                detail = detail + " ｜ 渲染六层未全开";
             }
             (int debug_blocks, int debug_radii, int debug_heights, int debug_pick_box, int debug_pick_cylinder) = _world.Get_Debug_Counts();
             if (debug_blocks <= 0)
@@ -556,24 +561,24 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 半径与高度同色（软硬未分色）";
             }
-            _toggle_bar.Set_Layers(true, false, false, false, false);
+            _toggle_bar.Set_Layers(false, true, false);
             On_Debug_Layers_Changed();
-            (bool db2, bool dr2, bool dh2, bool dp2, bool dt2) = _world.Get_Debug_Visible();
-            if (db2 == false || dr2 == true || dh2 == true || dp2 == true || dt2 == true)
+            (bool db2, bool dr2, bool dh2, bool dp2, bool dt2, bool dd2) = _world.Get_Debug_Visible();
+            if (db2 == false || dr2 == true || dh2 == true || dp2 == true || dt2 == true || dd2 == true)
             {
                 pass = false;
-                detail = detail + " ｜ 分层开关不独立";
+                detail = detail + " ｜ 分组开关不独立";
             }
-            _toggle_bar.Set_Layers(false, false, false, false, false);
+            _toggle_bar.Set_Layers(false, false, false);
             On_Debug_Layers_Changed();
-            (bool db3, bool dr3, bool dh3, bool dp3, bool dt3) = _world.Get_Debug_Visible();
-            if (db3 == true || dr3 == true || dh3 == true || dp3 == true || dt3 == true)
+            (bool db3, bool dr3, bool dh3, bool dp3, bool dt3, bool dd3) = _world.Get_Debug_Visible();
+            if (db3 == true || dr3 == true || dh3 == true || dp3 == true || dt3 == true || dd3 == true)
             {
                 pass = false;
                 detail = detail + " ｜ 全关后仍有层可见";
             }
-            (bool ub, bool ur, bool uh, bool up, bool ut) = _toggle_bar.Get_Layers();
-            if (ub == true || ur == true || uh == true || up == true || ut == true)
+            (bool ut4, bool ub4, bool un4) = _toggle_bar.Get_Layers();
+            if (ut4 == true || ub4 == true || un4 == true)
             {
                 pass = false;
                 detail = detail + " ｜ 界面勾选未随视口复位";
@@ -617,6 +622,20 @@ namespace Keel_Editor
             {
                 pass = false;
                 detail = detail + " ｜ 笔刷浮层段未通过";
+            }
+            bool seg_brush_input = Run_Smoke_Brush_Input(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "笔刷输入", seg_brush_input);
+            if (seg_brush_input == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 笔刷输入段未通过";
+            }
+            bool seg_render_groups = Run_Smoke_Render_Groups(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "渲染分组", seg_render_groups);
+            if (seg_render_groups == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 渲染分组段未通过";
             }
             bool seg_frame = Run_Smoke_Frame(ref detail);
             Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "五区", seg_frame);
@@ -695,9 +714,7 @@ namespace Keel_Editor
             }
             GetTree().Quit(1);
         }
-        /// <summary>
-        /// 冒烟·视口条段——模式条按注册表列钮且切模式即换功能窗 · 勾选条默认全不勾 · 浮层两态（K96）。
-        /// </summary>
+        /// <summary>冒烟·视口条段——模式条按注册表列钮且切模式即换功能窗 · 地形刷模式在列可切（K113）· 勾选条默认全不勾 · 浮层两态（K96）。</summary>
         /// <param name="detail">失败明细累加。</param>
         /// <returns>全通过返回 true。</returns>
         private bool Run_Smoke_View_Bars(ref string detail)
@@ -736,8 +753,50 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 回实体编辑模式失败";
             }
-            (bool tb, bool tr, bool th, bool tp, bool tt) = _toggle_bar.Get_Layers();
-            if (tb == true || tr == true || th == true || tp == true || tt == true)
+            ED_Mode? brush_mode = _mode_registry.Find("brush");
+            if (brush_mode == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 注册表缺地形刷模式";
+            }
+            else if (string.Equals(brush_mode.Name, "地形刷", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形刷显示名不符 " + brush_mode.Name;
+            }
+            bool brush_button = false;
+            for (int i = 0; i < _mode_bar.GetChildCount(); i = i + 1)
+            {
+                Button? child_button = _mode_bar.GetChild(i) as Button;
+                if (child_button != null && string.Equals(child_button.Text, "地形刷", System.StringComparison.Ordinal) == true)
+                {
+                    brush_button = true;
+                }
+            }
+            if (brush_button == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 模式条缺地形刷钮";
+            }
+            On_Mode_Selected("brush");
+            if (string.Equals(_mode_bar.Get_Active(), "brush", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 模式条未切到地形刷";
+            }
+            if (string.Equals(_page_mode.Get_Mode(), "brush", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 功能窗未切到地形刷";
+            }
+            if (string.Equals(_router.Get_Input_Key(), "brush", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形刷未把输入键设给路由器";
+            }
+            On_Mode_Selected("entity_change");
+            (bool tb, bool tr, bool th) = _toggle_bar.Get_Layers();
+            if (tb == true || tr == true || th == true)
             {
                 pass = false;
                 detail = detail + " ｜ 勾选条默认应为全不勾";
@@ -1961,20 +2020,45 @@ namespace Keel_Editor
             _mode_bar.Set_Active(key);
             _page_mode.Set_Mode(key);
             _router.Set_Input_Key(mode.Input_Key);
+            Apply_Mode_Render_Defaults(key);
             GD.Print("模式切换 ｜ " + key + " ｜ 交互 " + mode.Input_Key);
         }
         /// <summary>
-        /// debug 勾选变更——界面是唯一入口，视口只认这里转过去的最终状态（命令行初态走同一出口）。
+        /// 切模式重置渲染开关为该模式默认（口径 → docs/editor-ui.md §六 · K137）：
+        /// 实体编辑 / RTS 全不勾；地形刷＝地形网格 + 阻挡格（非地形总开关关）。
         /// </summary>
+        /// <param name="key">模式键。</param>
+        private void Apply_Mode_Render_Defaults(string key)
+        {
+            bool terrain = false;
+            bool blocks = false;
+            bool non_terrain = false;
+            if (string.Equals(key, "brush", System.StringComparison.Ordinal) == true)
+            {
+                terrain = true;
+                blocks = true;
+            }
+            _toggle_bar.Set_Layers(terrain, blocks, non_terrain);
+            On_Debug_Layers_Changed();
+        }
+        /// <summary>
+        /// 地形刷一笔——笔提交回调的唯一消费方；阶段 1 只计数与留痕（落盘在阶段 2 接入 · K114）。
+        /// </summary>
+        /// <param name="grid_x">格 X。</param>
+        /// <param name="grid_y">格 Y。</param>
+        private void On_Stroke_Committed(int grid_x, int grid_y)
+        {
+            _stroke_committed_count = _stroke_committed_count + 1;
+            GD.Print("地形刷 笔 ｜ (" + grid_x + "," + grid_y + ")");
+        }
+        /// <summary>渲染开关变更——界面是唯一入口，视口只认这里转过去的最终状态（命令行初态与切模式默认走同一出口）；非地形总开关同开同关装饰物实例 + 半径 + 高度 + 点击盒（K137）。</summary>
         private void On_Debug_Layers_Changed()
         {
-            (bool blocks, bool radii, bool heights, bool picks, bool terrain) = _toggle_bar.Get_Layers();
-            _world.Set_Debug_Layers(blocks, radii, heights, picks, terrain);
-            GD.Print("debug 开关 ｜ 阻挡 " + Debug_State_Text(blocks)
-                + " ｜ 半径 " + Debug_State_Text(radii)
-                + " ｜ 高度 " + Debug_State_Text(heights)
-                + " ｜ 点击盒 " + Debug_State_Text(picks)
-                + " ｜ 地形网格 " + Debug_State_Text(terrain));
+            (bool terrain, bool blocks, bool non_terrain) = _toggle_bar.Get_Layers();
+            _world.Set_Debug_Layers(blocks, non_terrain, non_terrain, non_terrain, terrain, non_terrain);
+            GD.Print("渲染开关 ｜ 地形网格 " + Debug_State_Text(terrain)
+                + " ｜ 阻挡格 " + Debug_State_Text(blocks)
+                + " ｜ 非地形 " + Debug_State_Text(non_terrain));
         }
         /// <summary>
         /// 开关态文本——日志与冒烟共用同一写法。
@@ -2670,6 +2754,199 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
+        /// 冒烟·笔刷输入段——地形刷左键一笔 / 拖拽每进新格一笔 / 同格不重复 / 松手不补写 / hover 一格 / 落盘次数 == 笔数（K114）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Brush_Input(ref string detail)
+        {
+            bool pass = true;
+            I_Map? map = _world.Map;
+            if (map == null)
+            {
+                detail = detail + " ｜ 地图未装载，笔刷输入段无法断言";
+                return false;
+            }
+            On_Mode_Selected("brush");
+            EDG_View_Input_Handler? handler = _router.Get_Handler();
+            EDG_View_Input_Brush? brush_handler = handler as EDG_View_Input_Brush;
+            if (_router.Has_Handler() == false || brush_handler == null)
+            {
+                detail = detail + " ｜ 地形刷模式未挂地形刷处理器";
+                return false;
+            }
+            if (string.Equals(_router.Get_Input_Key(), "brush", System.StringComparison.Ordinal) == false)
+            {
+                detail = detail + " ｜ 地形刷未把输入键设给路由器";
+                return false;
+            }
+            int stroke_before = brush_handler.Get_Stroke_Count();
+            int committed_before = _stroke_committed_count;
+            int center_x = map.Size_X / 2;
+            int center_y = map.Size_Y / 2;
+            Vector2 a = _world.Get_Screen_Position(_world.Get_World_Of_Cell(center_x, center_y));
+            Vector2 b = _world.Get_Screen_Position(_world.Get_World_Of_Cell(center_x + 2, center_y));
+            Vector2 c = _world.Get_Screen_Position(_world.Get_World_Of_Cell(center_x + 4, center_y));
+            brush_handler.On_Left_Press(a, 5000);
+            if (brush_handler.Get_Stroke_Count() - stroke_before != 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 左键按下未成笔";
+            }
+            if (_brush_overlay.Get_Cell_Count() != 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 按下后高亮格数非 1 ｜ " + _brush_overlay.Get_Cell_Count();
+            }
+            brush_handler.On_Mouse_Move(a);
+            if (brush_handler.Get_Stroke_Count() - stroke_before != 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 同格移动重复成笔";
+            }
+            brush_handler.On_Mouse_Move(b);
+            brush_handler.On_Mouse_Move(c);
+            if (brush_handler.Get_Stroke_Count() - stroke_before != 3)
+            {
+                pass = false;
+                detail = detail + " ｜ 拖拽连续笔数不符 ｜ " + (brush_handler.Get_Stroke_Count() - stroke_before);
+            }
+            brush_handler.On_Left_Release(c, 5200);
+            if (brush_handler.Get_Stroke_Count() - stroke_before != 3)
+            {
+                pass = false;
+                detail = detail + " ｜ 松手补写了笔";
+            }
+            brush_handler.On_Mouse_Move(a);
+            if (brush_handler.Get_Stroke_Count() - stroke_before != 3)
+            {
+                pass = false;
+                detail = detail + " ｜ 未按下时移动成笔";
+            }
+            int stroke_delta = brush_handler.Get_Stroke_Count() - stroke_before;
+            int committed_delta = _stroke_committed_count - committed_before;
+            if (committed_delta != stroke_delta)
+            {
+                pass = false;
+                detail = detail + " ｜ 落盘次数与笔数不符 " + committed_delta + "/" + stroke_delta;
+            }
+            if (stroke_delta != 3)
+            {
+                pass = false;
+                detail = detail + " ｜ 笔数不符 ｜ " + stroke_delta;
+            }
+            On_Mode_Selected("entity_change");
+            if (_brush_overlay.Get_Cell_Count() != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 失活未清高亮";
+            }
+            if ((_router.Get_Handler() is EDG_View_Input_Entity_Change) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 回实体编辑未恢复处理器";
+            }
+            GD.Print("editor_smoke_brush_input ｜ 笔 " + stroke_delta + " ｜ 提交 " + committed_delta
+                + " ｜ " + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·渲染分组段——切模式重置为该模式默认（实体编辑 / RTS 全不勾 · 地形刷＝地形网格 + 阻挡格）·
+        /// 非地形总开关同开同关装饰物实例 + 半径 + 高度 + 点击盒（K137）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Render_Groups(ref string detail)
+        {
+            bool pass = true;
+            On_Mode_Selected("entity_change");
+            (bool et, bool eb, bool en) = _toggle_bar.Get_Layers();
+            (bool eb1, bool er1, bool eh1, bool ep1, bool et1, bool ed1) = _world.Get_Debug_Visible();
+            if (et == true || eb == true || en == true || eb1 == true || er1 == true || eh1 == true || ep1 == true || et1 == true || ed1 == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 实体编辑默认应为全不勾";
+            }
+            if (_world.GetNode<Node3D>("EDG_World_Decos").Visible == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 装饰物实例默认应隐藏";
+            }
+            On_Mode_Selected("rts");
+            (bool rt, bool rb, bool rn) = _toggle_bar.Get_Layers();
+            if (rt == true || rb == true || rn == true)
+            {
+                pass = false;
+                detail = detail + " ｜ RTS 默认应为全不勾";
+            }
+            On_Mode_Selected("brush");
+            (bool bt, bool bb, bool bn) = _toggle_bar.Get_Layers();
+            (bool gb, bool gr, bool gh, bool gp, bool gt, bool gd) = _world.Get_Debug_Visible();
+            if (bt == false || bb == false || bn == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形刷默认非（地形网格 + 阻挡格）";
+            }
+            if (gt == false || gb == false || gr == true || gh == true || gp == true || gd == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形刷默认未落到视口";
+            }
+            _toggle_bar.Set_Layers(bt, bb, true);
+            On_Debug_Layers_Changed();
+            (bool nb, bool nr, bool nh, bool np, bool nt, bool nd) = _world.Get_Debug_Visible();
+            if (nr == false || nh == false || np == false || nd == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 非地形总开关未同开四层";
+            }
+            if (_world.GetNode<Node3D>("EDG_World_Decos").Visible == false
+                || _world.GetNode<Node3D>("EDG_World_Radii").Visible == false
+                || _world.GetNode<Node3D>("EDG_World_Heights").Visible == false
+                || _world.GetNode<Node3D>("EDG_World_Picks_Box").Visible == false
+                || _world.GetNode<Node3D>("EDG_World_Picks_Cylinder").Visible == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 非地形四层节点未随总开关显";
+            }
+            _toggle_bar.Set_Layers(bt, bb, false);
+            On_Debug_Layers_Changed();
+            (bool fb, bool fr, bool fh, bool fp, bool ft, bool fd) = _world.Get_Debug_Visible();
+            if (fr == true || fh == true || fp == true || fd == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 非地形总开关未同关四层";
+            }
+            if (_world.GetNode<Node3D>("EDG_World_Decos").Visible == true
+                || _world.GetNode<Node3D>("EDG_World_Radii").Visible == true
+                || _world.GetNode<Node3D>("EDG_World_Heights").Visible == true
+                || _world.GetNode<Node3D>("EDG_World_Picks_Box").Visible == true
+                || _world.GetNode<Node3D>("EDG_World_Picks_Cylinder").Visible == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 非地形四层节点未随总开关隐";
+            }
+            _toggle_bar.Set_Layers(false, false, true);
+            On_Debug_Layers_Changed();
+            On_Mode_Selected("brush");
+            (bool mt, bool mb, bool mn) = _toggle_bar.Get_Layers();
+            if (mt == false || mb == false || mn == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 切模式未重置为该模式默认";
+            }
+            On_Mode_Selected("entity_change");
+            (bool zt, bool zb, bool zn) = _toggle_bar.Get_Layers();
+            if (zt == true || zb == true || zn == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 回实体编辑未重置全不勾";
+            }
+            GD.Print("editor_smoke_render_groups ｜ 实体编辑 0 ｜ RTS 0 ｜ 地形刷 2 ｜ 非地形四层同开同关 ｜ "
+                + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
         /// 实例序号数组是否含指定实例——冒烟断言小工具。
         /// </summary>
         /// <param name="list">实例序号数组。</param>
@@ -2880,9 +3157,9 @@ namespace Keel_Editor
             string data_dir = before_workspace.Data_Dir;
             string[] file_names = new string[]
             {
-                        ED_Data_Locator.Entity_File_Name,
-                        ED_Data_Locator.Deco_File_Name,
-                        ED_Data_Locator.Map_File_Name
+                                ED_Data_Locator.Entity_File_Name,
+                                ED_Data_Locator.Deco_File_Name,
+                                ED_Data_Locator.Map_File_Name
             };
             byte[][] before_bytes = new byte[file_names.Length][];
             for (int i = 0; i < file_names.Length; i = i + 1)
@@ -2960,12 +3237,12 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ Log 缺重载就绪";
             }
-            (bool tb, bool tr, bool th, bool tp, bool tt) = _toggle_bar.Get_Layers();
-            (bool wb, bool wr, bool wh, bool wp, bool wt) = _world.Get_Debug_Visible();
-            if (tb != wb || tr != wr || th != wh || tp != wp || tt != wt)
+            (bool tt, bool tb, bool tn) = _toggle_bar.Get_Layers();
+            (bool wb, bool wr, bool wh, bool wp, bool wt, bool wd) = _world.Get_Debug_Visible();
+            if (wt != tt || wb != tb || wr != tn || wh != tn || wp != tn || wd != tn)
             {
                 pass = false;
-                detail = detail + " ｜ debug 勾选与视口不一致";
+                detail = detail + " ｜ 渲染勾选与视口不一致";
             }
             GD.Print("editor_smoke_reload ｜ 实例 " + before_count + " ｜ 窗口 " + window_count
                 + " ｜ " + (pass == true ? "PASS" : "FAIL") + detail);

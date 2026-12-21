@@ -31,6 +31,11 @@ namespace Keel_Editor
         public event Action<int>? Instance_Clicked;
 
         /// <summary>
+        /// 一笔提交事件——参数为格坐标（gx, gy）；地形刷每成笔一次（K114）。
+        /// </summary>
+        public event Action<int, int>? Stroke_Committed;
+
+        /// <summary>
         /// 输入键 → 左键处理器表——与模式注册表的 Input_Key 对位。
         /// </summary>
         private readonly Dictionary<string, EDG_View_Input_Handler> _handlers = new Dictionary<string, EDG_View_Input_Handler>();
@@ -45,9 +50,7 @@ namespace Keel_Editor
         /// </summary>
         private string _input_key = string.Empty;
 
-        /// <summary>
-        /// 进入场景树——取视口与拉框覆盖层，装配两张处理器表。
-        /// </summary>
+        /// <summary>进入场景树——取视口、拉框覆盖层与笔刷浮层，装配三张处理器表（entity_change / rts / brush）。</summary>
         public override void _Ready()
         {
             EDG_World world = GetNode<EDG_World>("../../../EDG_World");
@@ -58,6 +61,9 @@ namespace Keel_Editor
             EDG_View_Input_Rts rts = new EDG_View_Input_Rts(
                 world, overlay, Raise_Box_Selected, Raise_Cell_Drag_End, Raise_Instance_Clicked);
             _handlers["rts"] = rts;
+            EDG_View_Brush_Overlay brush_overlay = GetNode<EDG_View_Brush_Overlay>("../../../EDG_World/EDG_World_Brush_Overlay");
+            EDG_View_Input_Brush brush = new EDG_View_Input_Brush(world, brush_overlay, Raise_Stroke_Committed);
+            _handlers["brush"] = brush;
         }
 
         /// <summary>
@@ -218,6 +224,19 @@ namespace Keel_Editor
             if (handler != null)
             {
                 handler(instance_index);
+            }
+        }
+        /// <summary>
+        /// 一笔提交——转成路由事件。
+        /// </summary>
+        /// <param name="grid_x">格 X。</param>
+        /// <param name="grid_y">格 Y。</param>
+        private void Raise_Stroke_Committed(int grid_x, int grid_y)
+        {
+            Action<int, int>? handler = Stroke_Committed;
+            if (handler != null)
+            {
+                handler(grid_x, grid_y);
             }
         }
     }

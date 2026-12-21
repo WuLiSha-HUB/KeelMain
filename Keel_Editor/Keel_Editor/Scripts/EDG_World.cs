@@ -127,6 +127,10 @@ namespace Keel_Editor
         /// </summary>
         private bool _terrain_grid_on;
         /// <summary>
+        /// 装饰物实例可见态——非地形总开关同开同关（K137）。
+        /// </summary>
+        private bool _decos_on;
+        /// <summary>
         /// 地形网格线段数——冒烟据此断言网格层有内容。
         /// </summary>
         private int _terrain_grid_segments;
@@ -1058,36 +1062,37 @@ namespace Keel_Editor
             }
             return Vector2.Zero;
         }
-        /// <summary>
-        /// 设置五层可见态——命令行初态与界面勾选走同一出口，逐层独立可关。
-        /// </summary>
+        /// <summary>设置六层可见态——命令行初态与界面勾选走同一出口；界面侧按地形组（地形网格 / 阻挡格）与非地形总开关（装饰物实例 + 半径 + 高度 + 点击盒）驱动。</summary>
         /// <param name="blocks">阻挡格层。</param>
         /// <param name="radii">半径圆柱层。</param>
         /// <param name="heights">高度线框层。</param>
         /// <param name="picks">点击盒线框层（方柱与圆柱两节点同开同关）。</param>
         /// <param name="terrain">地形网格线层。</param>
-        public void Set_Debug_Layers(bool blocks, bool radii, bool heights, bool picks, bool terrain)
+        /// <param name="decos">装饰物实例可见态（非地形总开关同开同关）。</param>
+        public void Set_Debug_Layers(bool blocks, bool radii, bool heights, bool picks, bool terrain, bool decos)
         {
             _blocks_on = blocks;
             _radii_on = radii;
             _heights_on = heights;
             _picks_on = picks;
             _terrain_grid_on = terrain;
+            _decos_on = decos;
             _blocks.Visible = blocks;
             _radii.Visible = radii;
             _heights.Visible = heights;
             _picks_box.Visible = picks;
             _picks_cylinder.Visible = picks;
             _terrain_grid.Visible = terrain;
+            _decos.Visible = decos;
             Apply_Hover_Overlay();
         }
         /// <summary>
-        /// 五层当前可见态——冒烟断言读它，与节点 Visible 双面核对。
+        /// 六层当前可见态——冒烟断言读它，与节点 Visible 双面核对。
         /// </summary>
-        /// <returns>五层可见态。</returns>
-        public (bool Blocks, bool Radii, bool Heights, bool Picks, bool Terrain) Get_Debug_Visible()
+        /// <returns>六层可见态。</returns>
+        public (bool Blocks, bool Radii, bool Heights, bool Picks, bool Terrain, bool Decos) Get_Debug_Visible()
         {
-            return (_blocks_on, _radii_on, _heights_on, _picks_on, _terrain_grid_on);
+            return (_blocks_on, _radii_on, _heights_on, _picks_on, _terrain_grid_on, _decos_on);
         }
         /// <summary>
         /// 地形网格线段数——冒烟据此断言网格层有内容。
@@ -1228,7 +1233,7 @@ namespace Keel_Editor
             Build_Radius_Layer(model);
             Build_Height_Layer(model);
             Build_Pick_Layer(model);
-            Set_Debug_Layers(_blocks_on, _radii_on, _heights_on, _picks_on, _terrain_grid_on);
+            Set_Debug_Layers(_blocks_on, _radii_on, _heights_on, _picks_on, _terrain_grid_on, _decos_on);
         }
         /// <summary>
         /// 选中一组实例——选中色优先于类型高亮；返回渲染面可见的选中数。
