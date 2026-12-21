@@ -344,6 +344,8 @@ E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2
 
 坐标一律世界坐标千分位定点（与 `Cell_Size` / deco 的 X / Y / Z 同单位，无第二套坐标系）。三层采样点不重合——同一半径下三层改出的边界不同，定为口径。
 
+**可写副本装载形态（实测依据 · 1024² 地图）：** 编辑模型的三层可写副本经 `I_Map` 只读接口逐点拷入（`Get_Pass_Level` 4096² · `Get_Terrain` 1024² · `Get_Vertex_Height` 1025²），不新增批量接口。两次实跑：三层合计中位 25.4 / 27.3 ms（最小 20.7 ms），其中通行层占约 90%（中位 23.6 / 24.9 ms），地形 1.06 ms、顶点高度 0.95 ms；`Load_Map` 本身 20.7–24.6 ms；bulk 拷贝下界参照 1.9 ms。逐点拷与装载同量级、不构成交互瓶颈 ⇒ 走只读面逐点拷。
+
 ### 14.3 原子笔（最小行为）
 
 **一笔 = 改一个采样点的一个属性为目标值。** 只是把既有数据槽位改成想要的值，不新增槽位、不改文件尺寸，故**无 add 语义**。
@@ -414,10 +416,12 @@ E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2
 
 | 面 | 提议名 | 归属 |
 |:--|:--|:--|
-| 地图可写模型 | `ED_Map_Edit_Model` | Core |
+| 地图可写模型 | `ED_Map_Edit_Model` | Core（已确认 2026-12-21 · K117；`From(I_Map)` · 属性 `Name` / `Size_X` / `Size_Y` / `Cell_Size` / `Terrain_Count` · 边界 `Is_In_Grid` / `Is_In_Sub_Grid` / `Is_In_Vertex_Grid` · 读面 `Get_Pass_Level` / `Get_Terrain` / `Get_Vertex_Height` · 地形转发 `Get_Terrain_Key` / `Get_Terrain_Atlas` / `Get_Terrain_Cost` / `Get_Terrain_Buildable`） |
 | 笔刷求值 | `ED_Map_Brush` | Core |
-| 地图写回 | `ED_Map_Writer` | Core |
-| 结果枚举 | `ED_Map_Edit_Result` | Core |
+| 地图写回 | `ED_Map_Writer` | Core（已确认 2026-12-21 · K119；`Encode(ED_Map_Edit_Model, out string)` → `byte[]`） |
+| 结果枚举 | `ED_Map_Edit_Result` | Core（已确认 2026-12-21 · K118 / K120；`Edit_OK` / `Edit_Rejected` / `Save_OK` / `Save_Validate_Failed` / `Save_Write_Failed`） |
+| 地图写盘入口 | `Write(model, path, io, out summary, out error)` → `ED_Map_Edit_Result` | Core（已确认 2026-12-21 · K120） |
+| 高度原子写面 | `Set_Vertex_Height(vx, vy, height)` → `ED_Map_Edit_Result` · `Clamp_Count` · `Reject_Count` · `Last_Error` | Core（已确认 2026-12-21 · K118） |
 | 模式键 / 显示名 | `brush` / 「地形刷」 | Core（已确认 2026-12-21 · K113） |
 | hover 高亮浮层 | `EDG_View_Brush_Overlay` | GUI（已确认 2026-12-21） |
 | 视口输入分派 | `EDG_View_Input_Router` | GUI（已确认 2026-12-21；处理器件 `EDG_View_Input_Handler` / `_Entity_Change` / `_Rts` → `editor-ui.md` §十） |

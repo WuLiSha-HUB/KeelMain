@@ -7,7 +7,7 @@
 
   <PropertyGroup>
     <!-- 独立版本线：编辑器工具（数据面 + 控制台入口 + Godot 界面同版本演进） -->
-    <Version>0.38.0</Version>
+    <Version>0.42.0</Version>
   </PropertyGroup>
 
 </Project>
