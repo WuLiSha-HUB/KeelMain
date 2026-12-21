@@ -3,22 +3,22 @@
 namespace Keel_Editor_Core.Tests
 {
     /// <summary>
-    /// 模式注册表——默认「镜头」与「RTS」两条；查键命中与未命中两态；对外数组是副本。
+    /// 模式注册表——默认「实体编辑」与「RTS」两条；查键命中与未命中两态；对外数组是副本。
     /// </summary>
     public sealed class ED_Mode_Tests
     {
         /// <summary>
-        /// 默认注册表——「镜头」与「RTS」两条，三字段齐备。
+        /// 默认注册表——「实体编辑」与「RTS」两条，三字段齐备。
         /// </summary>
         [Fact]
-        public void Create_Default_Should_Register_Camera()
+        public void Create_Default_Should_Register_Entity_Change()
         {
             ED_Mode_Registry registry = ED_Mode_Registry.Create_Default();
             ED_Mode[] modes = registry.Get_All();
             Assert.Equal(2, modes.Length);
-            Assert.Equal("camera", modes[0].Key);
-            Assert.Equal("镜头", modes[0].Name);
-            Assert.Equal("camera", modes[0].Input_Key);
+            Assert.Equal("entity_change", modes[0].Key);
+            Assert.Equal("实体编辑", modes[0].Name);
+            Assert.Equal("entity_change", modes[0].Input_Key);
             Assert.Equal("rts", modes[1].Key);
             Assert.Equal("RTS", modes[1].Name);
             Assert.Equal("rts", modes[1].Input_Key);
@@ -31,9 +31,9 @@ namespace Keel_Editor_Core.Tests
         public void Find_Should_Return_Null_When_Missing()
         {
             ED_Mode_Registry registry = ED_Mode_Registry.Create_Default();
-            ED_Mode? hit = registry.Find("camera");
+            ED_Mode? hit = registry.Find("entity_change");
             Assert.NotNull(hit);
-            Assert.Equal("镜头", hit!.Name);
+            Assert.Equal("实体编辑", hit!.Name);
             Assert.Null(registry.Find("place"));
         }
 
@@ -47,7 +47,7 @@ namespace Keel_Editor_Core.Tests
             ED_Mode[] modes = registry.Get_All();
             modes[0] = new ED_Mode();
             Assert.Equal(2, registry.Get_All().Length);
-            Assert.Equal("镜头", registry.Get_All()[0].Name);
+            Assert.Equal("实体编辑", registry.Get_All()[0].Name);
         }
     }
 }

@@ -17,7 +17,7 @@
         public string Name { get; set; } = string.Empty;
 
         /// <summary>
-        /// 视口交互键——该模式下生效的视口交互器（`camera` / `none`）。
+        /// 视口交互键——该模式下生效的左键处理器键（`entity_change` / `rts` / `brush`）；由 `EDG_View_Input_Router` 按它取处理器。
         /// </summary>
         public string Input_Key { get; set; } = "none";
     }

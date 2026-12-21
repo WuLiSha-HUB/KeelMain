@@ -419,6 +419,6 @@ E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2
 | 地图写回 | `ED_Map_Writer` | Core |
 | 结果枚举 | `ED_Map_Edit_Result` | Core |
 | 模式键 / 显示名 | `brush` / 「地形刷」 | Core |
-| hover 高亮浮层 | `EDG_View_Brush_Overlay` | GUI |
-| 视口输入分派 | `EDG_View_Input_Router` | GUI |
+| hover 高亮浮层 | `EDG_View_Brush_Overlay` | GUI（已确认 2026-12-21） |
+| 视口输入分派 | `EDG_View_Input_Router` | GUI（已确认 2026-12-21；处理器件 `EDG_View_Input_Handler` / `_Entity_Change` / `_Rts` → `editor-ui.md` §十） |
 | CLI 命令 | `map-set` · `map-brush` · `map-op` | Cli |

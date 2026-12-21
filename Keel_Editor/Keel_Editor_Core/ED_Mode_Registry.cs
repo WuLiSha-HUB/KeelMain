@@ -4,7 +4,7 @@ namespace Keel_Editor_Core
 {
     /// <summary>
     /// 模式注册表——上缘模式条与功能窗的唯一数据源（口径 → docs/editor-ui.md §五）。
-    /// 加模式 = 注册表加一条，骨架不动；本期登记「镜头」与「RTS」两条。
+    /// 加模式 = 注册表加一条，骨架不动；本期登记「实体编辑」与「RTS」两条。
     /// </summary>
     public sealed class ED_Mode_Registry
     {
@@ -14,16 +14,16 @@ namespace Keel_Editor_Core
         private readonly List<ED_Mode> _modes = new List<ED_Mode>();
 
         /// <summary>
-        /// 造默认注册表——本期两条：「镜头」（`camera` / 镜头 / `camera`）与「RTS」（`rts` / RTS / `rts`）。
+        /// 造默认注册表——本期两条：「实体编辑」（`camera` / 实体编辑 / `camera`）与「RTS」（`rts` / RTS / `rts`）。
         /// </summary>
         /// <returns>注册表。</returns>
         public static ED_Mode_Registry Create_Default()
         {
             ED_Mode_Registry registry = new ED_Mode_Registry();
             ED_Mode camera = new ED_Mode();
-            camera.Key = "camera";
-            camera.Name = "镜头";
-            camera.Input_Key = "camera";
+            camera.Key = "entity_change";
+            camera.Name = "实体编辑";
+            camera.Input_Key = "entity_change";
             registry._modes.Add(camera);
             ED_Mode rts = new ED_Mode();
             rts.Key = "rts";

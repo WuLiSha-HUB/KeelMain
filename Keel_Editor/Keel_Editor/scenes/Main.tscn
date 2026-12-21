@@ -16,6 +16,8 @@
 [ext_resource type="Script" uid="uid://d4ews2oxlbpwr" path="res://Scripts/EDG_Page_Mode.cs" id="16_page_mode"]
 [ext_resource type="Script" uid="uid://b4vfmrvlop0w5" path="res://Scripts/EDG_Right_Tabs.cs" id="17_right_tabs"]
 [ext_resource type="Script" uid="uid://bgmsrb0j1oirt" path="res://Scripts/EDG_View_Box_Overlay.cs" id="18_box_overlay"]
+[ext_resource type="Script" path="res://Scripts/EDG_View_Input_Router.cs" id="19_input_router"]
+[ext_resource type="Script" path="res://Scripts/EDG_View_Brush_Overlay.cs" id="20_brush_overlay"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_top_bar"]
 content_margin_left = 10.0
@@ -76,6 +78,9 @@ script = ExtResource("12_camera")
 [node name="EDG_World_Pick_Hover_Box" type="MultiMeshInstance3D" parent="EDG_World" unique_id=2026121802]
 
 [node name="EDG_World_Pick_Hover_Cylinder" type="MultiMeshInstance3D" parent="EDG_World" unique_id=2026121803]
+
+[node name="EDG_World_Brush_Overlay" type="MeshInstance3D" parent="EDG_World" unique_id=2026122102]
+script = ExtResource("20_brush_overlay")
 
 [node name="EDG_Frame" type="Control" parent="." unique_id=1585832746]
 layout_mode = 1
@@ -356,7 +361,7 @@ theme_override_constants/separation = 6
 [node name="EDG_Mode_Title" type="Label" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box" unique_id=2026121603]
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "镜头"
+text = "实体编辑"
 
 [node name="EDG_Mode_Text" type="Label" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box" unique_id=2026121604]
 layout_mode = 2
@@ -390,6 +395,9 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("18_box_overlay")
+
+[node name="EDG_View_Input_Router" type="Node" parent="EDG_Frame/EDG_Frame_View" unique_id=2026122101]
+script = ExtResource("19_input_router")
 
 [node name="EDG_View_Mode_Bar" type="HBoxContainer" parent="EDG_Frame/EDG_Frame_View" unique_id=2026121516]
 layout_mode = 1

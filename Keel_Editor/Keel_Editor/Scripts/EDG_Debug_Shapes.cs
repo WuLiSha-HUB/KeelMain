@@ -192,6 +192,121 @@ namespace Keel_Editor
         }
 
         /// <summary>
+        /// 笔刷预览格面——按格集合逐格贴地铺半透明淡绿面（四角取顶点高度，与阻挡格面同一口径）+ 亮绿边框。
+        /// 本期只接格单位（terrain 层）；通行子格 / 高度顶点走同形入口（另开 Build_*），浮层同一层。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="cells">行主序扁平格索引（gy × Size_X + gx）；越界条目跳过。</param>
+        /// <param name="fixed_per_unit">世界单位到引擎单位的换算。</param>
+        /// <param name="height_scale">高度可视放大系数。</param>
+        /// <returns>网格（表面 0 = 半透明填充 · 表面 1 = 亮边）。</returns>
+        public static ArrayMesh Build_Brush_Cells_Mesh(I_Map map, int[] cells, float fixed_per_unit, float height_scale)
+        {
+            int size_x = map.Size_X;
+            int size_y = map.Size_Y;
+            float cell = (float)map.Cell_Size / fixed_per_unit;
+            float half_x = (float)size_x * cell * 0.5f;
+            float half_y = (float)size_y * cell * 0.5f;
+            int total = size_x * size_y;
+            int valid_count = 0;
+            for (int i = 0; i < cells.Length; i = i + 1)
+            {
+                if (cells[i] >= 0 && cells[i] < total)
+                {
+                    valid_count = valid_count + 1;
+                }
+            }
+            Vector3[] fill = new Vector3[valid_count * 6];
+            Vector3[] edge = new Vector3[valid_count * 8];
+            int fill_cursor = 0;
+            int edge_cursor = 0;
+            for (int i = 0; i < cells.Length; i = i + 1)
+            {
+                int index = cells[i];
+                if (index < 0 || index >= total)
+                {
+                    continue;
+                }
+                int gx = index % size_x;
+                int gy = index / size_x;
+                Vector3 p00 = Brush_Corner(map, gx, gy, 0, 0, cell, half_x, half_y, fixed_per_unit, height_scale);
+                Vector3 p10 = Brush_Corner(map, gx, gy, 1, 0, cell, half_x, half_y, fixed_per_unit, height_scale);
+                Vector3 p01 = Brush_Corner(map, gx, gy, 0, 1, cell, half_x, half_y, fixed_per_unit, height_scale);
+                Vector3 p11 = Brush_Corner(map, gx, gy, 1, 1, cell, half_x, half_y, fixed_per_unit, height_scale);
+                Append_Quad(fill, ref fill_cursor, p00, p10, p01, p11);
+                Add_Pick_Segment(edge, ref edge_cursor, p00, p10);
+                Add_Pick_Segment(edge, ref edge_cursor, p10, p11);
+                Add_Pick_Segment(edge, ref edge_cursor, p11, p01);
+                Add_Pick_Segment(edge, ref edge_cursor, p01, p00);
+            }
+            ArrayMesh mesh = new ArrayMesh();
+            if (valid_count == 0)
+            {
+                return mesh;
+            }
+            Godot.Collections.Array fill_arrays = new Godot.Collections.Array();
+            fill_arrays.Resize((int)Mesh.ArrayType.Max);
+            fill_arrays[(int)Mesh.ArrayType.Vertex] = fill;
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, fill_arrays);
+            mesh.SurfaceSetMaterial(0, Build_Brush_Material(EDG_Colors.Brush_Hover, Brush_Fill_Alpha));
+            Godot.Collections.Array edge_arrays = new Godot.Collections.Array();
+            edge_arrays.Resize((int)Mesh.ArrayType.Max);
+            edge_arrays[(int)Mesh.ArrayType.Vertex] = edge;
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, edge_arrays);
+            mesh.SurfaceSetMaterial(1, Build_Brush_Material(EDG_Colors.Brush_Hover, Brush_Edge_Alpha));
+            return mesh;
+        }
+
+        /// <summary>
+        /// 笔刷预览填充透明度——半透明淡绿面压在实体几何之上仍可读出地形。
+        /// </summary>
+        private const float Brush_Fill_Alpha = 0.25f;
+
+        /// <summary>
+        /// 笔刷预览边框透明度——亮边勾出选中格的边界。
+        /// </summary>
+        private const float Brush_Edge_Alpha = 0.85f;
+
+        /// <summary>
+        /// 笔刷格角点——顶点处世界坐标：X / Z 按格角位置、Y 取该顶点高度乘可视放大。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="gx">格 X 下标。</param>
+        /// <param name="gy">格 Y 下标。</param>
+        /// <param name="dx">角点 X 偏移（0 左 · 1 右）。</param>
+        /// <param name="dy">角点 Y 偏移（0 下 · 1 上）。</param>
+        /// <param name="cell">格宽（引擎单位）。</param>
+        /// <param name="half_x">横向半宽（引擎单位）。</param>
+        /// <param name="half_y">纵向半宽（引擎单位）。</param>
+        /// <param name="fixed_per_unit">世界单位到引擎单位的换算。</param>
+        /// <param name="height_scale">高度可视放大系数。</param>
+        /// <returns>世界坐标。</returns>
+        private static Vector3 Brush_Corner(I_Map map, int gx, int gy, int dx, int dy, float cell, float half_x, float half_y, float fixed_per_unit, float height_scale)
+        {
+            float height = (float)map.Get_Vertex_Height(gx + dx, gy + dy);
+            float world_x = ((float)gx + (float)dx) * cell - half_x;
+            float world_z = ((float)gy + (float)dy) * cell - half_y;
+            float world_y = height / fixed_per_unit * height_scale;
+            return new Vector3(world_x, world_y, world_z);
+        }
+
+        /// <summary>
+        /// 笔刷浮层材质——固定色 + 指定透明度 + 无光照 + 双面（同 debug 层材质口径）。
+        /// </summary>
+        /// <param name="layer_color">层色（来自 <see cref="EDG_Colors"/>）。</param>
+        /// <param name="alpha">透明度。</param>
+        /// <returns>材质。</returns>
+        private static StandardMaterial3D Build_Brush_Material(Color layer_color, float alpha)
+        {
+            StandardMaterial3D material = new StandardMaterial3D();
+            material.AlbedoColor = new Color(layer_color.R, layer_color.G, layer_color.B, alpha);
+            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+            material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            return material;
+        }
+
+        /// <summary>
         /// 半径圆盘——半径 1 · 薄片厚，实例按类型参数 radius 缩放。
         /// </summary>
         /// <returns>网格。</returns>

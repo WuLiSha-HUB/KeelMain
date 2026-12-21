@@ -7,7 +7,7 @@ namespace Keel_Editor
 {
     /// <summary>
     /// 模式功能窗——当前模式的常驻界面（口径 → docs/editor-ui.md §五）。
-    /// 本期只有「镜头」一个实现：显示相机四参（焦点 / 距离 / 偏航 / 俯仰）并提供复位。
+    /// 本期只有「实体编辑」一个实现：显示相机四参（焦点 / 距离 / 偏航 / 俯仰）并提供复位。
     /// 其余模式键只出占位文本（预留）；切模式即换内容。
     /// </summary>
     public partial class EDG_Page_Mode : PanelContainer
@@ -23,12 +23,12 @@ namespace Keel_Editor
         private Label _text = null!;
 
         /// <summary>
-        /// 相机复位钮——只在镜头模式显示。
+        /// 相机复位钮——只在实体编辑模式显示。
         /// </summary>
         private Button _reset = null!;
 
         /// <summary>
-        /// 相机引用——镜头模式的功能窗数据源（由根节点注入）。
+        /// 相机引用——实体编辑模式的功能窗数据源（由根节点注入）。
         /// </summary>
         private EDG_Camera_Orbit? _camera;
 
@@ -71,15 +71,15 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 切模式——换标题与正文（镜头模式出四参 + 复位钮，其余出占位文本）。
+        /// 切模式——换标题与正文（实体编辑模式出四参 + 复位钮，其余出占位文本）。
         /// </summary>
         /// <param name="key">模式键。</param>
         public void Set_Mode(string key)
         {
             _mode = key;
-            if (string.Equals(_mode, "camera", StringComparison.Ordinal) == true)
+            if (string.Equals(_mode, "entity_change", StringComparison.Ordinal) == true)
             {
-                _title.Text = "镜头";
+                _title.Text = "实体编辑";
                 _reset.Visible = true;
             }
             else
@@ -101,11 +101,11 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 刷新正文——镜头模式写相机四参，其余模式写占位文本。
+        /// 刷新正文——实体编辑模式写相机四参，其余模式写占位文本。
         /// </summary>
         public void Refresh()
         {
-            if (string.Equals(_mode, "camera", StringComparison.Ordinal) == false)
+            if (string.Equals(_mode, "entity_change", StringComparison.Ordinal) == false)
             {
                 _text.Text = "模式「" + _mode + "」预留——功能窗未实现";
                 return;
@@ -130,7 +130,7 @@ namespace Keel_Editor
         /// <param name="delta">帧间隔（未用）。</param>
         public override void _Process(double delta)
         {
-            if (_camera == null || string.Equals(_mode, "camera", StringComparison.Ordinal) == false)
+            if (_camera == null || string.Equals(_mode, "entity_change", StringComparison.Ordinal) == false)
             {
                 return;
             }

@@ -27,6 +27,16 @@ namespace Keel_Editor
         private EDG_World _world = null!;
 
         /// <summary>
+        /// 视口输入路由——左键按模式 Input_Key 分派（K111）。
+        /// </summary>
+        private EDG_View_Input_Router _router = null!;
+
+        /// <summary>
+        /// 笔刷预览浮层——地形刷 hover 高亮的贴地格面（K112），冒烟受控入口读它。
+        /// </summary>
+        private EDG_View_Brush_Overlay _brush_overlay = null!;
+
+        /// <summary>
         /// 轨道相机——手势与四参状态归它，冒烟断言经它读数（K95）。
         /// </summary>
         private EDG_Camera_Orbit _orbit = null!;
@@ -44,7 +54,7 @@ namespace Keel_Editor
         /// </summary>
         private EDG_View_Mode_Bar _mode_bar = null!;
         /// <summary>
-        /// 模式注册表——本期只有「镜头」一条（K96）。
+        /// 模式注册表——实体编辑与 RTS 两条（K96）。
         /// </summary>
         private ED_Mode_Registry _mode_registry = null!;
         /// <summary>
@@ -52,7 +62,7 @@ namespace Keel_Editor
         /// </summary>
         private EDG_Tip _tip = null!;
         /// <summary>
-        /// 模式功能窗——镜头模式显示相机四参并复位（K96）。
+        /// 模式功能窗——实体编辑模式显示相机四参并复位（K96）。
         /// </summary>
         private EDG_Page_Mode _page_mode = null!;
         /// <summary>
@@ -93,6 +103,8 @@ namespace Keel_Editor
         {
             GD.Print("keel_editor " + ED_App_Info.Get_Version());
             _world = GetNode<EDG_World>("EDG_World");
+            _router = GetNode<EDG_View_Input_Router>("EDG_Frame/EDG_Frame_View/EDG_View_Input_Router");
+            _brush_overlay = GetNode<EDG_View_Brush_Overlay>("EDG_World/EDG_World_Brush_Overlay");
             _orbit = GetNode<EDG_Camera_Orbit>("EDG_World/EDG_World_Camera");
             _left = GetNode<EDG_Left_Column>("EDG_Frame/EDG_Frame_Left/EDG_Left_Column");
             _left.Category_Pressed += On_Category_Pressed;
@@ -109,13 +121,13 @@ namespace Keel_Editor
             _toggle_bar.Tip = _tip;
             _page_mode = GetNode<EDG_Page_Mode>("EDG_Frame/EDG_Frame_Right/EDG_Page_Mode");
             _page_mode.Bind_Camera(_orbit);
-            On_Mode_Selected("camera");
+            On_Mode_Selected("entity_change");
             _edit = new EDG_Edit_Ctrl();
             _edit.Model_Changed += On_Model_Changed;
-            _world.Cell_Clicked += On_Cell_Clicked;
-            _world.Instance_Clicked += On_Instance_Clicked;
-            _world.Cell_Drag_End += On_Cell_Drag_End;
-            _world.Box_Selected += On_Box_Selected;
+            _router.Cell_Clicked += On_Cell_Clicked;
+            _router.Instance_Clicked += On_Instance_Clicked;
+            _router.Cell_Drag_End += On_Cell_Drag_End;
+            _router.Box_Selected += On_Box_Selected;
             _top_bar = GetNode<EDG_Top_Bar>("EDG_Frame/EDG_Frame_Top/EDG_Top_Bar");
             _top_bar.Save_Pressed += On_Save_Pressed;
             _top_bar.Edit_Toggled += On_Edit_Toggled;
@@ -592,6 +604,20 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 框选段未通过";
             }
+            bool seg_route = Run_Smoke_Input_Route(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "输入路由", seg_route);
+            if (seg_route == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 输入路由段未通过";
+            }
+            bool seg_overlay = Run_Smoke_Brush_Overlay(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "笔刷浮层", seg_overlay);
+            if (seg_overlay == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 笔刷浮层段未通过";
+            }
             bool seg_frame = Run_Smoke_Frame(ref detail);
             Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "五区", seg_frame);
             if (seg_frame == false)
@@ -688,15 +714,15 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 模式钮数不符 " + button_count + "/" + _mode_registry.Count;
             }
-            if (string.Equals(_mode_bar.Get_Active(), "camera", System.StringComparison.Ordinal) == false)
+            if (string.Equals(_mode_bar.Get_Active(), "entity_change", System.StringComparison.Ordinal) == false)
             {
                 pass = false;
-                detail = detail + " ｜ 模式条未高亮镜头";
+                detail = detail + " ｜ 模式条未高亮实体编辑";
             }
-            if (string.Equals(_page_mode.Get_Mode(), "camera", System.StringComparison.Ordinal) == false)
+            if (string.Equals(_page_mode.Get_Mode(), "entity_change", System.StringComparison.Ordinal) == false)
             {
                 pass = false;
-                detail = detail + " ｜ 功能窗未在镜头模式";
+                detail = detail + " ｜ 功能窗未在实体编辑模式";
             }
             _page_mode.Set_Mode("place");
             if (string.Equals(_page_mode.Get_Mode(), "place", System.StringComparison.Ordinal) == false)
@@ -704,11 +730,11 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 切模式未换功能窗";
             }
-            On_Mode_Selected("camera");
-            if (string.Equals(_page_mode.Get_Mode(), "camera", System.StringComparison.Ordinal) == false)
+            On_Mode_Selected("entity_change");
+            if (string.Equals(_page_mode.Get_Mode(), "entity_change", System.StringComparison.Ordinal) == false)
             {
                 pass = false;
-                detail = detail + " ｜ 回镜头模式失败";
+                detail = detail + " ｜ 回实体编辑模式失败";
             }
             (bool tb, bool tr, bool th, bool tp, bool tt) = _toggle_bar.Get_Layers();
             if (tb == true || tr == true || th == true || tp == true || tt == true)
@@ -1921,7 +1947,7 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
-        /// 模式切换——模式条高亮、功能窗换内容、视口交互按模式键分流（camera → 镜头交互 · rts → RTS 交互）。
+        /// 模式切换——模式条高亮、功能窗换内容、视口左键按 Input_Key 换处理器（相机手势全模式常开，不随模式开关）。
         /// </summary>
         /// <param name="key">模式键。</param>
         private void On_Mode_Selected(string key)
@@ -1934,10 +1960,7 @@ namespace Keel_Editor
             }
             _mode_bar.Set_Active(key);
             _page_mode.Set_Mode(key);
-            bool camera_on = string.Equals(mode.Input_Key, "camera", System.StringComparison.Ordinal) == true;
-            bool rts_on = string.Equals(mode.Input_Key, "rts", System.StringComparison.Ordinal) == true;
-            _orbit.SetProcessUnhandledInput(camera_on);
-            _world.Set_Rts_Enabled(rts_on);
+            _router.Set_Input_Key(mode.Input_Key);
             GD.Print("模式切换 ｜ " + key + " ｜ 交互 " + mode.Input_Key);
         }
         /// <summary>
@@ -2455,8 +2478,8 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
-        /// 冒烟·框选段——镜头 / RTS 两模式长按都可框选；按下点在已选中点击盒上时长按不转框选（K108）。
-        /// 走 Press_Left / Advance_Box_Hold / Release_Left 三个受控时刻入口，不经真实鼠标。
+        /// 冒烟·框选段——实体编辑 / RTS 两模式长按都可框选；按下点在已选中点击盒上时长按不转框选（K108）。
+        /// 走处理器 On_Left_Press / On_Tick / On_Left_Release 三个受控时刻入口，不经真实鼠标。
         /// </summary>
         /// <param name="detail">失败明细累加。</param>
         /// <returns>全通过返回 true。</returns>
@@ -2479,61 +2502,171 @@ namespace Keel_Editor
                 detail = detail + " ｜ 框选段找不到可命中的实例样本";
                 return false;
             }
-            On_Mode_Selected("camera");
+            On_Mode_Selected("entity_change");
+            EDG_View_Input_Handler? entity_handler = _router.Get_Handler();
+            if (entity_handler == null)
+            {
+                detail = detail + " ｜ 实体编辑模式未挂左键处理器";
+                return false;
+            }
             _edit.Set_Enabled(true);
             _edit.Clear_Selection();
-            _world.Press_Left(center, 1000);
-            _world.Advance_Box_Hold(1250);
-            if (_world.Get_Box_Dragging() == false)
+            entity_handler.On_Left_Press(center, 1000);
+            entity_handler.On_Tick(1250);
+            if (entity_handler.Get_Box_Dragging() == false)
             {
                 pass = false;
-                detail = detail + " ｜ 镜头模式长按未进拉框";
+                detail = detail + " ｜ 实体编辑长按未进拉框";
             }
-            _world.Release_Left(new Vector2(center.X + 20.0f, center.Y + 20.0f), 1300);
-            if (_world.Get_Box_Dragging() == true)
+            entity_handler.On_Left_Release(new Vector2(center.X + 20.0f, center.Y + 20.0f), 1300);
+            if (entity_handler.Get_Box_Dragging() == true)
             {
                 pass = false;
-                detail = detail + " ｜ 镜头模式框选松手后拉框态未清";
+                detail = detail + " ｜ 实体编辑框选松手后拉框态未清";
             }
             if (Contains_Selected_Instance(_edit.Get_Selected_Instances(), sample) == false)
             {
                 pass = false;
-                detail = detail + " ｜ 镜头模式框选未命中样本实例";
+                detail = detail + " ｜ 实体编辑框选未命中样本实例";
             }
-            _world.Press_Left(center, 2000);
-            if (_world.Get_Box_Blocked() == false)
+            entity_handler.On_Left_Press(center, 2000);
+            if (entity_handler.Get_Box_Blocked() == false)
             {
                 pass = false;
                 detail = detail + " ｜ 按下已选中点击盒未出门禁";
             }
-            _world.Advance_Box_Hold(2300);
-            if (_world.Get_Box_Dragging() == true)
+            entity_handler.On_Tick(2300);
+            if (entity_handler.Get_Box_Dragging() == true)
             {
                 pass = false;
                 detail = detail + " ｜ 门禁成立仍进了拉框";
             }
             _edit.Set_Enabled(false);
-            _world.Release_Left(center, 2400);
+            entity_handler.On_Left_Release(center, 2400);
             On_Mode_Selected("rts");
+            EDG_View_Input_Handler? rts_handler = _router.Get_Handler();
+            if (rts_handler == null)
+            {
+                detail = detail + " ｜ RTS 模式未挂左键处理器";
+                return false;
+            }
             _edit.Set_Enabled(true);
             _edit.Clear_Selection();
-            _world.Press_Left(center, 3000);
-            _world.Advance_Box_Hold(3250);
-            if (_world.Get_Box_Dragging() == false)
+            rts_handler.On_Left_Press(center, 3000);
+            rts_handler.On_Tick(3250);
+            if (rts_handler.Get_Box_Dragging() == false)
             {
                 pass = false;
                 detail = detail + " ｜ RTS 模式长按未进拉框";
             }
-            _world.Release_Left(new Vector2(center.X + 20.0f, center.Y + 20.0f), 3300);
+            rts_handler.On_Left_Release(new Vector2(center.X + 20.0f, center.Y + 20.0f), 3300);
             if (Contains_Selected_Instance(_edit.Get_Selected_Instances(), sample) == false)
             {
                 pass = false;
                 detail = detail + " ｜ RTS 模式框选未命中样本实例";
             }
-            On_Mode_Selected("camera");
+            On_Mode_Selected("entity_change");
             _edit.Clear_Selection();
             _edit.Set_Enabled(false);
-            GD.Print("editor_smoke_box ｜ 镜头 / RTS 框选 + 已选中点击盒门禁 " + (pass == true ? "PASS" : "FAIL") + detail);
+            GD.Print("editor_smoke_box ｜ 实体编辑 / RTS 框选 + 已选中点击盒门禁 " + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·输入路由段——切模式即换左键处理器（K111）：两模式各有处理器 · 未登记输入键出声且不挂处理器。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Input_Route(ref string detail)
+        {
+            bool pass = true;
+            On_Mode_Selected("entity_change");
+            if (string.Equals(_router.Get_Input_Key(), "entity_change", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 实体编辑未把输入键设给路由器";
+            }
+            EDG_View_Input_Handler? entity_handler = _router.Get_Handler();
+            if (_router.Has_Handler() == false || (entity_handler is EDG_View_Input_Entity_Change) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 切到实体编辑未换到实体编辑处理器";
+            }
+            On_Mode_Selected("rts");
+            EDG_View_Input_Handler? rts_handler = _router.Get_Handler();
+            if (_router.Has_Handler() == false || (rts_handler is EDG_View_Input_Rts) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 切到 RTS 未换到 RTS 处理器";
+            }
+            if (entity_handler == rts_handler)
+            {
+                pass = false;
+                detail = detail + " ｜ 两模式指向同一处理器实例";
+            }
+            _router.Set_Input_Key("未登记的输入键");
+            if (_router.Has_Handler() == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 未登记输入键仍挂着处理器";
+            }
+            On_Mode_Selected("entity_change");
+            if (_router.Has_Handler() == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 回实体编辑模式未恢复处理器";
+            }
+            GD.Print("editor_smoke_input_route ｜ 输入键 " + _router.Get_Input_Key()
+                + " ｜ 有处理器 " + _router.Has_Handler()
+                + " ｜ " + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·笔刷浮层段——受控入口给格集合 → 高亮格数 == 采样集 · 越界格拒绝 · 清空归零（K112）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Brush_Overlay(ref string detail)
+        {
+            bool pass = true;
+            if (_brush_overlay.Get_Cell_Count() != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 浮层初态非空";
+            }
+            I_Map? map = _world.Map;
+            if (map == null)
+            {
+                detail = detail + " ｜ 地图未装载，笔刷浮层段无法断言";
+                return false;
+            }
+            int size_x = map.Size_X;
+            int total = size_x * map.Size_Y;
+            int cell_a = (size_x / 2) + (map.Size_Y / 2) * size_x;
+            int cell_b = cell_a + 1;
+            _brush_overlay.Set_Cells(new int[] { cell_a, cell_b });
+            if (_brush_overlay.Get_Cell_Count() != 2)
+            {
+                pass = false;
+                detail = detail + " ｜ 高亮格数不符 " + _brush_overlay.Get_Cell_Count();
+            }
+            if (_brush_overlay.Mesh == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 高亮集未出网格";
+            }
+            _brush_overlay.Set_Cells(new int[] { cell_a, -1, total + 5 });
+            if (_brush_overlay.Get_Cell_Count() != 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 越界格未被拒 " + _brush_overlay.Get_Cell_Count();
+            }
+            _brush_overlay.Clear_Cells();
+            if (_brush_overlay.Get_Cell_Count() != 0 || _brush_overlay.Mesh != null)
+            {
+                pass = false;
+                detail = detail + " ｜ 清空未归零";
+            }
+            GD.Print("editor_smoke_brush_overlay ｜ 高亮 2 → 越界拒 1 → 清空 0 ｜ " + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }
         /// <summary>

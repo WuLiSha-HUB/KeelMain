@@ -204,69 +204,22 @@ namespace Keel_Editor
         /// </summary>
         private int[] _selected_instances = Array.Empty<int>();
         /// <summary>
-        /// 左键是否按下中——松手时按位移量区分点击与拖拽。
-        /// </summary>
-        private bool _left_down;
-        /// <summary>
-        /// 左键按下时的屏幕位置——点击的格取按下点，拖拽的格取松手点。
-        /// </summary>
-        private Vector2 _left_down_position;
-        /// <summary>
-        /// 点击与拖拽的分界（像素）——位移小于它即点击。
-        /// </summary>
-        public float Left_Drag_Threshold = 4.0f;
-        /// <summary>
-        /// 左键按下的时刻（毫秒）——RTS 模式判「按住超阈值转框选」的计时起点。
-        /// </summary>
-        private ulong _left_down_msec;
-        /// <summary>
-        /// 是否处于拉框态——RTS 模式按住超阈值后为 true，松手即框选。
-        /// </summary>
-        private bool _box_dragging;
-        /// <summary>
-        /// 鼠标当前屏幕位置——拉框矩形随它更新。
-        /// </summary>
-        private Vector2 _mouse_position;
-        /// <summary>
-        /// RTS 交互是否启用——模式切换（EDG_Main）经 Set_Rts_Enabled 写入。
-        /// </summary>
-        private bool _rts_enabled;
-        /// <summary>
-        /// 按下点落在已选中点击盒上——长按门禁（按下时判一次），成立则长按不转拉框。
-        /// </summary>
-        private bool _box_blocked;
-        /// <summary>
-        /// 左键按住转框选的时长阈值（秒）——两种模式共用。
-        /// </summary>
-        public const double Left_Box_Hold_Threshold = 0.25;
-        /// <summary>
-        /// RTS 框选输出缓冲——实例序号（Unit_Id 减一），长度 = 实例数，复用不重分配。
-        /// </summary>
-        private int[] _box_select_buffer = Array.Empty<int>();
-        /// <summary>
-        /// 拉框覆盖层——屏幕空间矩形，拉框态可见。
-        /// </summary>
-        private EDG_View_Box_Overlay _box_overlay = null!;
-        /// <summary>
-        /// 框选结束事件——参数为命中的模型实例序号数组（空数组 = 未命中）。
-        /// </summary>
-        public event Action<int[]>? Box_Selected;
-        /// <summary>
-        /// 格点击事件——参数为格坐标；有选中实例时控制器据此决定放置还是选中。
-        /// </summary>
-        public event Action<int, int>? Cell_Clicked;
-        /// <summary>
-        /// 格拖拽结束事件——参数为松手处的格坐标。
-        /// </summary>
-        public event Action<int, int>? Cell_Drag_End;
-        /// <summary>
-        /// 实例点击事件——左键点击命中点击盒时发出，参数为模型实例序号（命中即不再发 <see cref="Cell_Clicked"/>）。
-        /// </summary>
-        public event Action<int>? Instance_Clicked;
-        /// <summary>
         /// 地图契约——拾取读数与高度采样都从这里取，不缓存副本。
         /// </summary>
         private I_Map? _map;
+
+        /// <summary>
+        /// 地图契约——笔刷浮层按格索引建网格与解码读它（未装载为 null）。
+        /// </summary>
+        public I_Map? Map
+        {
+            get { return _map; }
+        }
+
+        /// <summary>
+        /// 笔刷预览浮层——视口重配时清空高亮（地图换了旧格集作废）。
+        /// </summary>
+        private EDG_View_Brush_Overlay _brush_overlay = null!;
 
         /// <summary>
         /// 进入场景树：取节点引用，不建树、不配数据（数据要等工作区装载）。
@@ -283,7 +236,7 @@ namespace Keel_Editor
             _picks_cylinder = GetNode<MultiMeshInstance3D>("EDG_World_Picks_Cylinder");
             _pick_hover_box = GetNode<MultiMeshInstance3D>("EDG_World_Pick_Hover_Box");
             _pick_hover_cylinder = GetNode<MultiMeshInstance3D>("EDG_World_Pick_Hover_Cylinder");
-            _box_overlay = GetNode<EDG_View_Box_Overlay>("../EDG_Frame/EDG_Frame_View/EDG_View_Box_Overlay");
+            _brush_overlay = GetNode<EDG_View_Brush_Overlay>("EDG_World_Brush_Overlay");
         }
 
         /// <summary>
@@ -318,6 +271,7 @@ namespace Keel_Editor
             _highlight_type = 0;
             _selected_instances = Array.Empty<int>();
             _hover_instances = Array.Empty<int>();
+            _brush_overlay.Clear_Cells();
             Build_Terrain_Grid(map);
             Build_Decos(model);
             Build_Debug(model);
@@ -356,210 +310,11 @@ namespace Keel_Editor
             float shown = (float)(max - min) / Fixed_Per_Unit * Height_Visual_Scale;
             GD.Print("视口地形 ｜ 顶点高度 " + min + ".." + max + " ｜ 可视高差 " + shown.ToString("0.####") + " 引擎单位");
         }
-        /// <summary>
-        /// 每帧推进 hover 预选闪烁计时——相机手势归 EDG_Camera_Orbit。
-        /// </summary>
+        /// <summary>每帧推进 hover 预选闪烁计时——相机手势归 EDG_Camera_Orbit，左键推进归 EDG_View_Input_Router。</summary>
         /// <param name="delta">帧间隔（秒）。</param>
         public override void _Process(double delta)
         {
             Update_Hover_Blink(delta);
-            Advance_Box_Hold(Time.GetTicksMsec());
-        }
-        /// <summary>
-        /// 左键按下核心——两种模式共用：记按下点与时刻，并做门禁判定（按下点是否落在已选中点击盒上）。
-        /// </summary>
-        /// <param name="screen">屏幕坐标（像素）。</param>
-        /// <param name="now_msec">当前时刻（毫秒）。</param>
-        public void Press_Left(Vector2 screen, ulong now_msec)
-        {
-            _left_down = true;
-            _left_down_position = screen;
-            _mouse_position = screen;
-            _left_down_msec = now_msec;
-            _box_dragging = false;
-            int hit = Pick_Instance_At(screen);
-            _box_blocked = hit >= 0 && Contains_Selected(hit) == true;
-        }
-        /// <summary>
-        /// 左键抬起核心——两种模式共用：拉框态即收框选 · 门禁成立且超时或超阈即收拖拽 · 镜头模式超阈即收拖拽 · 其余走点击。
-        /// </summary>
-        /// <param name="screen">屏幕坐标（像素）。</param>
-        /// <param name="now_msec">当前时刻（毫秒）。</param>
-        public void Release_Left(Vector2 screen, ulong now_msec)
-        {
-            if (_left_down == false)
-            {
-                return;
-            }
-            _left_down = false;
-            if (_box_dragging == true)
-            {
-                Finish_Box_Select(screen);
-                return;
-            }
-            bool dragged = _left_down_position.DistanceTo(screen) > Left_Drag_Threshold;
-            bool held = now_msec >= _left_down_msec && now_msec - _left_down_msec >= (ulong)(Left_Box_Hold_Threshold * 1000.0);
-            if (_box_blocked == true)
-            {
-                if (dragged == true || held == true)
-                {
-                    Finish_Drag_Move(screen);
-                    return;
-                }
-            }
-            else if (_rts_enabled == false && dragged == true)
-            {
-                Finish_Drag_Move(screen);
-                return;
-            }
-            int hit_instance = Pick_Instance_At(_left_down_position);
-            if (hit_instance >= 0)
-            {
-                Action<int>? instance_handler = Instance_Clicked;
-                if (instance_handler != null)
-                {
-                    instance_handler(hit_instance);
-                }
-                return;
-            }
-            if (_rts_enabled == true)
-            {
-                Action<int[]>? miss_handler = Box_Selected;
-                if (miss_handler != null)
-                {
-                    miss_handler(Array.Empty<int>());
-                }
-                return;
-            }
-            int grid_x = 0;
-            int grid_y = 0;
-            if (Pick_Cell_At(_left_down_position, out grid_x, out grid_y) == false)
-            {
-                return;
-            }
-            Action<int, int>? click_handler = Cell_Clicked;
-            if (click_handler != null)
-            {
-                click_handler(grid_x, grid_y);
-            }
-        }
-        /// <summary>
-        /// 长按推进——两种模式共用：按下未转拉框、且按下点不落在已选中点击盒上，按住达阈值即入拉框。
-        /// </summary>
-        /// <param name="now_msec">当前时刻（毫秒）。</param>
-        public void Advance_Box_Hold(ulong now_msec)
-        {
-            if (_left_down == false || _box_dragging == true || _box_blocked == true)
-            {
-                return;
-            }
-            if (now_msec < _left_down_msec)
-            {
-                return;
-            }
-            if (now_msec - _left_down_msec < (ulong)(Left_Box_Hold_Threshold * 1000.0))
-            {
-                return;
-            }
-            _box_dragging = true;
-            Rect2 hold_box = new Rect2(_left_down_position, _mouse_position - _left_down_position).Abs();
-            _box_overlay.Set_Box(hold_box);
-            Apply_Box_Hover(hold_box);
-        }
-        /// <summary>
-        /// 收框选——拉框矩形与点击盒底面屏幕包围矩形相交的实例序号发 Box_Selected；未命中同样发空数组。
-        /// </summary>
-        /// <param name="screen">松手点屏幕坐标（像素）。</param>
-        private void Finish_Box_Select(Vector2 screen)
-        {
-            _box_dragging = false;
-            _box_overlay.Clear_Box();
-            Rect2 rect = new Rect2(_left_down_position, screen - _left_down_position).Abs();
-            int count = Box_Select_At(rect, _box_select_buffer);
-            int[] selected = new int[count];
-            for (int i = 0; i < count; i = i + 1)
-            {
-                selected[i] = _box_select_buffer[i];
-            }
-            Action<int[]>? handler = Box_Selected;
-            if (handler != null)
-            {
-                handler(selected);
-            }
-            Set_Hover_Instance(Pick_Instance_At(screen));
-        }
-        /// <summary>
-        /// 收拖拽——松手处取格坐标并发 Cell_Drag_End（两种模式共用）。
-        /// </summary>
-        /// <param name="screen">屏幕坐标（像素）。</param>
-        private void Finish_Drag_Move(Vector2 screen)
-        {
-            int grid_x = 0;
-            int grid_y = 0;
-            if (Pick_Cell_At(screen, out grid_x, out grid_y) == false)
-            {
-                return;
-            }
-            Action<int, int>? drag_handler = Cell_Drag_End;
-            if (drag_handler != null)
-            {
-                drag_handler(grid_x, grid_y);
-            }
-        }
-        /// <summary>
-        /// 是否处于拉框态——冒烟读它。
-        /// </summary>
-        /// <returns>拉框中返回 true。</returns>
-        public bool Get_Box_Dragging()
-        {
-            return _box_dragging;
-        }
-        /// <summary>
-        /// 按下点是否落在已选中点击盒上——长按门禁态，冒烟读它。
-        /// </summary>
-        /// <returns>门禁成立返回 true。</returns>
-        public bool Get_Box_Blocked()
-        {
-            return _box_blocked;
-        }
-        /// <summary>
-        /// 视口输入——只处理左键（点击 / 拖拽选格改实例）与悬停预选；相机手势归 EDG_Camera_Orbit。
-        /// 面板等 Control 在自身矩形内先吃事件，因此在面板上拖拽不会误触视口。
-        /// </summary>
-        /// <param name="event">输入事件。</param>
-        public override void _UnhandledInput(InputEvent @event)
-        {
-            InputEventMouseButton? button = @event as InputEventMouseButton;
-            if (button != null)
-            {
-                if (button.ButtonIndex == MouseButton.Left)
-                {
-                    ulong now_msec = Time.GetTicksMsec();
-                    if (button.Pressed == true)
-                    {
-                        Press_Left(button.Position, now_msec);
-                    }
-                    else
-                    {
-                        Release_Left(button.Position, now_msec);
-                    }
-                }
-                return;
-            }
-            InputEventMouseMotion? motion = @event as InputEventMouseMotion;
-            if (motion == null)
-            {
-                return;
-            }
-            _mouse_position = motion.Position;
-            if (_box_dragging == true)
-            {
-                Rect2 drag_box = new Rect2(_left_down_position, motion.Position - _left_down_position).Abs();
-                _box_overlay.Set_Box(drag_box);
-                Apply_Box_Hover(drag_box);
-                return;
-            }
-            Set_Hover_Instance(Pick_Instance_At(motion.Position));
         }
         /// <summary>
         /// 屏幕点拾取——相机射线与地形高度场求交，返回格坐标与 `I_Map` 直读的四项读数。
@@ -1002,7 +757,6 @@ namespace Keel_Editor
             _pick_box_count = 0;
             _pick_cylinder_of_instance = new bool[count];
             _pick_transform_of_instance = new Transform3D[count];
-            _box_select_buffer = new int[count];
             int box_total = 0;
             int cylinder_total = 0;
             for (int i = 0; i < count; i = i + 1)
@@ -1415,20 +1169,6 @@ namespace Keel_Editor
             return new Aabb(new Vector3(-_half_x, -top, -_half_y), new Vector3(_world_x, top * 2.0f, _world_y));
         }
         /// <summary>
-        /// 拉框预选——把框内命中的点击盒设为当前预选集（黄框渐变同 hover 效果）。
-        /// </summary>
-        /// <param name="box">屏幕矩形（已规整）。</param>
-        private void Apply_Box_Hover(Rect2 box)
-        {
-            int count = Box_Select_At(box, _box_select_buffer);
-            int[] hover = new int[count];
-            for (int i = 0; i < count; i = i + 1)
-            {
-                hover[i] = _box_select_buffer[i];
-            }
-            Set_Hover_Instances(hover);
-        }
-        /// <summary>
         /// 屏幕点取格坐标——命中地形才算数，未命中不出声（点在空处是常态）。
         /// </summary>
         /// <param name="screen_position">屏幕坐标（像素）。</param>
@@ -1540,7 +1280,7 @@ namespace Keel_Editor
         /// </summary>
         /// <param name="instance_index">模型实例序号。</param>
         /// <returns>在选中集内为 true。</returns>
-        private bool Contains_Selected(int instance_index)
+        public bool Contains_Selected(int instance_index)
         {
             for (int i = 0; i < _selected_instances.Length; i = i + 1)
             {
@@ -1604,24 +1344,6 @@ namespace Keel_Editor
                 instance_indices[i] = instance_indices[i] - 1;
             }
             return count;
-        }
-        /// <summary>
-        /// 开 / 关 RTS 交互——模式切换（EDG_Main）唯一入口；关时左键回到原编辑交互，拉框态一并复位。
-        /// </summary>
-        /// <param name="enabled">是否启用 RTS 交互。</param>
-        public void Set_Rts_Enabled(bool enabled)
-        {
-            _rts_enabled = enabled;
-            _box_blocked = false;
-            if (enabled == false)
-            {
-                _left_down = false;
-                _box_dragging = false;
-                if (_box_overlay != null)
-                {
-                    _box_overlay.Clear_Box();
-                }
-            }
         }
         /// <summary>
         /// 取类型参数的文本值——模型里参数按原文本存，这里只找键不解释语义。

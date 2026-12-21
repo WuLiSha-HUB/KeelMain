@@ -52,5 +52,9 @@ namespace Keel_Editor
         /// 拉框矩形色（信息蓝 #569cd6）——RTS 框选的屏幕矩形边框，填充取同色 15% 透明。
         /// </summary>
         public static readonly Color Box_Select = new Color(0.337255f, 0.611765f, 0.839216f, 1.0f);
+        /// <summary>
+        /// 笔刷预览色（淡绿 #66e08a）——地形刷 hover 的贴地格面：填充 25% 透明、边框 85% 透明。
+        /// </summary>
+        public static readonly Color Brush_Hover = new Color(0.4f, 0.878431f, 0.541176f, 1.0f);
     }
 }
