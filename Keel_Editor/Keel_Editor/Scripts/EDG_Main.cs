@@ -41,6 +41,21 @@ namespace Keel_Editor
         private int _stroke_committed_count;
 
         /// <summary>
+        /// 地形刷属性状态——当前属性层 + 三层各自保留的目标值（K123）。
+        /// </summary>
+        private ED_Map_Prop? _map_prop;
+
+        /// <summary>
+        /// 地图可写副本——地形刷写面的内存模型（K124）。
+        /// </summary>
+        private ED_Map_Edit_Model? _map_model;
+
+        /// <summary>
+        /// 地图编辑控制器——一笔 → 落盘 → 视口重建的唯一出口（K124）。
+        /// </summary>
+        private EDG_Map_Edit_Ctrl _map_edit = null!;
+
+        /// <summary>
         /// 轨道相机——手势与四参状态归它，冒烟断言经它读数（K95）。
         /// </summary>
         private EDG_Camera_Orbit _orbit = null!;
@@ -128,6 +143,7 @@ namespace Keel_Editor
             On_Mode_Selected("entity_change");
             _edit = new EDG_Edit_Ctrl();
             _edit.Model_Changed += On_Model_Changed;
+            _map_edit = new EDG_Map_Edit_Ctrl();
             _router.Cell_Clicked += On_Cell_Clicked;
             _router.Instance_Clicked += On_Instance_Clicked;
             _router.Cell_Drag_End += On_Cell_Drag_End;
@@ -144,6 +160,7 @@ namespace Keel_Editor
             _windows = GetNode<EDG_Window_Registry>("EDG_Window_Registry");
             Reload_Data();
             _edit.Set_Enabled(true);
+            _map_edit.Set_Enabled(true);
             _top_bar.Set_Edit_Enabled(true);
             if (Has_User_Arg("--editor-debug") == true)
             {
@@ -210,6 +227,10 @@ namespace Keel_Editor
                 _status.Set_Error("装载失败 ｜ " + Workspace.Last_Error);
             }
             _edit.Configure(_model, _world, Workspace, _status);
+            _map_model = ED_Map_Edit_Model.From(Workspace.Runtime.Map);
+            _map_prop = new ED_Map_Prop(Workspace.Runtime.Map.Terrain_Count);
+            _page_mode.Bind_Prop(_map_prop, Workspace.Runtime.Map);
+            _map_edit.Configure(_map_model, _map_prop, _world, Workspace, _status);
             _log.Bind_Data(Workspace, _model);
             On_Debug_Layers_Changed();
         }
@@ -629,6 +650,20 @@ namespace Keel_Editor
             {
                 pass = false;
                 detail = detail + " ｜ 笔刷输入段未通过";
+            }
+            bool seg_brush_prop = Run_Smoke_Brush_Prop(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "笔刷属性", seg_brush_prop);
+            if (seg_brush_prop == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 笔刷属性段未通过";
+            }
+            bool seg_brush_apply = Run_Smoke_Brush_Apply(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "笔刷落盘", seg_brush_apply);
+            if (seg_brush_apply == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 笔刷落盘段未通过";
             }
             bool seg_render_groups = Run_Smoke_Render_Groups(ref detail);
             Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "渲染分组", seg_render_groups);
@@ -2042,7 +2077,7 @@ namespace Keel_Editor
             On_Debug_Layers_Changed();
         }
         /// <summary>
-        /// 地形刷一笔——笔提交回调的唯一消费方；阶段 1 只计数与留痕（落盘在阶段 2 接入 · K114）。
+        /// 地形刷一笔——笔提交回调的唯一消费方：计数与留痕，并转地图编辑控制器落地（K114 · K124）。
         /// </summary>
         /// <param name="grid_x">格 X。</param>
         /// <param name="grid_y">格 Y。</param>
@@ -2050,6 +2085,7 @@ namespace Keel_Editor
         {
             _stroke_committed_count = _stroke_committed_count + 1;
             GD.Print("地形刷 笔 ｜ (" + grid_x + "," + grid_y + ")");
+            _map_edit.On_Stroke(grid_x, grid_y);
         }
         /// <summary>渲染开关变更——界面是唯一入口，视口只认这里转过去的最终状态（命令行初态与切模式默认走同一出口）；非地形总开关同开同关装饰物实例 + 半径 + 高度 + 点击盒（K137）。</summary>
         private void On_Debug_Layers_Changed()
@@ -2782,6 +2818,8 @@ namespace Keel_Editor
             }
             int stroke_before = brush_handler.Get_Stroke_Count();
             int committed_before = _stroke_committed_count;
+            // 冒烟输入段不落盘（K124 起一笔即写盘）——临时关编辑态门禁，段末恢复
+            _map_edit.Set_Enabled(false);
             int center_x = map.Size_X / 2;
             int center_y = map.Size_Y / 2;
             Vector2 a = _world.Get_Screen_Position(_world.Get_World_Of_Cell(center_x, center_y));
@@ -2835,6 +2873,7 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 笔数不符 ｜ " + stroke_delta;
             }
+            _map_edit.Set_Enabled(true);
             On_Mode_Selected("entity_change");
             if (_brush_overlay.Get_Cell_Count() != 0)
             {
@@ -2848,6 +2887,304 @@ namespace Keel_Editor
             }
             GD.Print("editor_smoke_brush_input ｜ 笔 " + stroke_delta + " ｜ 提交 " + committed_delta
                 + " ｜ " + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·笔刷属性段（K123）——三面各可改 · 切层回显各层存值 · 值域外拒绝并回滚 · 回显与存储值一致。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Brush_Prop(ref string detail)
+        {
+            bool pass = true;
+            ED_Map_Prop? prop = _map_prop;
+            if (prop == null)
+            {
+                GD.Print("editor_smoke_brush_prop ｜ 属性未绑定 ｜ FAIL" + detail);
+                return false;
+            }
+            Control prop_box = _page_mode.GetNode<Control>("EDG_Mode_Box/EDG_Mode_Prop");
+            Button pass_button = _page_mode.GetNode<Button>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Pass");
+            Button terrain_button = _page_mode.GetNode<Button>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Terrain");
+            Button height_button = _page_mode.GetNode<Button>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Height");
+            LineEdit value_input = _page_mode.GetNode<LineEdit>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Value");
+            Label echo = _page_mode.GetNode<Label>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Echo");
+            I_Map? map = _world.Map;
+            string terrain_2_key = string.Empty;
+            if (map != null)
+            {
+                terrain_2_key = map.Get_Terrain_Key(2);
+            }
+            string expected_terrain = "地形 ｜ 2（" + terrain_2_key + "）";
+            int rejected = 0;
+
+            // [段1] 属性区显隐随模式
+            On_Mode_Selected("entity_change");
+            if (prop_box.Visible == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 非地形刷模式属性区不应显示";
+            }
+            On_Mode_Selected("brush");
+            if (prop_box.Visible == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形刷模式属性区未显示";
+            }
+
+            // [段2] 默认层 = 地形；值写入并回显
+            if (prop.Get_Layer() != ED_Map_Layer.Terrain)
+            {
+                pass = false;
+                detail = detail + " ｜ 默认属性层应为地形";
+            }
+            if (string.Equals(echo.Text, "地形 ｜ " + prop.Get_Value() + "（未铺设）", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形默认回显不符 ｜ " + echo.Text;
+            }
+            value_input.EmitSignal(LineEdit.SignalName.TextChanged, "2");
+            if (prop.Get_Value() != 2 || string.Equals(echo.Text, expected_terrain, System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形值写入或回显不符 ｜ " + echo.Text;
+            }
+
+            // [段3] 切通行层——各自保留 + 独占高亮 + 值可改
+            pass_button.EmitSignal(BaseButton.SignalName.Pressed);
+            if (prop.Get_Layer() != ED_Map_Layer.Pass)
+            {
+                pass = false;
+                detail = detail + " ｜ 通行层未切到";
+            }
+            if (pass_button.ButtonPressed == false || terrain_button.ButtonPressed == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 通行钮未独占高亮";
+            }
+            if (string.Equals(echo.Text, "通行 ｜ 0（自由）", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 通行默认回显不符 ｜ " + echo.Text;
+            }
+            value_input.EmitSignal(LineEdit.SignalName.TextChanged, "3");
+            if (prop.Get_Value() != 3 || string.Equals(echo.Text, "通行 ｜ 3（不可存在）", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 通行值写入或回显不符 ｜ " + echo.Text;
+            }
+
+            // [段4] 切高度层——值可改
+            height_button.EmitSignal(BaseButton.SignalName.Pressed);
+            if (prop.Get_Layer() != ED_Map_Layer.Height)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度层未切到";
+            }
+            if (height_button.ButtonPressed == false || pass_button.ButtonPressed == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度钮未独占高亮";
+            }
+            value_input.EmitSignal(LineEdit.SignalName.TextChanged, "1250");
+            if (prop.Get_Value() != 1250 || string.Equals(echo.Text, "高度 ｜ 1250", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度值写入或回显不符 ｜ " + echo.Text;
+            }
+
+            // [段5] 切回地形层——保留值回显
+            terrain_button.EmitSignal(BaseButton.SignalName.Pressed);
+            if (prop.Get_Layer() != ED_Map_Layer.Terrain)
+            {
+                pass = false;
+                detail = detail + " ｜ 未切回地形层";
+            }
+            if (prop.Get_Value() != 2 || string.Equals(echo.Text, expected_terrain, System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 三层值未各自保留 ｜ " + echo.Text;
+            }
+            if (string.Equals(value_input.Text, "2", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 切层后输入框未回填 ｜ " + value_input.Text;
+            }
+
+            // [段6] 值域外与非整数输入被拒并回滚
+            value_input.EmitSignal(LineEdit.SignalName.TextChanged, "99");
+            if (prop.Get_Value() != 2 || string.Equals(value_input.Text, "2", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 值域外输入未被拒 ｜ " + value_input.Text;
+            }
+            else
+            {
+                rejected = rejected + 1;
+            }
+            value_input.EmitSignal(LineEdit.SignalName.TextChanged, "abc");
+            if (prop.Get_Value() != 2 || string.Equals(value_input.Text, "2", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 非整数输入未被拒 ｜ " + value_input.Text;
+            }
+            else
+            {
+                rejected = rejected + 1;
+            }
+
+            // [段7] 收尾——回实体编辑，属性区隐藏
+            On_Mode_Selected("entity_change");
+            if (prop_box.Visible == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 切回实体编辑后属性区未隐藏";
+            }
+            GD.Print("editor_smoke_brush_prop ｜ 层 3 ｜ 值 3 ｜ 拒绝 " + rejected + " ｜ "
+                + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·笔刷落盘段（K124）——一笔 → 地形写面 → 落盘 → 重装 → 视口重建；
+        /// 编辑态关 · 非地形层 · 图外三面拒绝且不落盘；拖拽 N 笔 → 落盘 N 次。
+        /// 跑在临时副本上（仓库 Data/ 不写入）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Brush_Apply(ref string detail)
+        {
+            bool pass = true;
+            ED_Workspace? live = Workspace;
+            if (live == null)
+            {
+                detail = detail + " ｜ 工作区为空，笔刷落盘段无法断言";
+                return false;
+            }
+            I_File_IO io = live.Runtime.File_IO;
+            string copy_dir = System.IO.Path.Combine(io.User_Data_Dir, Keel_Dirs.Keel_Dir_Root, "keel_editor", "smoke_brush");
+            if (io.Directory_Exists(copy_dir) == true)
+            {
+                io.Delete_Directory(copy_dir);
+            }
+            io.Create_Directory(copy_dir);
+            io.Write_Durable(copy_dir + "/" + ED_Data_Locator.Entity_File_Name, io.Read_Bytes(live.Data_Dir + "/" + ED_Data_Locator.Entity_File_Name));
+            io.Write_Durable(copy_dir + "/" + ED_Data_Locator.Deco_File_Name, io.Read_Bytes(live.Data_Dir + "/" + ED_Data_Locator.Deco_File_Name));
+            io.Write_Durable(copy_dir + "/" + ED_Data_Locator.Map_File_Name, io.Read_Bytes(live.Data_Dir + "/" + ED_Data_Locator.Map_File_Name));
+            ED_Workspace copy_workspace = ED_Workspace.Load_From(copy_dir);
+            if (copy_workspace.Loaded == false)
+            {
+                detail = detail + " ｜ 副本装载失败 ｜ " + copy_workspace.Last_Error;
+                return false;
+            }
+            ED_Map_Edit_Model copy_model = ED_Map_Edit_Model.From(copy_workspace.Runtime.Map);
+            ED_Map_Prop copy_prop = new ED_Map_Prop(copy_workspace.Runtime.Map.Terrain_Count);
+            EDG_Map_Edit_Ctrl copy_edit = new EDG_Map_Edit_Ctrl();
+            copy_edit.Configure(copy_model, copy_prop, _world, copy_workspace, _status);
+            string copy_map_path = copy_dir + "/" + ED_Data_Locator.Map_File_Name;
+            int center_x = copy_model.Size_X / 2;
+            int center_y = copy_model.Size_Y / 2;
+            int before = copy_model.Get_Terrain(center_x, center_y);
+            int neighbor_before = copy_model.Get_Terrain(center_x + 1, center_y);
+            long file_size_before = io.Read_Bytes(copy_map_path).LongLength;
+            int rejected = 0;
+
+            // [段1] 编辑态关 → 拒绝不落盘
+            copy_edit.Set_Enabled(false);
+            copy_edit.On_Stroke(center_x, center_y);
+            if (copy_edit.Get_Save_Count() != 0 || copy_model.Get_Terrain(center_x, center_y) != before)
+            {
+                pass = false;
+                detail = detail + " ｜ 编辑态关时笔刷仍写模型或落盘";
+            }
+            else
+            {
+                rejected = rejected + 1;
+            }
+            copy_edit.Set_Enabled(true);
+
+            // [段2] 非地形层 → 拒绝不落盘
+            copy_prop.Set_Layer(ED_Map_Layer.Pass);
+            copy_edit.On_Stroke(center_x, center_y);
+            if (copy_edit.Get_Save_Count() != 0 || copy_model.Get_Terrain(center_x, center_y) != before)
+            {
+                pass = false;
+                detail = detail + " ｜ 非地形层笔刷未被拒";
+            }
+            else
+            {
+                rejected = rejected + 1;
+            }
+            copy_prop.Set_Layer(ED_Map_Layer.Terrain);
+
+            // [段3] 图外 → 写面拒绝不落盘
+            copy_edit.On_Stroke(-1, 0);
+            if (copy_edit.Get_Save_Count() != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 图外笔刷仍落盘";
+            }
+            else
+            {
+                rejected = rejected + 1;
+            }
+
+            // [段4] 地形层一笔 → 写面 + 落盘 + 重装 + 视图重建
+            int value = 2;
+            if (before == 2)
+            {
+                value = 1;
+            }
+            copy_prop.Set_Value(value);
+            copy_edit.On_Stroke(center_x, center_y);
+            if (copy_edit.Get_Save_Count() != 1 || copy_model.Get_Terrain(center_x, center_y) != value)
+            {
+                pass = false;
+                detail = detail + " ｜ 一笔未落盘或模型值不符 ｜ " + copy_edit.Get_Last_Message();
+            }
+            if (io.Read_Bytes(copy_map_path).LongLength != file_size_before)
+            {
+                pass = false;
+                detail = detail + " ｜ 写盘后文件长度变化";
+            }
+            if (copy_model.Get_Terrain(center_x + 1, center_y) != neighbor_before)
+            {
+                pass = false;
+                detail = detail + " ｜ 邻格地形被改";
+            }
+            I_Map? world_map = _world.Map;
+            if (world_map == null || world_map.Get_Terrain(center_x, center_y) != value)
+            {
+                pass = false;
+                detail = detail + " ｜ 视口地图面未重建";
+            }
+            ED_Workspace reloaded = ED_Workspace.Load_From(copy_dir);
+            if (reloaded.Loaded == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 落盘后重装失败 ｜ " + reloaded.Last_Error;
+            }
+            else if (reloaded.Runtime.Map.Get_Terrain(center_x, center_y) != value)
+            {
+                pass = false;
+                detail = detail + " ｜ 落盘后重装读回不符";
+            }
+
+            // [段5] 拖拽 N 笔 → 落盘 N 次
+            copy_edit.On_Stroke(center_x + 2, center_y);
+            copy_edit.On_Stroke(center_x + 4, center_y);
+            if (copy_edit.Get_Save_Count() != 3)
+            {
+                pass = false;
+                detail = detail + " ｜ 落盘次数与笔数不符 ｜ " + copy_edit.Get_Save_Count();
+            }
+
+            _world.Rebuild_Map(live.Runtime.Map, ED_Map_Layer.Terrain);
+            if (io.Directory_Exists(copy_dir) == true)
+            {
+                io.Delete_Directory(copy_dir);
+            }
+            GD.Print("editor_smoke_brush_apply ｜ 落盘 3 ｜ 拒绝 " + rejected + " ｜ 往返一致 ｜ "
+                + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }
         /// <summary>
@@ -2994,6 +3331,7 @@ namespace Keel_Editor
         private void On_Edit_Toggled(bool enabled)
         {
             _edit.Set_Enabled(enabled);
+            _map_edit.Set_Enabled(enabled);
             _top_bar.Set_Edit_Enabled(enabled);
         }
         /// <summary>

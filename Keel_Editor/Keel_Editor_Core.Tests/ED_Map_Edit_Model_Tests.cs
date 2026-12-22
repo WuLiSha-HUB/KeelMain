@@ -283,5 +283,254 @@ namespace Keel_Editor_Core.Tests
                 }
             }
         }
+        /// <summary>
+        /// 通行写面往返——`Set_Pass_Level` 四个等级逐值写入并读回，计数与诊断保持干净。
+        /// </summary>
+        [Fact]
+        public void Set_Pass_Level_Should_Roundtrip_All_Levels()
+        {
+            KSM_Map_Local map = new KSM_Map_Local(3, 2, 100000);
+            map.Add_Terrain("grass", 0, 1000, true);
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(map);
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Pass_Level(0, 0, Pass_Level.Block_Walk));
+            Assert.Equal(Pass_Level.Block_Walk, model.Get_Pass_Level(0, 0));
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Pass_Level(0, 0, Pass_Level.Block_Fly));
+            Assert.Equal(Pass_Level.Block_Fly, model.Get_Pass_Level(0, 0));
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Pass_Level(0, 0, Pass_Level.Block_Exist));
+            Assert.Equal(Pass_Level.Block_Exist, model.Get_Pass_Level(0, 0));
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Pass_Level(0, 0, Pass_Level.Pass_Free));
+            Assert.Equal(Pass_Level.Pass_Free, model.Get_Pass_Level(0, 0));
+
+            Assert.Equal(0, model.Reject_Count);
+            Assert.Equal(0, model.Clamp_Count);
+            Assert.Equal(string.Empty, model.Last_Error);
+        }
+        /// <summary>
+        /// 邻槽位不动——改一个子格，同字节另三个 2 bit 与全部其余子格不变。
+        /// </summary>
+        [Fact]
+        public void Set_Pass_Level_Should_Not_Touch_Other_Slots()
+        {
+            KSM_Map_Local map = new KSM_Map_Local(3, 2, 100000);
+            map.Add_Terrain("grass", 0, 1000, true);
+            map.Set_Pass_Level(0, 0, Pass_Level.Block_Walk);
+            map.Set_Pass_Level(1, 0, Pass_Level.Block_Fly);
+            map.Set_Pass_Level(2, 0, Pass_Level.Block_Exist);
+            map.Set_Pass_Level(3, 0, Pass_Level.Block_Walk);
+            map.Set_Pass_Level(4, 0, Pass_Level.Block_Fly);
+            map.Set_Pass_Level(11, 7, Pass_Level.Block_Exist);
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(map);
+
+            int sub_nx = map.Size_X * I_Map.Sub_Per_Cell;
+            int sub_ny = map.Size_Y * I_Map.Sub_Per_Cell;
+            Pass_Level[] before = new Pass_Level[sub_nx * sub_ny];
+            for (int sy = 0; sy < sub_ny; sy = sy + 1)
+            {
+                for (int sx = 0; sx < sub_nx; sx = sx + 1)
+                {
+                    before[sy * sub_nx + sx] = model.Get_Pass_Level(sx, sy);
+                }
+            }
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Pass_Level(1, 0, Pass_Level.Pass_Free));
+
+            for (int sy = 0; sy < sub_ny; sy = sy + 1)
+            {
+                for (int sx = 0; sx < sub_nx; sx = sx + 1)
+                {
+                    if (sx == 1 && sy == 0)
+                    {
+                        Assert.Equal(Pass_Level.Pass_Free, model.Get_Pass_Level(sx, sy));
+                        continue;
+                    }
+                    Assert.Equal(before[sy * sub_nx + sx], model.Get_Pass_Level(sx, sy));
+                }
+            }
+        }
+        /// <summary>
+        /// 越界拒绝——子格图外调用被拒并计数，不改任何槽位；正常写入清空诊断。
+        /// </summary>
+        [Fact]
+        public void Set_Pass_Level_Should_Reject_Out_Of_Sub_Grid()
+        {
+            KSM_Map_Local map = new KSM_Map_Local(3, 2, 100000);
+            map.Add_Terrain("grass", 0, 1000, true);
+            map.Set_Pass_Level(0, 0, Pass_Level.Block_Walk);
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(map);
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_Rejected, model.Set_Pass_Level(-1, 0, Pass_Level.Pass_Free));
+            Assert.Equal(1, model.Reject_Count);
+            Assert.True(model.Last_Error.Length > 0);
+            Assert.Equal(ED_Map_Edit_Result.Edit_Rejected, model.Set_Pass_Level(12, 0, Pass_Level.Pass_Free));
+            Assert.Equal(ED_Map_Edit_Result.Edit_Rejected, model.Set_Pass_Level(0, 8, Pass_Level.Pass_Free));
+            Assert.Equal(3, model.Reject_Count);
+
+            Assert.Equal(Pass_Level.Block_Walk, model.Get_Pass_Level(0, 0));
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Pass_Level(0, 0, Pass_Level.Pass_Free));
+            Assert.Equal(string.Empty, model.Last_Error);
+            Assert.Equal(Pass_Level.Pass_Free, model.Get_Pass_Level(0, 0));
+        }
+        /// <summary>
+        /// 等级值域外拒绝——枚举强转出的非法值拒绝并计数，槽位保持原状。
+        /// </summary>
+        [Fact]
+        public void Set_Pass_Level_Should_Reject_Invalid_Level()
+        {
+            KSM_Map_Local map = new KSM_Map_Local(3, 2, 100000);
+            map.Add_Terrain("grass", 0, 1000, true);
+            map.Set_Pass_Level(0, 0, Pass_Level.Block_Walk);
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(map);
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_Rejected, model.Set_Pass_Level(0, 0, (Pass_Level)4));
+            Assert.Equal(ED_Map_Edit_Result.Edit_Rejected, model.Set_Pass_Level(0, 0, (Pass_Level)(-1)));
+            Assert.Equal(2, model.Reject_Count);
+            Assert.True(model.Last_Error.Length > 0);
+            Assert.Equal(Pass_Level.Block_Walk, model.Get_Pass_Level(0, 0));
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Pass_Level(0, 0, Pass_Level.Block_Fly));
+            Assert.Equal(string.Empty, model.Last_Error);
+            Assert.Equal(Pass_Level.Block_Fly, model.Get_Pass_Level(0, 0));
+        }
+        /// <summary>
+        /// 地形写面往返——`Set_Terrain` 逐值写入并读回（0 未铺设 · 1..Terrain_Count · 奇偶两列半字节）。
+        /// </summary>
+        [Fact]
+        public void Set_Terrain_Should_Roundtrip_All_Values()
+        {
+            KSM_Map_Local map = new KSM_Map_Local(3, 2, 100000);
+            int grass = map.Add_Terrain("grass", 0, 1000, true);
+            int rock = map.Add_Terrain("rock", 1, 0, false);
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(map);
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Terrain(0, 0, rock));
+            Assert.Equal(rock, model.Get_Terrain(0, 0));
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Terrain(1, 0, grass));
+            Assert.Equal(grass, model.Get_Terrain(1, 0));
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Terrain(1, 0, 0));
+            Assert.Equal(0, model.Get_Terrain(1, 0));
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Terrain(2, 1, rock));
+            Assert.Equal(rock, model.Get_Terrain(2, 1));
+
+            Assert.Equal(0, model.Reject_Count);
+            Assert.Equal(0, model.Clamp_Count);
+            Assert.Equal(string.Empty, model.Last_Error);
+        }
+        /// <summary>
+        /// 邻槽位不动——改一个格，同字节另一半字节与全部其余格不变。
+        /// </summary>
+        [Fact]
+        public void Set_Terrain_Should_Not_Touch_Other_Slots()
+        {
+            KSM_Map_Local map = new KSM_Map_Local(3, 2, 100000);
+            int grass = map.Add_Terrain("grass", 0, 1000, true);
+            int rock = map.Add_Terrain("rock", 1, 0, false);
+            map.Set_Terrain(0, 0, rock);
+            map.Set_Terrain(1, 0, grass);
+            map.Set_Terrain(2, 1, rock);
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(map);
+
+            int[] before = new int[map.Size_X * map.Size_Y];
+            for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
+            {
+                for (int gx = 0; gx < map.Size_X; gx = gx + 1)
+                {
+                    before[gy * map.Size_X + gx] = model.Get_Terrain(gx, gy);
+                }
+            }
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Terrain(0, 0, grass));
+
+            for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
+            {
+                for (int gx = 0; gx < map.Size_X; gx = gx + 1)
+                {
+                    if (gx == 0 && gy == 0)
+                    {
+                        Assert.Equal(grass, model.Get_Terrain(gx, gy));
+                        continue;
+                    }
+                    Assert.Equal(before[gy * map.Size_X + gx], model.Get_Terrain(gx, gy));
+                }
+            }
+
+            int[] before_odd = new int[map.Size_X * map.Size_Y];
+            for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
+            {
+                for (int gx = 0; gx < map.Size_X; gx = gx + 1)
+                {
+                    before_odd[gy * map.Size_X + gx] = model.Get_Terrain(gx, gy);
+                }
+            }
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Terrain(1, 0, rock));
+
+            for (int gy = 0; gy < map.Size_Y; gy = gy + 1)
+            {
+                for (int gx = 0; gx < map.Size_X; gx = gx + 1)
+                {
+                    if (gx == 1 && gy == 0)
+                    {
+                        Assert.Equal(rock, model.Get_Terrain(gx, gy));
+                        continue;
+                    }
+                    Assert.Equal(before_odd[gy * map.Size_X + gx], model.Get_Terrain(gx, gy));
+                }
+            }
+        }
+        /// <summary>
+        /// 越界拒绝——格图外调用被拒并计数，不改任何槽位；正常写入清空诊断。
+        /// </summary>
+        [Fact]
+        public void Set_Terrain_Should_Reject_Out_Of_Grid()
+        {
+            KSM_Map_Local map = new KSM_Map_Local(3, 2, 100000);
+            int grass = map.Add_Terrain("grass", 0, 1000, true);
+            int rock = map.Add_Terrain("rock", 1, 0, false);
+            map.Set_Terrain(0, 0, rock);
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(map);
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_Rejected, model.Set_Terrain(-1, 0, grass));
+            Assert.Equal(1, model.Reject_Count);
+            Assert.True(model.Last_Error.Length > 0);
+            Assert.Equal(ED_Map_Edit_Result.Edit_Rejected, model.Set_Terrain(3, 0, grass));
+            Assert.Equal(ED_Map_Edit_Result.Edit_Rejected, model.Set_Terrain(0, 2, grass));
+            Assert.Equal(3, model.Reject_Count);
+
+            Assert.Equal(rock, model.Get_Terrain(0, 0));
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Terrain(0, 0, grass));
+            Assert.Equal(string.Empty, model.Last_Error);
+            Assert.Equal(grass, model.Get_Terrain(0, 0));
+        }
+        /// <summary>
+        /// 地形编号值域外拒绝——负号与超出 Terrain_Count 的编号拒绝并计数，槽位保持原状。
+        /// </summary>
+        [Fact]
+        public void Set_Terrain_Should_Reject_Out_Of_Range_Id()
+        {
+            KSM_Map_Local map = new KSM_Map_Local(3, 2, 100000);
+            map.Add_Terrain("grass", 0, 1000, true);
+            map.Add_Terrain("rock", 1, 0, false);
+            map.Set_Terrain(0, 0, 2);
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(map);
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_Rejected, model.Set_Terrain(0, 0, -1));
+            Assert.Equal(ED_Map_Edit_Result.Edit_Rejected, model.Set_Terrain(0, 0, 3));
+            Assert.Equal(2, model.Reject_Count);
+            Assert.True(model.Last_Error.Length > 0);
+            Assert.Equal(2, model.Get_Terrain(0, 0));
+
+            Assert.Equal(ED_Map_Edit_Result.Edit_OK, model.Set_Terrain(0, 0, 1));
+            Assert.Equal(string.Empty, model.Last_Error);
+            Assert.Equal(1, model.Get_Terrain(0, 0));
+        }
     }
 }

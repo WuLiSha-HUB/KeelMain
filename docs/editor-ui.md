@@ -161,7 +161,7 @@
 | 实体编辑（`entity_change`） | 已实现 | 相机参数显示（焦点 / 距离 / 偏航 / 俯仰）与复位 |
 | RTS | **已实现（K86）** | 点选 + 框选（第一条 RTS 指令） |
 | 放置 | 预留（不实现） | 可放置实体 / 装饰类型列表 + 选中类型参数 |
-| 地形刷（`brush`） | **已实现（K113 · 模式登记 + 功能窗空壳；交互按阶段接）** | 属性层 · 值 · 笔刷形状与半径（逐阶段接） |
+| 地形刷（`brush`） | **已实现（K113 模式登记 · K114 按键 · K123 属性层 + 值 · K124 一笔落盘）** | 属性层（三钮单选）· 值 · 笔刷形状与半径（逐阶段接） |
 | 区域 / 天气 | 预留（不实现） | —— |
 
 **加模式 = 注册表加一条，骨架不动。**
@@ -334,6 +334,16 @@
 | 29 | 笔提交事件（K114） | `EDG_View_Input_Router.Stroke_Committed` | GUI |
 | 30 | 非地形总开关勾选框（K137） | `EDG_Debug_Non_Terrain`（文本「非地形」） | GUI（场景节点） |
 | 31 | 渲染开关三组接口（K137） | `EDG_View_Toggle_Bar.Set_Layers` / `Get_Layers`（3 参 · 3 元组）· `EDG_World.Set_Debug_Layers` / `Get_Debug_Visible`（+ decos · 6 元组） | GUI |
+| 32 | 属性层枚举（K123） | `ED_Map_Layer`（`Pass` / `Terrain` / `Height`） | Core |
+| 33 | 属性状态（K123） | `ED_Map_Prop`（`Get_Layer` / `Set_Layer` / `Get_Value` / `Set_Value` / `Get_Layer_Value` / `Is_Valid_Value` / `Get_Layer_Key`） | Core |
+| 34 | 属性区容器（K123） | `EDG_Mode_Prop` | GUI（场景节点） |
+| 35 | 属性层三钮（K123） | `EDG_Mode_Prop_Pass` / `EDG_Mode_Prop_Terrain` / `EDG_Mode_Prop_Height` | GUI（场景节点） |
+| 36 | 值输入框（K123） | `EDG_Mode_Prop_Value`（LineEdit） | GUI（场景节点） |
+| 37 | 回显标签（K123） | `EDG_Mode_Prop_Echo`（Label） | GUI（场景节点） |
+| 38 | 属性绑定与冒烟段（K123） | `EDG_Page_Mode.Bind_Prop(ED_Map_Prop, I_Map)` · `editor_smoke_brush_prop` | GUI |
+| 39 | 地图编辑控制器（K124） | `EDG_Map_Edit_Ctrl`（`Configure` / `Set_Enabled` / `Get_Enabled` / `Get_Last_Message` / `Get_Save_Count` / `On_Stroke`） | GUI |
+| 40 | 视口地图面重建（K124） | `EDG_World.Rebuild_Map(I_Map, ED_Map_Layer)` | GUI |
+| 41 | 笔刷落盘冒烟段（K124） | `Run_Smoke_Brush_Apply` · `editor_smoke_brush_apply` | GUI |
 
 **v1 沿用：** `EDG_Main`（根节点）· `EDG_Theme.tres` · `EDG_Font_UI.tres` · `EDG_Font_Content.tres` · `EDG_Colors` · `EDG_Region`（区域基类，v2 下仅页签与条带沿用）。
 

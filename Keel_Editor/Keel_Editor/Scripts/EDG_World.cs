@@ -284,6 +284,33 @@ namespace Keel_Editor
             Print_Height_Range(map);
         }
         /// <summary>
+        /// 只重建地图面——按改动层重建对应几何，数据取新装入的地图契约（K124 笔刷落盘后的视图回显）：
+        /// 地形层当前无几何（地形色未接）只换契约 · 通行层重建阻挡格 · 高度层重建地形网格。
+        /// 只重放被重建层的可见态；不清选中 / 高亮 / 预选。
+        /// </summary>
+        /// <param name="map">新装入的地图契约。</param>
+        /// <param name="layer">本次改动落在哪一层。</param>
+        public void Rebuild_Map(I_Map map, ED_Map_Layer layer)
+        {
+            if (map == null)
+            {
+                GD.PushWarning("视口地图重建 ｜ 地图为空");
+                return;
+            }
+            _map = map;
+            if (layer == ED_Map_Layer.Pass)
+            {
+                Build_Blocks();
+                _blocks.Visible = _blocks_on;
+            }
+            else if (layer == ED_Map_Layer.Height)
+            {
+                Build_Terrain_Grid(map);
+                _terrain_grid.Visible = _terrain_grid_on;
+            }
+            GD.Print("视口地图重建 ｜ 层 " + layer + " ｜ 格 " + map.Size_X + "×" + map.Size_Y);
+        }
+        /// <summary>
         /// 打印顶点高度极值与其可视高差——视口自证：证明高度位移有数据来源，并把幅度按同口径量化。
         /// </summary>
         /// <param name="map">地图契约。</param>

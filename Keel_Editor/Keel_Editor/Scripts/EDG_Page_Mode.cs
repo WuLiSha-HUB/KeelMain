@@ -2,6 +2,7 @@
 using System.Globalization;
 using Godot;
 using Keel_Editor_Core;
+using Keel_Main;
 
 namespace Keel_Editor
 {
@@ -45,7 +46,52 @@ namespace Keel_Editor
         private bool _has_last;
 
         /// <summary>
-        /// 进入场景树——取预置节点并接复位钮信号。
+        /// 属性状态——地形刷模式的数据源（当前层 + 三层各自保留的目标值 · K123）。
+        /// </summary>
+        private ED_Map_Prop? _prop;
+
+        /// <summary>
+        /// 地图只读面——回显把地形编号翻成地形键。
+        /// </summary>
+        private I_Map? _map;
+
+        /// <summary>
+        /// 属性区容器——只在原地形刷模式显示。
+        /// </summary>
+        private Control _prop_box = null!;
+
+        /// <summary>
+        /// 属性层钮·通行。
+        /// </summary>
+        private Button _prop_pass = null!;
+
+        /// <summary>
+        /// 属性层钮·地形。
+        /// </summary>
+        private Button _prop_terrain = null!;
+
+        /// <summary>
+        /// 属性层钮·高度。
+        /// </summary>
+        private Button _prop_height = null!;
+
+        /// <summary>
+        /// 值输入框——录入即拒：非法文本回滚到当前层保留值。
+        /// </summary>
+        private LineEdit _prop_value = null!;
+
+        /// <summary>
+        /// 回显标签——属性层 + 值 + 名字。
+        /// </summary>
+        private Label _prop_echo = null!;
+
+        /// <summary>
+        /// 回滚中——程序改控件文本时不再触发值判定（防自激）。
+        /// </summary>
+        private bool _prop_reverting;
+
+        /// <summary>
+        /// 进入场景树——取预置节点并接复位钮与属性区信号。
         /// </summary>
         public override void _Ready()
         {
@@ -53,7 +99,30 @@ namespace Keel_Editor
             _text = GetNode<Label>("EDG_Mode_Box/EDG_Mode_Text");
             _reset = GetNode<Button>("EDG_Mode_Box/EDG_Mode_Reset");
             _reset.Pressed += On_Reset_Pressed;
+            _prop_box = GetNode<Control>("EDG_Mode_Box/EDG_Mode_Prop");
+            _prop_pass = GetNode<Button>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Pass");
+            _prop_terrain = GetNode<Button>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Terrain");
+            _prop_height = GetNode<Button>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Height");
+            _prop_value = GetNode<LineEdit>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Value");
+            _prop_echo = GetNode<Label>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Echo");
+            _prop_pass.Pressed += On_Prop_Pass_Pressed;
+            _prop_terrain.Pressed += On_Prop_Terrain_Pressed;
+            _prop_height.Pressed += On_Prop_Height_Pressed;
+            _prop_value.TextChanged += On_Prop_Value_Changed;
+            _prop_box.Visible = false;
             Refresh();
+        }
+
+        /// <summary>
+        /// 绑定属性状态与地图只读面——地形刷功能窗的数据源（K123）；绑定后立即刷新。
+        /// </summary>
+        /// <param name="prop">属性状态。</param>
+        /// <param name="map">地图只读面（地形键回显用）。</param>
+        public void Bind_Prop(ED_Map_Prop prop, I_Map map)
+        {
+            _prop = prop;
+            _map = map;
+            Refresh_Prop();
         }
 
         /// <summary>
@@ -76,16 +145,19 @@ namespace Keel_Editor
             {
                 _title.Text = "实体编辑";
                 _reset.Visible = true;
+                _prop_box.Visible = false;
             }
             else if (string.Equals(_mode, "brush", StringComparison.Ordinal) == true)
             {
                 _title.Text = "地形刷";
                 _reset.Visible = false;
+                _prop_box.Visible = true;
             }
             else
             {
                 _title.Text = _mode;
                 _reset.Visible = false;
+                _prop_box.Visible = false;
             }
             _has_last = false;
             Refresh();
@@ -105,7 +177,8 @@ namespace Keel_Editor
         {
             if (string.Equals(_mode, "brush", StringComparison.Ordinal) == true)
             {
-                _text.Text = "地形刷 ｜ 属性层 · 值 · 笔刷形状与半径——后续阶段接入";
+                _text.Text = "笔刷形状与半径——后续阶段接入（K126 / K127）";
+                Refresh_Prop();
                 return;
             }
             if (string.Equals(_mode, "entity_change", StringComparison.Ordinal) == false)
@@ -144,6 +217,167 @@ namespace Keel_Editor
                 return;
             }
             Refresh();
+        }
+
+        /// <summary>
+        /// 刷新属性区——三钮高亮、输入框回填当前层值、回显文本（K123）。
+        /// </summary>
+        private void Refresh_Prop()
+        {
+            if (_prop == null)
+            {
+                return;
+            }
+            ED_Map_Layer layer = _prop.Get_Layer();
+            _prop_pass.ButtonPressed = layer == ED_Map_Layer.Pass;
+            _prop_terrain.ButtonPressed = layer == ED_Map_Layer.Terrain;
+            _prop_height.ButtonPressed = layer == ED_Map_Layer.Height;
+            int value = _prop.Get_Value();
+            string text = value.ToString(CultureInfo.InvariantCulture);
+            _prop_reverting = true;
+            if (string.Equals(_prop_value.Text, text, StringComparison.Ordinal) == false)
+            {
+                _prop_value.Text = text;
+            }
+            _prop_reverting = false;
+            _prop_echo.Text = Format_Echo(layer, value);
+        }
+
+        /// <summary>
+        /// 回显文本——属性层 + 值 + 名字（地形键 / 通行等级名）；口径 → docs/editor.md §14.3。
+        /// </summary>
+        /// <param name="layer">属性层。</param>
+        /// <param name="value">当前层的目标值。</param>
+        /// <returns>回显文本。</returns>
+        private string Format_Echo(ED_Map_Layer layer, int value)
+        {
+            if (layer == ED_Map_Layer.Pass)
+            {
+                return "通行 ｜ " + value + "（" + Format_Pass_Name(value) + "）";
+            }
+            if (layer == ED_Map_Layer.Terrain)
+            {
+                string key = "未铺设";
+                I_Map? map = _map;
+                if (value > 0 && map != null)
+                {
+                    key = map.Get_Terrain_Key(value);
+                }
+                return "地形 ｜ " + value + "（" + key + "）";
+            }
+            return "高度 ｜ " + value;
+        }
+
+        /// <summary>
+        /// 通行等级名——四值穷尽（口径 → `Pass_Level`）。
+        /// </summary>
+        /// <param name="level">通行等级值。</param>
+        /// <returns>中文名。</returns>
+        private static string Format_Pass_Name(int level)
+        {
+            if (level == 1)
+            {
+                return "不可步行";
+            }
+            if (level == 2)
+            {
+                return "不可飞行";
+            }
+            if (level == 3)
+            {
+                return "不可存在";
+            }
+            return "自由";
+        }
+
+        /// <summary>
+        /// 属性层钮·通行——切到通行层并刷新回显。
+        /// </summary>
+        private void On_Prop_Pass_Pressed()
+        {
+            On_Prop_Layer_Pressed(ED_Map_Layer.Pass);
+        }
+
+        /// <summary>
+        /// 属性层钮·地形——切到地形层并刷新回显。
+        /// </summary>
+        private void On_Prop_Terrain_Pressed()
+        {
+            On_Prop_Layer_Pressed(ED_Map_Layer.Terrain);
+        }
+
+        /// <summary>
+        /// 属性层钮·高度——切到高度层并刷新回显。
+        /// </summary>
+        private void On_Prop_Height_Pressed()
+        {
+            On_Prop_Layer_Pressed(ED_Map_Layer.Height);
+        }
+
+        /// <summary>
+        /// 切属性层——写属性状态并刷新界面（三钮互斥高亮由 <see cref="Refresh_Prop"/> 统一设态）。
+        /// </summary>
+        /// <param name="layer">目标属性层。</param>
+        private void On_Prop_Layer_Pressed(ED_Map_Layer layer)
+        {
+            if (_prop == null)
+            {
+                return;
+            }
+            if (_prop.Set_Layer(layer) == false)
+            {
+                GD.PushWarning("地形刷属性 ｜ 未知属性层 ｜ " + (int)layer);
+            }
+            Refresh_Prop();
+        }
+
+        /// <summary>
+        /// 值输入框文本变化——录入即拒：非整数或值域外即回滚到当前层保留值并出声；合法即写入并刷新回显。
+        /// 高度层允许负号输入中（"-" 暂不判，等后续字符）。
+        /// </summary>
+        /// <param name="new_text">新文本。</param>
+        private void On_Prop_Value_Changed(string new_text)
+        {
+            if (_prop_reverting == true)
+            {
+                return;
+            }
+            if (_prop == null)
+            {
+                return;
+            }
+            ED_Map_Layer layer = _prop.Get_Layer();
+            int parsed = 0;
+            if (int.TryParse(new_text, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed) == false)
+            {
+                if (layer == ED_Map_Layer.Height && string.Equals(new_text, "-", StringComparison.Ordinal) == true)
+                {
+                    return;
+                }
+                Revert_Prop_Value("非整数输入已拒绝 ｜ " + new_text);
+                return;
+            }
+            if (_prop.Set_Value(parsed) == false)
+            {
+                Revert_Prop_Value("值域外输入已拒绝 ｜ " + new_text);
+                return;
+            }
+            Refresh_Prop();
+        }
+
+        /// <summary>
+        /// 回填当前层保留值并出声——录入被拒时用。
+        /// </summary>
+        /// <param name="reason">拒绝原因（进日志）。</param>
+        private void Revert_Prop_Value(string reason)
+        {
+            GD.PushWarning("地形刷属性 ｜ " + reason);
+            _prop_reverting = true;
+            if (_prop != null)
+            {
+                _prop_value.Text = _prop.Get_Value().ToString(CultureInfo.InvariantCulture);
+            }
+            _prop_reverting = false;
         }
 
         /// <summary>

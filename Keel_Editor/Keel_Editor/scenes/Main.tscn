@@ -372,6 +372,36 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 13
 text = "复位镜头"
 
+[node name="EDG_Mode_Prop" type="VBoxContainer" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box" unique_id=2026122121]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="EDG_Mode_Prop_Pass" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop" unique_id=2026122122]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "通行"
+
+[node name="EDG_Mode_Prop_Terrain" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop" unique_id=2026122123]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "地形"
+
+[node name="EDG_Mode_Prop_Height" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop" unique_id=2026122124]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "高度"
+
+[node name="EDG_Mode_Prop_Value" type="LineEdit" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop" unique_id=2026122125]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+
+[node name="EDG_Mode_Prop_Echo" type="Label" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop" unique_id=2026122126]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+
 [node name="EDG_Frame_View" type="Control" parent="EDG_Frame" unique_id=2026121515]
 layout_mode = 1
 anchors_preset = 15

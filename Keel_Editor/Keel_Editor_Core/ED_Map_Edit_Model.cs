@@ -481,5 +481,69 @@ namespace Keel_Editor_Core
             _height[vy * _vertex_stride + vx] = (short)value;
             return ED_Map_Edit_Result.Edit_OK;
         }
+        /// <summary>
+        /// 原子写面·通行——把一个子格的通行等级写成目标值（2 bit 位打包，只动目标槽位）。
+        /// 子格图外或等级值域外拒绝并计数（`Reject_Count`），槽位保持原状。
+        /// </summary>
+        /// <param name="sx">子格 X 下标（0..Size_X × 4 - 1）。</param>
+        /// <param name="sy">子格 Y 下标（0..Size_Y × 4 - 1）。</param>
+        /// <param name="level">目标通行等级（Pass_Level 四值：0..3）。</param>
+        /// <returns>写入结果（`Edit_OK` / `Edit_Rejected`）。</returns>
+        public ED_Map_Edit_Result Set_Pass_Level(int sx, int sy, Pass_Level level)
+        {
+            if (Is_In_Sub_Grid(sx, sy) == false)
+            {
+                _reject_count = _reject_count + 1;
+                _last_error = "子格越界被拒 ｜ sx=" + sx + " ｜ sy=" + sy;
+                return ED_Map_Edit_Result.Edit_Rejected;
+            }
+            int code = (int)level;
+            if (code < 0 || code > 3)
+            {
+                _reject_count = _reject_count + 1;
+                _last_error = "通行等级非法被拒 ｜ sx=" + sx + " ｜ sy=" + sy + " ｜ level=" + code;
+                return ED_Map_Edit_Result.Edit_Rejected;
+            }
+            int offset = sy * _pass_stride + (sx >> 2);
+            int shift = (sx & 3) * 2;
+            int mask = 3 << shift;
+            _pass[offset] = (byte)((_pass[offset] & ~mask) | (code << shift));
+            _last_error = string.Empty;
+            return ED_Map_Edit_Result.Edit_OK;
+        }
+        /// <summary>
+        /// 原子写面·地形——把一个格的地形编号写成目标值（半字节位打包，只动目标槽位）。
+        /// 格在图外或地形编号值域外时拒绝并计数（`Reject_Count`），槽位保持原状。
+        /// </summary>
+        /// <param name="gx">格 X 下标（0..Size_X - 1）。</param>
+        /// <param name="gy">格 Y 下标（0..Size_Y - 1）。</param>
+        /// <param name="terrain_id">目标地形编号（0 = 未铺设；1..Terrain_Count）。</param>
+        /// <returns>写入结果（`Edit_OK` / `Edit_Rejected`）。</returns>
+        public ED_Map_Edit_Result Set_Terrain(int gx, int gy, int terrain_id)
+        {
+            if (Is_In_Grid(gx, gy) == false)
+            {
+                _reject_count = _reject_count + 1;
+                _last_error = "格越界被拒 ｜ gx=" + gx + " ｜ gy=" + gy;
+                return ED_Map_Edit_Result.Edit_Rejected;
+            }
+            if (terrain_id < 0 || terrain_id > _terrain_keys.Length)
+            {
+                _reject_count = _reject_count + 1;
+                _last_error = "地形编号越界被拒 ｜ gx=" + gx + " ｜ gy=" + gy + " ｜ terrain_id=" + terrain_id;
+                return ED_Map_Edit_Result.Edit_Rejected;
+            }
+            int offset = gy * _terrain_stride + (gx >> 1);
+            if ((gx & 1) == 0)
+            {
+                _terrain[offset] = (byte)((_terrain[offset] & 0xF0) | terrain_id);
+            }
+            else
+            {
+                _terrain[offset] = (byte)((_terrain[offset] & 0x0F) | (terrain_id << 4));
+            }
+            _last_error = string.Empty;
+            return ED_Map_Edit_Result.Edit_OK;
+        }
     }
 }
