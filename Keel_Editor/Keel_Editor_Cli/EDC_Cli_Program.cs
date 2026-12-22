@@ -4,11 +4,10 @@ using Keel_Main;
 
 namespace Keel_Editor_Cli
 {
-    /// <summary>
-    /// 编辑器命令行入口——Agent 面薄壳，零 UI、零 Godot、零业务逻辑。
-    /// 四命令：`load`（装载三包出摘要）· `list`（按类别列类型）· `dump`（导出实体数据集标准格式全文）· `check`（十三条校验 + 内核调用门禁）。
-    /// 另有 `migrate-deco`（一次性迁移工具）。
-    /// </summary>
+    /// <summary>编辑器命令行入口——Agent 面薄壳，零 UI、零 Godot、零业务逻辑。
+    /// 基本命令：`load`（装载三包出摘要）· `list`（按类别列类型）· `dump`（导出实体数据集标准格式全文）· `check`（十三条校验 + 内核调用门禁）。
+    /// 编辑命令：`save` · `place` / `remove` / `move`（装饰物）· `map-set`（地图原子笔，三写面 · K125）。
+    /// 另有 `migrate-deco`（一次性迁移工具）。</summary>
     public static class EDC_Cli_Program
     {
         /// <summary>
@@ -25,6 +24,7 @@ namespace Keel_Editor_Cli
                 Console.WriteLine("      place <类型号> <x> <y> <z> [数据目录]");
                 Console.WriteLine("      remove <实例序号> [数据目录]");
                 Console.WriteLine("      move <实例序号> <x> <y> <z> [数据目录]");
+                Console.WriteLine("      map-set <层> <x> <y> <值> [数据目录]（层取 pass | terrain | height）");
                 return 0;
             }
             string command = args[0];
@@ -59,6 +59,10 @@ namespace Keel_Editor_Cli
             if (string.Equals(command, "move", StringComparison.Ordinal) == true)
             {
                 return Run_Move(args);
+            }
+            if (string.Equals(command, "map-set", StringComparison.Ordinal) == true)
+            {
+                return Run_Map_Set(args);
             }
             if (string.Equals(command, "migrate-deco", StringComparison.Ordinal) == true)
             {
@@ -310,6 +314,98 @@ namespace Keel_Editor_Cli
                 return 1;
             }
             return Save_Deco_Only(workspace, model);
+        }
+        /// <summary>
+        /// 地图原子笔——按层走三写面之一（pass 子格 / terrain 格 / height 格点）→ 写回落盘 → 重装回读。
+        /// </summary>
+        /// <param name="args">map-set &lt;层&gt; &lt;x&gt; &lt;y&gt; &lt;值&gt; [数据目录]（层取 pass | terrain | height）。</param>
+        /// <returns>退出码——0 成功；1 拒绝或落盘失败；2 参数错。</returns>
+        private static int Run_Map_Set(string[] args)
+        {
+            if (args.Length < 5)
+            {
+                Console.Error.WriteLine("用法：map-set <层> <x> <y> <值> [数据目录]（层取 pass | terrain | height）");
+                return 2;
+            }
+            int x;
+            int y;
+            int value;
+            if (Try_Parse_Int(args[2], out x) == false || Try_Parse_Int(args[3], out y) == false
+                || Try_Parse_Int(args[4], out value) == false)
+            {
+                Console.Error.WriteLine("参数须为整数：map-set <层> <x> <y> <值> [数据目录]");
+                return 2;
+            }
+            ED_Map_Layer layer;
+            if (Try_Parse_Layer(args[1], out layer) == false)
+            {
+                Console.Error.WriteLine("未知层：" + args[1] + "（层取 pass | terrain | height）");
+                return 2;
+            }
+            ED_Workspace workspace = Load_Workspace(args.Length >= 6 ? args[5] : null);
+            if (workspace.Loaded == false)
+            {
+                Console.Error.WriteLine("装载未就绪：" + workspace.Last_Error);
+                return 1;
+            }
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(workspace.Runtime.Map);
+            ED_Map_Edit_Result written;
+            if (layer == ED_Map_Layer.Pass)
+            {
+                written = model.Set_Pass_Level(x, y, (Pass_Level)value);
+            }
+            else if (layer == ED_Map_Layer.Terrain)
+            {
+                written = model.Set_Terrain(x, y, value);
+            }
+            else
+            {
+                written = model.Set_Vertex_Height(x, y, value);
+            }
+            if (written != ED_Map_Edit_Result.Edit_OK)
+            {
+                Console.Error.WriteLine("map-set 拒绝 ｜ " + model.Last_Error);
+                return 1;
+            }
+            string path = Data_Path(workspace, ED_Data_Locator.Map_File_Name);
+            string summary;
+            string error;
+            ED_Map_Edit_Result saved = ED_Map_Writer.Write(model, path, workspace.Runtime.File_IO, out summary, out error);
+            if (saved != ED_Map_Edit_Result.Save_OK)
+            {
+                Console.Error.WriteLine("map-set 落盘失败 ｜ " + error);
+                return 1;
+            }
+            Console.WriteLine("地图已写入 ｜ 层 " + args[1] + " ｜ 点 (" + x + "," + y + ") ｜ 值 " + value
+                + " ｜ 拒绝 " + model.Reject_Count + " ｜ 钳制 " + model.Clamp_Count + " ｜ " + summary);
+            return 0;
+        }
+        /// <summary>
+        /// 解析属性层键——键串由 `ED_Map_Prop.Get_Layer_Key` 单点定义，不在此复述。
+        /// </summary>
+        /// <param name="key">属性层键（pass | terrain | height）。</param>
+        /// <param name="layer">解析结果。</param>
+        /// <returns>三层之内返回 true。</returns>
+        private static bool Try_Parse_Layer(string key, out ED_Map_Layer layer)
+        {
+            ED_Map_Prop prop = new ED_Map_Prop(0);
+            if (string.Equals(key, prop.Get_Layer_Key(ED_Map_Layer.Pass), StringComparison.Ordinal) == true)
+            {
+                layer = ED_Map_Layer.Pass;
+                return true;
+            }
+            if (string.Equals(key, prop.Get_Layer_Key(ED_Map_Layer.Terrain), StringComparison.Ordinal) == true)
+            {
+                layer = ED_Map_Layer.Terrain;
+                return true;
+            }
+            if (string.Equals(key, prop.Get_Layer_Key(ED_Map_Layer.Height), StringComparison.Ordinal) == true)
+            {
+                layer = ED_Map_Layer.Height;
+                return true;
+            }
+            layer = ED_Map_Layer.Terrain;
+            return false;
         }
         /// <summary>
         /// 只写装饰物——放置 / 删除 / 移动都不改类型表，实体数据集无需重写（避免跨文件中间态）。

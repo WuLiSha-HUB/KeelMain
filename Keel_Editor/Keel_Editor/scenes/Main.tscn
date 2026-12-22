@@ -402,6 +402,110 @@ theme_override_font_sizes/font_size = 13
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
 
+[node name="EDG_Mode_Prop_Brush" type="GridContainer" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop" unique_id=2026122201]
+layout_mode = 2
+columns = 4
+
+[node name="EDG_Mode_Prop_Brush_Point" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122202]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "点"
+
+[node name="EDG_Mode_Prop_Brush_Circle_1" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122203]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "圆1"
+
+[node name="EDG_Mode_Prop_Brush_Circle_2" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122204]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "圆2"
+
+[node name="EDG_Mode_Prop_Brush_Circle_3" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122205]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "圆3"
+
+[node name="EDG_Mode_Prop_Brush_Circle_4" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122206]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "圆4"
+
+[node name="EDG_Mode_Prop_Brush_Circle_5" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122207]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "圆5"
+
+[node name="EDG_Mode_Prop_Brush_Circle_6" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122208]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "圆6"
+
+[node name="EDG_Mode_Prop_Brush_Circle_7" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122209]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "圆7"
+
+[node name="EDG_Mode_Prop_Brush_Circle_8" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122210]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "圆8"
+
+[node name="EDG_Mode_Prop_Brush_Rect_3_3" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122211]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "3×3"
+
+[node name="EDG_Mode_Prop_Brush_Rect_3_5" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122212]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "3×5"
+
+[node name="EDG_Mode_Prop_Brush_Rect_5_3" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122213]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "5×3"
+
+[node name="EDG_Mode_Prop_Brush_Rect_5_5" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122214]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "5×5"
+
+[node name="EDG_Mode_Prop_Brush_Rect_3_7" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122215]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "3×7"
+
+[node name="EDG_Mode_Prop_Brush_Rect_7_3" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122216]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "7×3"
+
+[node name="EDG_Mode_Prop_Brush_Rect_7_7" type="Button" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush" unique_id=2026122217]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "7×7"
+
+[node name="EDG_Mode_Prop_Brush_Echo" type="Label" parent="EDG_Frame/EDG_Frame_Right/EDG_Page_Mode/EDG_Mode_Box/EDG_Mode_Prop" unique_id=2026122218]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+
 [node name="EDG_Frame_View" type="Control" parent="EDG_Frame" unique_id=2026121515]
 layout_mode = 1
 anchors_preset = 15

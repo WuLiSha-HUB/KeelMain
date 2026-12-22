@@ -4,6 +4,8 @@
 |:--|:--|
 | `publish-console.ps1` | 发布 Keel_Console 到 `public/console`（Release，每次清空重发） |
 | `run-editor-smoke.ps1` | 编辑器双入口冒烟（CLI + Godot 两条路径逐条断言，全绿退 0） |
+| `run-editor-e2-check.ps1` | 编辑器 E2 验收判据实跑（K81——往返 / 坏包不落盘 / 整除 / check 全绿） |
+| `run-editor-e4-check.ps1` | 编辑器 E4 地形编辑阶段 2 判据实跑（K125——CLI `map-set` 六判据） |
 
 ## publish-console.ps1
 
@@ -26,3 +28,12 @@ $env:GODOT_CONSOLE = "C:\...\..._console.exe"; pwsh tools/run-editor-smoke.ps1
 Godot 控制台路径不写死——由 `-GodotConsole` 或环境变量 `GODOT_CONSOLE` 提供，两者皆缺则明确报错退出（不猜路径）。
 
 🔴 **解释器要求 PowerShell 7（`pwsh`）**——PS 5.1 会把 native stderr（Godot 的 WARNING 行）判成 `NativeCommandError` 并因 `$ErrorActionPreference = "Stop"` 中断；5.1 不作验证口径。
+
+## run-editor-e4-check.ps1
+
+```powershell
+pwsh tools/run-editor-e4-check.ps1                      # Debug（默认）
+pwsh tools/run-editor-e4-check.ps1 -Configuration Debug
+```
+
+E4 地形编辑阶段 2 判据实跑（K125）——先 `dotnet build Keel_Editor.sln`，再在系统临时目录的副本上跑 CLI `map-set` 的六条判据（往返一致 · 邻槽位不动 · 文件长度不变 · 采样集确定性 · 越界拒绝出声计数 · 一次调用一次落盘），并断言退出码（0 / 1 / 2）与回执数字（拒绝 / 钳制）。仓库 `Data/` 只读不写入；工作副本 `$env:TEMP\keel_e4_<时间戳>` 跑完保留。全绿退 0、任一红退 1。GUI 面一笔落盘由 `run-editor-smoke.ps1` 的 `editor_smoke_brush_apply` 段承担（同一写面）。

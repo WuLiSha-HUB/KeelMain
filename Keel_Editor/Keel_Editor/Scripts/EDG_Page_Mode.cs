@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Godot;
 using Keel_Editor_Core;
@@ -86,6 +87,16 @@ namespace Keel_Editor
         private Label _prop_echo = null!;
 
         /// <summary>
+        /// 笔刷类型钮表——16 个笔刷类型各自一键（K127）。
+        /// </summary>
+        private readonly Dictionary<ED_Map_Brush_Type, Button> _brush_buttons = new Dictionary<ED_Map_Brush_Type, Button>();
+
+        /// <summary>
+        /// 笔刷回显标签——当前笔刷类型文本（K127）。
+        /// </summary>
+        private Label _brush_echo = null!;
+
+        /// <summary>
         /// 回滚中——程序改控件文本时不再触发值判定（防自激）。
         /// </summary>
         private bool _prop_reverting;
@@ -109,6 +120,15 @@ namespace Keel_Editor
             _prop_terrain.Pressed += On_Prop_Terrain_Pressed;
             _prop_height.Pressed += On_Prop_Height_Pressed;
             _prop_value.TextChanged += On_Prop_Value_Changed;
+            _brush_echo = GetNode<Label>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush_Echo");
+            int brush_max = (int)ED_Map_Brush_Type.Rect_7_7;
+            for (int code = 0; code <= brush_max; code = code + 1)
+            {
+                ED_Map_Brush_Type type = (ED_Map_Brush_Type)code;
+                Button brush_button = GetNode<Button>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush/EDG_Mode_Prop_Brush_" + type.ToString());
+                brush_button.Pressed += delegate { On_Brush_Type_Pressed(type); };
+                _brush_buttons[type] = brush_button;
+            }
             _prop_box.Visible = false;
             Refresh();
         }
@@ -177,7 +197,7 @@ namespace Keel_Editor
         {
             if (string.Equals(_mode, "brush", StringComparison.Ordinal) == true)
             {
-                _text.Text = "笔刷形状与半径——后续阶段接入（K126 / K127）";
+                _text.Text = "笔刷类型 ｜ 点 · 圆 1..8 · 矩形 7 组";
                 Refresh_Prop();
                 return;
             }
@@ -241,6 +261,7 @@ namespace Keel_Editor
             }
             _prop_reverting = false;
             _prop_echo.Text = Format_Echo(layer, value);
+            Refresh_Brush_Prop();
         }
 
         /// <summary>
@@ -288,6 +309,92 @@ namespace Keel_Editor
                 return "不可存在";
             }
             return "自由";
+        }
+
+        /// <summary>
+        /// 刷新笔刷区——16 钮独占高亮 + 回显文本（K127）。
+        /// </summary>
+        private void Refresh_Brush_Prop()
+        {
+            if (_prop == null)
+            {
+                return;
+            }
+            ED_Map_Brush_Type current = _prop.Get_Brush_Type();
+            int brush_max = (int)ED_Map_Brush_Type.Rect_7_7;
+            for (int code = 0; code <= brush_max; code = code + 1)
+            {
+                ED_Map_Brush_Type type = (ED_Map_Brush_Type)code;
+                if (_brush_buttons.ContainsKey(type) == true)
+                {
+                    _brush_buttons[type].ButtonPressed = type == current;
+                }
+            }
+            _brush_echo.Text = Format_Brush_Echo(current);
+        }
+
+        /// <summary>
+        /// 笔刷类型钮按下——写属性状态并刷新独占高亮与回显。
+        /// </summary>
+        /// <param name="type">目标笔刷类型。</param>
+        private void On_Brush_Type_Pressed(ED_Map_Brush_Type type)
+        {
+            if (_prop == null)
+            {
+                return;
+            }
+            if (_prop.Set_Brush_Type(type) == false)
+            {
+                GD.PushWarning("地形刷笔刷 ｜ 未知笔刷类型 ｜ " + (int)type);
+            }
+            Refresh_Brush_Prop();
+        }
+
+        /// <summary>
+        /// 笔刷回显文本——点 · 圆 ｜ 半径 N · 矩形 ｜ W×H（K127）。
+        /// </summary>
+        /// <param name="type">笔刷类型。</param>
+        /// <returns>回显文本。</returns>
+        private static string Format_Brush_Echo(ED_Map_Brush_Type type)
+        {
+            int code = (int)type;
+            if (type == ED_Map_Brush_Type.Point)
+            {
+                return "点";
+            }
+            if (code >= (int)ED_Map_Brush_Type.Circle_1 && code <= (int)ED_Map_Brush_Type.Circle_8)
+            {
+                return "圆 ｜ 半径 " + code;
+            }
+            if (type == ED_Map_Brush_Type.Rect_3_3)
+            {
+                return "矩形 ｜ 3×3";
+            }
+            if (type == ED_Map_Brush_Type.Rect_3_5)
+            {
+                return "矩形 ｜ 3×5";
+            }
+            if (type == ED_Map_Brush_Type.Rect_5_3)
+            {
+                return "矩形 ｜ 5×3";
+            }
+            if (type == ED_Map_Brush_Type.Rect_5_5)
+            {
+                return "矩形 ｜ 5×5";
+            }
+            if (type == ED_Map_Brush_Type.Rect_3_7)
+            {
+                return "矩形 ｜ 3×7";
+            }
+            if (type == ED_Map_Brush_Type.Rect_7_3)
+            {
+                return "矩形 ｜ 7×3";
+            }
+            if (type == ED_Map_Brush_Type.Rect_7_7)
+            {
+                return "矩形 ｜ 7×7";
+            }
+            return "未知";
         }
 
         /// <summary>

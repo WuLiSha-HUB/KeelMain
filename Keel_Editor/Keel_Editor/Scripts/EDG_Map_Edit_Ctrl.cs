@@ -6,10 +6,10 @@ using Keel_Main;
 namespace Keel_Editor
 {
     /// <summary>
-    /// 地图编辑控制器——地形刷一笔的落地出口：按属性状态（当前层 + 值）走原子写面 → 落盘 → 重装 → 视口重建
-    /// （口径 → docs/editor.md §14.6 · K124）。
+    /// 地图编辑控制器——地形刷一笔的落地出口：按当前笔刷类型取采样集（`ED_Map_Brush.Get_Points`）→ 逐点走原子写面 → 落盘 → 重装 → 视口重建
+    /// （口径 → docs/editor.md §14.6 · K124 / K128）。
     /// 落盘粒度 = 一笔一次写盘——CLI 每笔之后从盘上读到的都是最新态。
-    /// 本轮只接地形层（通行 / 高度层的采样点求值在 K126 / K127 接入），其余层落笔出声拒绝。
+    /// 本轮只接地形层（通行 / 高度层的采样点求值后续接入），其余层落笔出声拒绝。
     /// </summary>
     public sealed class EDG_Map_Edit_Ctrl
     {
@@ -133,11 +133,11 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 一笔落地——按当前属性层与值写一格 → 落盘 → 重装 → 视口地图面重建。
-        /// 拒绝面：编辑态关 · 非地形层（采样未接入）· 图外（写面拒绝）——一律出声且不落盘。
+        /// 一笔落地——按当前笔刷类型取采样集（`ED_Map_Brush.Get_Points`）→ 逐点写地形 → 落盘 → 重装 → 视口地图面重建（K128）。
+        /// 拒绝面：编辑态关 · 非地形层 · 中心图外（采样集为空）——一律出声且不落盘。
         /// </summary>
-        /// <param name="grid_x">格 X。</param>
-        /// <param name="grid_y">格 Y。</param>
+        /// <param name="grid_x">格 X（采样中心）。</param>
+        /// <param name="grid_y">格 Y（采样中心）。</param>
         public void On_Stroke(int grid_x, int grid_y)
         {
             if (_enabled == false)
@@ -152,8 +152,23 @@ namespace Keel_Editor
                 return;
             }
             int value = _prop.Get_Value();
-            ED_Map_Edit_Result written = _model.Set_Terrain(grid_x, grid_y, value);
-            if (written != ED_Map_Edit_Result.Edit_OK)
+            int[] points = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, _prop.Get_Brush_Type(), grid_x, grid_y, _model.Size_X, _model.Size_Y);
+            if (points.Length == 0)
+            {
+                _last_message = "笔刷拒绝 ｜ 中心 (" + grid_x + "," + grid_y + ") 图外或笔刷类型无效";
+                return;
+            }
+            int written = 0;
+            for (int i = 0; i < points.Length; i = i + 1)
+            {
+                int cell_x = points[i] % _model.Size_X;
+                int cell_y = points[i] / _model.Size_X;
+                if (_model.Set_Terrain(cell_x, cell_y, value) == ED_Map_Edit_Result.Edit_OK)
+                {
+                    written = written + 1;
+                }
+            }
+            if (written == 0)
             {
                 _last_message = "笔刷拒绝 ｜ " + _model.Last_Error;
                 return;
@@ -176,7 +191,7 @@ namespace Keel_Editor
                 return;
             }
             _world.Rebuild_Map(_workspace.Runtime.Map, layer);
-            _last_message = "笔刷已落盘 ｜ 地形 ｜ 格 (" + grid_x + "," + grid_y + ") ｜ 值 " + value + " ｜ " + summary;
+            _last_message = "笔刷已落盘 ｜ 地形 ｜ 中心 (" + grid_x + "," + grid_y + ") ｜ 点 " + written + " ｜ 值 " + value + " ｜ " + summary;
         }
     }
 }

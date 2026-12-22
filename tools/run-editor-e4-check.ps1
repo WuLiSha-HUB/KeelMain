@@ -1,0 +1,427 @@
+﻿# run-editor-e4-check.ps1 — 编辑器 E4 地形编辑验收判据实跑（阶段 2 · K125）
+#
+# 用法（任意目录）：
+#   pwsh tools/run-editor-e4-check.ps1 [-Configuration Debug]
+#
+# 判据来源：docs/editor.md §14.7（六条 · 须能变红）· §14.8 阶段 2 出口（GUI 与 CLI 各刷一笔往返一致）
+#
+#   判据 1 往返一致 —— map-set 写回 → 重装读出值与写入一致（terrain / pass / height 三层各一条）
+#   判据 2 邻槽位不动 —— 只动目标槽位：同字节另一半与邻位字节原样（三层）
+#   判据 3 文件长度不变 —— 写前写后字节数相等
+#   判据 4 采样集确定性 —— 同一命令两次执行字节相同（A→B→A 回同哈希）
+#   判据 5 越界拒绝并出声计数 —— 图外 / 值域外退 1 + 出声、哈希不变；高度越界钳制计数
+#   判据 6 一次调用一次落盘 —— 连续 3 次调用 → 每次字节均变
+#   退出码面 —— 参数不足 / 未知层退 2 · 成功退 0
+#
+# GUI 侧一笔落盘由 `--editor-smoke` 的 `editor_smoke_brush_apply` 段承担（同一写面 · 同源）——
+# 本脚本只跑 CLI 面；GUI 面 → tools/run-editor-smoke.ps1。
+#
+# 🔴 全部动作在系统临时目录的副本上做——仓库 `Data/` 只读，不写入。
+# 工作副本（`$env:TEMP\keel_e4_<时间戳>`）跑完保留供复查；确认后可手动清理。
+# 退出码：全绿 0；任一红 1，失败项逐条打印。
+
+param(
+    [string]$Configuration = "Debug"
+)
+
+$ErrorActionPreference = "Stop"
+
+$repo_root = Split-Path -Parent $PSScriptRoot
+$solution = Join-Path $repo_root "Keel_Editor\Keel_Editor.sln"
+$cli_exe = Join-Path $repo_root "Keel_Editor\Keel_Editor_Cli\bin\$Configuration\net10.0\Keel_Editor_Cli.exe"
+$source_data = Join-Path $repo_root "Data"
+
+if ((Test-Path $solution) -eq $false) {
+    throw "找不到解决方案：$solution"
+}
+if ((Test-Path $source_data) -eq $false) {
+    throw "找不到基准数据目录：$source_data"
+}
+
+$failures = New-Object System.Collections.ArrayList
+
+function Fail([string]$message) {
+    $null = $failures.Add($message)
+    Write-Output "  [FAIL] $message"
+}
+
+function Ok([string]$message) {
+    Write-Output "  [OK] $message"
+}
+
+function Copy_Data([string]$target) {
+    if ((Test-Path $target) -eq $true) {
+        Remove-Item $target -Recurse -Force
+    }
+    $null = New-Item -ItemType Directory -Path $target
+    Copy-Item (Join-Path $source_data "*") $target -Force
+}
+
+function Invoke_Cli([string]$data_dir, [string[]]$cli_args) {
+    $output = & $cli_exe @cli_args $data_dir 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    return [pscustomobject]@{ Code = $code; Text = $output }
+}
+
+# 地图文件布局：头文本直到 `#Binary` 行尾，其后紧接三段二进制体（Body = 首字节下标）。
+# 头是 ASCII，字符下标与字节下标一致。
+function Read_Map_Layout([string]$path) {
+    $bytes = [System.IO.File]::ReadAllBytes($path)
+    $text = [System.Text.Encoding]::UTF8.GetString($bytes)
+    $marker = $text.IndexOf("#Binary")
+    if ($marker -lt 0) {
+        throw "地图文件缺 #Binary 段：$path"
+    }
+    $line_end = $text.IndexOf("`n", $marker)
+    if ($line_end -lt 0) {
+        throw "地图文件 #Binary 行未换行：$path"
+    }
+    $size_x = 0
+    $size_y = 0
+    if ($text -match "Size_X:(\d+)") { $size_x = [int]$Matches[1] }
+    if ($text -match "Size_Y:(\d+)") { $size_y = [int]$Matches[1] }
+    if ($size_x -le 0 -or $size_y -le 0) {
+        throw "地图头缺 Size_X / Size_Y：$path"
+    }
+    $terrain_stride = [int][Math]::Floor(($size_x + 1) / 2)
+    return [pscustomobject]@{
+        Bytes = $bytes
+        Body = $line_end + 1
+        Size_X = $size_x
+        Size_Y = $size_y
+        Terrain_Stride = $terrain_stride
+        Pass_Len = $size_x * $size_y * 4
+        Terrain_Len = $terrain_stride * $size_y
+        Vertex_Stride = $size_x + 1
+        Vertex_Len = ($size_x + 1) * ($size_y + 1) * 2
+    }
+}
+
+function Get_Pass_Value($map, [int]$sx, [int]$sy) {
+    $offset = $map.Body + $sy * $map.Size_X + [int][Math]::Floor($sx / 4)
+    $shift = ($sx % 4) * 2
+    return (([int]$map.Bytes[$offset]) -shr $shift) -band 3
+}
+
+function Get_Terrain_Value($map, [int]$gx, [int]$gy) {
+    $offset = $map.Body + $map.Pass_Len + $gy * $map.Terrain_Stride + [int][Math]::Floor($gx / 2)
+    $cell = [int]$map.Bytes[$offset]
+    if (($gx % 2) -eq 0) {
+        return $cell -band 0x0F
+    }
+    return ($cell -shr 4) -band 0x0F
+}
+
+function Get_Height_Value($map, [int]$vx, [int]$vy) {
+    $offset = $map.Body + $map.Pass_Len + $map.Terrain_Len + ($vy * $map.Vertex_Stride + $vx) * 2
+    return [int][BitConverter]::ToInt16($map.Bytes, $offset) * 250
+}
+
+function Get_Changed_Indices($before_bytes, $after_bytes) {
+    $list = New-Object System.Collections.ArrayList
+    $limit = [Math]::Min($before_bytes.Length, $after_bytes.Length)
+    for ($i = 0; $i -lt $limit; $i = $i + 1) {
+        if ($before_bytes[$i] -ne $after_bytes[$i]) {
+            $null = $list.Add($i)
+        }
+    }
+    return $list
+}
+
+function Get_File_Hash([string]$path) {
+    return (Get-FileHash $path -Algorithm SHA256).Hash
+}
+
+# ---- 第 1 段：构建 ----
+Write-Output "editor_e4_stage2 ｜ 构建开始 ｜ 配置 $Configuration"
+dotnet build $solution -c $Configuration -v quiet -nologo
+if ($LASTEXITCODE -ne 0) {
+    Write-Output "editor_e4_stage2 ｜ FAIL ｜ 构建未通过 ｜ dotnet build 退出码 $LASTEXITCODE"
+    exit 1
+}
+Write-Output "editor_e4_stage2 ｜ 构建完成"
+
+# ---- 第 2 段：工作副本 ----
+$stamp = Get-Date -Format "yyyyMMddHHmmss"
+$work_root = Join-Path $env:TEMP ("keel_e4_" + $stamp)
+$work_data = Join-Path $work_root "Data"
+Copy_Data $work_data
+Write-Output "editor_e4_stage2 ｜ 工作副本 $work_root"
+
+$map_file = Join-Path $work_data "map_base.bin"
+$map0 = Read_Map_Layout $map_file
+$len0 = $map0.Bytes.Length
+$size_x = $map0.Size_X
+$size_y = $map0.Size_Y
+Ok "地图布局 ｜ $size_x×$size_y ｜ $len0 B ｜ 二进制体偏移 $($map0.Body)"
+
+$gx = [int]($size_x / 2)
+$gy = [int]($size_y / 2)
+$sx = $gx * 4 + 1
+$sy = $gy * 4 + 1
+$vx = $gx
+$vy = $gy
+
+# ---- 判据 1 / 2 / 3 · terrain 往返 ----
+$terrain_before = Get_Terrain_Value $map0 $gx $gy
+$terrain_value = 0
+if ($terrain_before -eq 0) {
+    $terrain_value = 1
+}
+$terrain_result = Invoke_Cli $work_data @("map-set", "terrain", $gx.ToString(), $gy.ToString(), $terrain_value.ToString())
+if ($terrain_result.Code -ne 0) {
+    Fail "terrain map-set 退出码 $($terrain_result.Code) ｜ $($terrain_result.Text.Trim())"
+}
+else {
+    Ok "terrain map-set 退 0（格 $gx,$gy 由 $terrain_before 写成 $terrain_value）"
+}
+if ($terrain_result.Text.Contains("拒绝 0") -eq $false -or $terrain_result.Text.Contains("钳制 0") -eq $false) {
+    Fail "terrain 回执数字不符（期望含 拒绝 0 与 钳制 0）｜ $($terrain_result.Text.Trim())"
+}
+else {
+    Ok "terrain 回执数字 ｜ 拒绝 0 ｜ 钳制 0"
+}
+$map1 = Read_Map_Layout $map_file
+$terrain_after = Get_Terrain_Value $map1 $gx $gy
+if ($terrain_after -ne $terrain_value) {
+    Fail "terrain 往返不一致：读回 $terrain_after ｜ 期望 $terrain_value"
+}
+else {
+    Ok "terrain 往返一致：格 $gx,$gy 读回 $terrain_after"
+}
+$changed = Get_Changed_Indices $map0.Bytes $map1.Bytes
+$expect_offset = $map1.Body + $map1.Pass_Len + $gy * $map1.Terrain_Stride + [int][Math]::Floor($gx / 2)
+$neighbor_before = Get_Terrain_Value $map0 ($gx + 1) $gy
+$neighbor_after = Get_Terrain_Value $map1 ($gx + 1) $gy
+if ($changed.Count -ne 1 -or $changed[0] -ne $expect_offset) {
+    Fail "terrain 改动字节不符：改了 $($changed.Count) 处（期望 1 处 @$expect_offset）"
+}
+elseif ($neighbor_before -ne $neighbor_after) {
+    Fail "terrain 同字节邻格被改：$neighbor_before → $neighbor_after"
+}
+else {
+    Ok "terrain 邻槽位不动 ｜ 改 1 字节 @$expect_offset ｜ 邻格 $neighbor_after 不变"
+}
+if ($map1.Bytes.Length -ne $len0) {
+    Fail "terrain 写后文件长度变了：$($map1.Bytes.Length) ≠ $len0"
+}
+else {
+    Ok "文件长度不变 ｜ $len0 B"
+}
+
+# ---- 判据 4 · 采样集确定性 ----
+$hash_terrain = Get_File_Hash $map_file
+$repeat = Invoke_Cli $work_data @("map-set", "terrain", $gx.ToString(), $gy.ToString(), $terrain_value.ToString())
+$hash_repeat = Get_File_Hash $map_file
+if ($repeat.Code -ne 0 -or $hash_repeat -ne $hash_terrain) {
+    Fail "同一命令两次执行字节不同（退 $($repeat.Code) ｜ $hash_repeat ≠ $hash_terrain）"
+}
+else {
+    Ok "同一命令两次执行字节相同 ｜ $hash_terrain"
+}
+$other_value = $terrain_value + 1
+$switch = Invoke_Cli $work_data @("map-set", "terrain", $gx.ToString(), $gy.ToString(), $other_value.ToString())
+$back = Invoke_Cli $work_data @("map-set", "terrain", $gx.ToString(), $gy.ToString(), $terrain_value.ToString())
+$hash_back = Get_File_Hash $map_file
+if ($switch.Code -ne 0 -or $back.Code -ne 0 -or $hash_back -ne $hash_terrain) {
+    Fail "A→B→A 未回同一字节（哈希 $hash_back ≠ $hash_terrain）"
+}
+else {
+    Ok "A→B→A 回同哈希 ｜ $hash_back"
+}
+
+# ---- 判据 1 / 2 / 3 · pass 往返 ----
+$map_cur = Read_Map_Layout $map_file
+$pass_before = Get_Pass_Value $map_cur $sx $sy
+$pass_value = ($pass_before + 1) % 4
+$pass_result = Invoke_Cli $work_data @("map-set", "pass", $sx.ToString(), $sy.ToString(), $pass_value.ToString())
+if ($pass_result.Code -ne 0) {
+    Fail "pass map-set 退出码 $($pass_result.Code) ｜ $($pass_result.Text.Trim())"
+}
+else {
+    Ok "pass map-set 退 0（子格 $sx,$sy 由 $pass_before 写成 $pass_value）"
+}
+$map2 = Read_Map_Layout $map_file
+$pass_after = Get_Pass_Value $map2 $sx $sy
+if ($pass_after -ne $pass_value) {
+    Fail "pass 往返不一致：读回 $pass_after ｜ 期望 $pass_value"
+}
+else {
+    Ok "pass 往返一致：子格 $sx,$sy 读回 $pass_after"
+}
+$changed = Get_Changed_Indices $map_cur.Bytes $map2.Bytes
+$expect_offset = $map2.Body + $sy * $map2.Size_X + [int][Math]::Floor($sx / 4)
+$sub_neighbor_before = Get_Pass_Value $map_cur ($sx + 1) $sy
+$sub_neighbor_after = Get_Pass_Value $map2 ($sx + 1) $sy
+if ($changed.Count -ne 1 -or $changed[0] -ne $expect_offset) {
+    Fail "pass 改动字节不符：改了 $($changed.Count) 处（期望 1 处 @$expect_offset）"
+}
+elseif ($sub_neighbor_before -ne $sub_neighbor_after) {
+    Fail "pass 同字节邻子格被改：$sub_neighbor_before → $sub_neighbor_after"
+}
+else {
+    Ok "pass 邻槽位不动 ｜ 改 1 字节 @$expect_offset ｜ 邻子格 $sub_neighbor_after 不变"
+}
+if ($map2.Bytes.Length -ne $len0) {
+    Fail "pass 写后文件长度变了：$($map2.Bytes.Length) ≠ $len0"
+}
+else {
+    Ok "pass 写后文件长度不变 ｜ $len0 B"
+}
+
+# ---- 判据 1 / 2 / 3 · height 往返 ----
+$height_before = Get_Height_Value $map2 $vx $vy
+$height_value = 1500
+if ($height_before -eq $height_value) {
+    $height_value = 2000
+}
+$height_result = Invoke_Cli $work_data @("map-set", "height", $vx.ToString(), $vy.ToString(), $height_value.ToString())
+if ($height_result.Code -ne 0) {
+    Fail "height map-set 退出码 $($height_result.Code) ｜ $($height_result.Text.Trim())"
+}
+else {
+    Ok "height map-set 退 0（格点 $vx,$vy 由 $height_before 写成 $height_value）"
+}
+$map3 = Read_Map_Layout $map_file
+$height_after = Get_Height_Value $map3 $vx $vy
+if ($height_after -ne $height_value) {
+    Fail "height 往返不一致：读回 $height_after ｜ 期望 $height_value"
+}
+else {
+    Ok "height 往返一致：格点 $vx,$vy 读回 $height_after"
+}
+$changed = Get_Changed_Indices $map2.Bytes $map3.Bytes
+$expect_offset = $map3.Body + $map3.Pass_Len + $map3.Terrain_Len + ($vy * $map3.Vertex_Stride + $vx) * 2
+$outside = 0
+foreach ($index in $changed) {
+    if ($index -ne $expect_offset -and $index -ne ($expect_offset + 1)) {
+        $outside = $outside + 1
+    }
+}
+if ($changed.Count -lt 1 -or $changed.Count -gt 2 -or $outside -gt 0) {
+    Fail "height 改动字节不符：改了 $($changed.Count) 处，越界 $outside 处（期望 ⊆ @$expect_offset,+1）"
+}
+elseif ((Get_Height_Value $map3 ($vx + 1) $vy) -ne (Get_Height_Value $map2 ($vx + 1) $vy)) {
+    Fail "height 邻格点被改"
+}
+else {
+    Ok "height 邻槽位不动 ｜ 改 $($changed.Count) 字节 @$expect_offset ｜ 邻格点不变"
+}
+if ($map3.Bytes.Length -ne $len0) {
+    Fail "height 写后文件长度变了：$($map3.Bytes.Length) ≠ $len0"
+}
+else {
+    Ok "height 写后文件长度不变 ｜ $len0 B"
+}
+$quant_result = Invoke_Cli $work_data @("map-set", "height", $vx.ToString(), $vy.ToString(), "999")
+$map_quant = Read_Map_Layout $map_file
+if ($quant_result.Code -ne 0 -or (Get_Height_Value $map_quant $vx $vy) -ne 750) {
+    Fail "height 量化截断不符：读回 $(Get_Height_Value $map_quant $vx $vy)（期望 999 → 750）"
+}
+else {
+    Ok "height 量化截断 ｜ 999 → $(Get_Height_Value $map_quant $vx $vy)"
+}
+
+# ---- 判据 5 · 越界拒绝并出声计数 ----
+$hash_before_reject = Get_File_Hash $map_file
+$reject_out = Invoke_Cli $work_data @("map-set", "terrain", "-1", "0", "1")
+$hash_after_reject = Get_File_Hash $map_file
+if ($reject_out.Code -ne 1) {
+    Fail "图外 map-set 退出码 $($reject_out.Code)（期望 1）"
+}
+elseif ($reject_out.Text.Contains("拒绝") -eq $false) {
+    Fail "图外 map-set 未出声（回执缺「拒绝」）｜ $($reject_out.Text.Trim())"
+}
+elseif ($hash_after_reject -ne $hash_before_reject) {
+    Fail "图外 map-set 改了文件字节"
+}
+else {
+    Ok "图外拒绝 ｜ 退 1 ｜ 出声 ｜ 哈希不变"
+}
+$reject_value = Invoke_Cli $work_data @("map-set", "pass", "0", "0", "9")
+if ($reject_value.Code -ne 1) {
+    Fail "值域外 map-set 退出码 $($reject_value.Code)（期望 1）"
+}
+elseif ($reject_value.Text.Contains("拒绝") -eq $false) {
+    Fail "值域外 map-set 未出声（回执缺「拒绝」）｜ $($reject_value.Text.Trim())"
+}
+else {
+    Ok "值域外拒绝 ｜ 退 1 ｜ 出声"
+}
+$clamp_out = Invoke_Cli $work_data @("map-set", "height", $vx.ToString(), $vy.ToString(), "10000000")
+$map_clamp = Read_Map_Layout $map_file
+if ($clamp_out.Code -ne 0 -or $clamp_out.Text.Contains("钳制 1") -eq $false) {
+    Fail "高度钳制回执不符（期望退 0 且含 钳制 1）｜ $($clamp_out.Text.Trim())"
+}
+elseif ((Get_Height_Value $map_clamp $vx $vy) -ne 8191750) {
+    Fail "高度钳制读回不符：$(Get_Height_Value $map_clamp $vx $vy)（期望 8191750）"
+}
+else {
+    Ok "高度钳制 ｜ 退 0 ｜ 钳制 1 ｜ 读回 8191750"
+}
+
+# ---- 退出码面 · 参数错 ----
+$arg_short = Invoke_Cli $work_data @("map-set", "terrain", "1")
+if ($arg_short.Code -ne 2) {
+    Fail "参数不足退出码 $($arg_short.Code)（期望 2）"
+}
+else {
+    Ok "参数不足退 2"
+}
+$arg_layer = Invoke_Cli $work_data @("map-set", "foobar", "0", "0", "1")
+if ($arg_layer.Code -ne 2) {
+    Fail "未知层退出码 $($arg_layer.Code)（期望 2）"
+}
+else {
+    Ok "未知层退 2"
+}
+
+# ---- 判据 6 · 一次调用一次落盘 ----
+$map_before_six = Read_Map_Layout $map_file
+$hash_cursor = Get_File_Hash $map_file
+$chained = 0
+for ($n = 0; $n -lt 3; $n = $n + 1) {
+    $cell_x = $gx + 2 + $n
+    $cell_value = 0
+    if ((Get_Terrain_Value $map_before_six $cell_x $gy) -eq 0) {
+        $cell_value = 1
+    }
+    $one = Invoke_Cli $work_data @("map-set", "terrain", $cell_x.ToString(), $gy.ToString(), $cell_value.ToString())
+    $hash_next = Get_File_Hash $map_file
+    if ($one.Code -eq 0 -and $hash_next -ne $hash_cursor) {
+        $chained = $chained + 1
+    }
+    $hash_cursor = $hash_next
+}
+if ($chained -ne 3) {
+    Fail "一次调用一次落盘：3 次调用中字节变化的 $chained 次"
+}
+else {
+    Ok "一次调用一次落盘 ｜ 3 次调用 3 次字节变化"
+}
+
+# ---- 内建负例：比对器可红（改 1 字节须检出 1 处） ----
+$flipped = [byte[]]$map0.Bytes.Clone()
+$flipped[$map0.Body] = $flipped[$map0.Body] -bxor 0xFF
+$neg_changed = Get_Changed_Indices $map0.Bytes $flipped
+if ($neg_changed.Count -ne 1 -or $neg_changed[0] -ne $map0.Body) {
+    Fail "比对器负例未转红（检出 $($neg_changed.Count) 处）"
+}
+else {
+    Ok "比对器负例：改 1 字节 → 检出 1 处"
+}
+
+# ---- 汇总 ----
+$verdict = "PASS"
+if ($failures.Count -gt 0) {
+    $verdict = "FAIL"
+    for ($i = 0; $i -lt $failures.Count; $i = $i + 1) {
+        Write-Output "  [red] $($failures[$i])"
+    }
+}
+Write-Output "editor_e4_stage2 ｜ 往返 3 ｜ 邻槽 3 ｜ 长度 ｜ 确定性 ｜ 越界拒绝 2 ｜ 钳制 1 ｜ 一次一落盘 3 ｜ $verdict ｜ 工作副本 $work_root"
+
+if ($verdict -eq "PASS") {
+    exit 0
+}
+exit 1

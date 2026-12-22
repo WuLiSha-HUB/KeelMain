@@ -44,7 +44,12 @@
         private ED_Map_Layer _layer;
 
         /// <summary>
-        /// 构造属性状态——三层值从 0 起，当前层为地形。
+        /// 当前笔刷类型——默认单点（K127）。
+        /// </summary>
+        private ED_Map_Brush_Type _brush_type;
+
+        /// <summary>
+        /// 构造属性状态——三层值从 0 起，当前层为地形，笔刷类型为单点。
         /// </summary>
         /// <param name="terrain_count">地形种类数。</param>
         public ED_Map_Prop(int terrain_count)
@@ -52,6 +57,7 @@
             _terrain_count = terrain_count;
             _values = new int[3];
             _layer = ED_Map_Layer.Terrain;
+            _brush_type = ED_Map_Brush_Type.Point;
         }
 
         /// <summary>
@@ -75,6 +81,31 @@
                 return false;
             }
             _layer = layer;
+            return true;
+        }
+
+        /// <summary>
+        /// 读当前笔刷类型。
+        /// </summary>
+        /// <returns>当前笔刷类型（默认单点）。</returns>
+        public ED_Map_Brush_Type Get_Brush_Type()
+        {
+            return _brush_type;
+        }
+
+        /// <summary>
+        /// 切笔刷类型——枚举值域外拒绝且不改当前类型（点 + 8 圆 + 7 矩形 = 16 值）。
+        /// </summary>
+        /// <param name="type">目标笔刷类型。</param>
+        /// <returns>切换成功返回 true。</returns>
+        public bool Set_Brush_Type(ED_Map_Brush_Type type)
+        {
+            int code = (int)type;
+            if (code < 0 || code > 15)
+            {
+                return false;
+            }
+            _brush_type = type;
             return true;
         }
 

@@ -1,12 +1,13 @@
 ﻿using System;
 using Godot;
+using Keel_Editor_Core;
 using Keel_Main;
 
 namespace Keel_Editor
 {
     /// <summary>
-    /// 左键处理器·地形刷——左键按下即一笔 · 拖拽每进新格一笔 · 松手不补写；鼠标移动时 hover 高亮一格（K114）。
-    /// 一笔 = 一次提交（订阅回调一次）——落盘在阶段 2 接入，本阶段回调消费方是冒烟计数。
+    /// 左键处理器·地形刷——左键单击成一笔（落盘形状由当前笔刷类型决定 · K128）· 拖拽不成笔（K128 莎裁：不做拖拽连续）· 松手不补写；
+    /// 鼠标移动时 hover 高亮当前笔刷类型的采样集（K127）。一笔 = 一次提交（订阅回调一次）。
     /// 口径 → docs/editor-ui.md §六 地形刷模式。
     /// </summary>
     public sealed class EDG_View_Input_Brush : EDG_View_Input_Handler
@@ -27,24 +28,9 @@ namespace Keel_Editor
         private readonly Action<int, int>? _stroke_committed;
 
         /// <summary>
-        /// 左键是否按下中。
+        /// 属性状态——当前属性层与笔刷类型（hover 预览读它 · K127）。
         /// </summary>
-        private bool _left_down;
-
-        /// <summary>
-        /// 上一笔的格 X——拖拽去重用。
-        /// </summary>
-        private int _last_grid_x;
-
-        /// <summary>
-        /// 上一笔的格 Y——拖拽去重用。
-        /// </summary>
-        private int _last_grid_y;
-
-        /// <summary>
-        /// 是否已有上一笔——首笔不去重。
-        /// </summary>
-        private bool _has_last_cell;
+        private ED_Map_Prop? _prop;
 
         /// <summary>
         /// 已提交笔数——冒烟读它，与回调次数对账（落盘次数 == 笔数）。
@@ -65,13 +51,21 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 左键按下——按下点所在的格即一笔（形状默认 point）；图外落点出声且不成笔。
+        /// 绑定属性状态——hover 预览按当前层与笔刷类型求形状采样集（K127）。
+        /// </summary>
+        /// <param name="prop">属性状态。</param>
+        public void Bind_Prop(ED_Map_Prop prop)
+        {
+            _prop = prop;
+        }
+
+        /// <summary>
+        /// 左键按下——按下点所在的格即一笔（形状 = 当前笔刷类型 · K128）；图外落点出声且不成笔。
         /// </summary>
         /// <param name="screen">屏幕坐标（像素）。</param>
         /// <param name="now_msec">当前时刻（毫秒，未用）。</param>
         public override void On_Left_Press(Vector2 screen, ulong now_msec)
         {
-            _left_down = true;
             int grid_x = 0;
             int grid_y = 0;
             if (_world.Pick_Cell_At(screen, out grid_x, out grid_y) == false)
@@ -85,39 +79,22 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 左键抬起——只清按下态（松手不补写），并刷新 hover。
+        /// 左键抬起——只刷新 hover（松手不补写）。
         /// </summary>
         /// <param name="screen">屏幕坐标（像素）。</param>
         /// <param name="now_msec">当前时刻（毫秒，未用）。</param>
         public override void On_Left_Release(Vector2 screen, ulong now_msec)
         {
-            _left_down = false;
-            _has_last_cell = false;
             Update_Hover(screen);
         }
 
         /// <summary>
-        /// 鼠标移动——刷新 hover 一格高亮；按下中且落进新格即成一笔（同格不重复）。
+        /// 鼠标移动——只刷新 hover 预览；拖拽不成笔（K128 莎裁：不做拖拽连续）。
         /// </summary>
         /// <param name="screen">屏幕坐标（像素）。</param>
         public override void On_Mouse_Move(Vector2 screen)
         {
             Update_Hover(screen);
-            if (_left_down == false)
-            {
-                return;
-            }
-            int grid_x = 0;
-            int grid_y = 0;
-            if (_world.Pick_Cell_At(screen, out grid_x, out grid_y) == false)
-            {
-                return;
-            }
-            if (_has_last_cell == true && grid_x == _last_grid_x && grid_y == _last_grid_y)
-            {
-                return;
-            }
-            Commit_Stroke(grid_x, grid_y);
         }
 
         /// <summary>
@@ -129,12 +106,10 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 失活——清按下态与上一笔并撤 hover 高亮。
+        /// 失活——撤 hover 高亮。
         /// </summary>
         public override void On_Deactivate()
         {
-            _left_down = false;
-            _has_last_cell = false;
             _overlay.Clear_Cells();
         }
 
@@ -166,16 +141,13 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 提交一笔——计数 + 去重登记 + 回调 + hover 高亮该格。
+        /// 提交一笔——计数 + 回调 + hover 高亮采样集。
         /// </summary>
         /// <param name="grid_x">格 X。</param>
         /// <param name="grid_y">格 Y。</param>
         private void Commit_Stroke(int grid_x, int grid_y)
         {
             _stroke_count = _stroke_count + 1;
-            _has_last_cell = true;
-            _last_grid_x = grid_x;
-            _last_grid_y = grid_y;
             Action<int, int>? handler = _stroke_committed;
             if (handler != null)
             {
@@ -201,7 +173,8 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 高亮一格——行主序扁平格索引（gy × Size_X + gx）；地图未就绪即不动。
+        /// 高亮预览——地形层按当前笔刷类型求形状采样集（`ED_Map_Brush.Get_Points` · 与采样同一求值 · K127）；
+        /// 其余层仍高亮单格（通行子格 / 高度顶点同形入口后接）；地图未就绪即不动。
         /// </summary>
         /// <param name="grid_x">格 X。</param>
         /// <param name="grid_y">格 Y。</param>
@@ -210,6 +183,13 @@ namespace Keel_Editor
             I_Map? map = _world.Map;
             if (map == null)
             {
+                return;
+            }
+            ED_Map_Prop? prop = _prop;
+            if (prop != null && prop.Get_Layer() == ED_Map_Layer.Terrain)
+            {
+                int[] points = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, prop.Get_Brush_Type(), grid_x, grid_y, map.Size_X, map.Size_Y);
+                _overlay.Set_Cells(points);
                 return;
             }
             _overlay.Set_Cells(new int[] { grid_y * map.Size_X + grid_x });

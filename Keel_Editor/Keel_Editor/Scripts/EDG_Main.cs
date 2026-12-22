@@ -230,6 +230,7 @@ namespace Keel_Editor
             _map_model = ED_Map_Edit_Model.From(Workspace.Runtime.Map);
             _map_prop = new ED_Map_Prop(Workspace.Runtime.Map.Terrain_Count);
             _page_mode.Bind_Prop(_map_prop, Workspace.Runtime.Map);
+            _router.Bind_Prop(_map_prop);
             _map_edit.Configure(_map_model, _map_prop, _world, Workspace, _status);
             _log.Bind_Data(Workspace, _model);
             On_Debug_Layers_Changed();
@@ -657,6 +658,13 @@ namespace Keel_Editor
             {
                 pass = false;
                 detail = detail + " ｜ 笔刷属性段未通过";
+            }
+            bool seg_brush_preview = Run_Smoke_Brush_Preview(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "笔刷预览", seg_brush_preview);
+            if (seg_brush_preview == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 笔刷预览段未通过";
             }
             bool seg_brush_apply = Run_Smoke_Brush_Apply(ref detail);
             Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "笔刷落盘", seg_brush_apply);
@@ -2790,7 +2798,7 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
-        /// 冒烟·笔刷输入段——地形刷左键一笔 / 拖拽每进新格一笔 / 同格不重复 / 松手不补写 / hover 一格 / 落盘次数 == 笔数（K114）。
+        /// 冒烟·笔刷输入段——地形刷左键单击一笔（K128）· 拖拽不成笔（K128 莎裁）· 松手不补写 · hover 一格 · 落盘次数 == 笔数。
         /// </summary>
         /// <param name="detail">失败明细累加。</param>
         /// <returns>全通过返回 true。</returns>
@@ -2837,26 +2845,21 @@ namespace Keel_Editor
                 detail = detail + " ｜ 按下后高亮格数非 1 ｜ " + _brush_overlay.Get_Cell_Count();
             }
             brush_handler.On_Mouse_Move(a);
+            brush_handler.On_Mouse_Move(b);
+            brush_handler.On_Mouse_Move(c);
             if (brush_handler.Get_Stroke_Count() - stroke_before != 1)
             {
                 pass = false;
-                detail = detail + " ｜ 同格移动重复成笔";
-            }
-            brush_handler.On_Mouse_Move(b);
-            brush_handler.On_Mouse_Move(c);
-            if (brush_handler.Get_Stroke_Count() - stroke_before != 3)
-            {
-                pass = false;
-                detail = detail + " ｜ 拖拽连续笔数不符 ｜ " + (brush_handler.Get_Stroke_Count() - stroke_before);
+                detail = detail + " ｜ 拖拽连续已成笔（K128 只做单击）｜ 笔 " + (brush_handler.Get_Stroke_Count() - stroke_before);
             }
             brush_handler.On_Left_Release(c, 5200);
-            if (brush_handler.Get_Stroke_Count() - stroke_before != 3)
+            if (brush_handler.Get_Stroke_Count() - stroke_before != 1)
             {
                 pass = false;
                 detail = detail + " ｜ 松手补写了笔";
             }
             brush_handler.On_Mouse_Move(a);
-            if (brush_handler.Get_Stroke_Count() - stroke_before != 3)
+            if (brush_handler.Get_Stroke_Count() - stroke_before != 1)
             {
                 pass = false;
                 detail = detail + " ｜ 未按下时移动成笔";
@@ -2868,7 +2871,7 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 落盘次数与笔数不符 " + committed_delta + "/" + stroke_delta;
             }
-            if (stroke_delta != 3)
+            if (stroke_delta != 1)
             {
                 pass = false;
                 detail = detail + " ｜ 笔数不符 ｜ " + stroke_delta;
@@ -3045,8 +3048,157 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
-        /// 冒烟·笔刷落盘段（K124）——一笔 → 地形写面 → 落盘 → 重装 → 视口重建；
-        /// 编辑态关 · 非地形层 · 图外三面拒绝且不落盘；拖拽 N 笔 → 落盘 N 次。
+        /// 冒烟·笔刷预览段（K127）——16 钮齐备 · 按类型钮换状态并独占高亮 · 回显一致 ·
+        /// hover 浮层格集 == `ED_Map_Brush.Get_Points` 同参采样集（圆2 / 矩形3×5 / 贴边跳过 / 单点）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Brush_Preview(ref string detail)
+        {
+            bool pass = true;
+            I_Map? map = _world.Map;
+            ED_Map_Prop? prop = _map_prop;
+            if (map == null || prop == null)
+            {
+                detail = detail + " ｜ 地图或属性未就绪，笔刷预览段无法断言";
+                return false;
+            }
+            GridContainer brush_box = _page_mode.GetNode<GridContainer>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush");
+            if (brush_box.GetChildCount() != 16)
+            {
+                pass = false;
+                detail = detail + " ｜ 笔刷钮数不符 " + brush_box.GetChildCount();
+            }
+            Label brush_echo = _page_mode.GetNode<Label>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush_Echo");
+            Button point_button = _page_mode.GetNode<Button>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush/EDG_Mode_Prop_Brush_Point");
+            Button circle_2_button = _page_mode.GetNode<Button>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush/EDG_Mode_Prop_Brush_Circle_2");
+            Button rect_3_5_button = _page_mode.GetNode<Button>("EDG_Mode_Box/EDG_Mode_Prop/EDG_Mode_Prop_Brush/EDG_Mode_Prop_Brush_Rect_3_5");
+            On_Mode_Selected("brush");
+            EDG_View_Input_Handler? handler = _router.Get_Handler();
+            EDG_View_Input_Brush? brush = handler as EDG_View_Input_Brush;
+            if (brush == null)
+            {
+                detail = detail + " ｜ 地形刷模式未挂地形刷处理器";
+                return false;
+            }
+            prop.Set_Layer(ED_Map_Layer.Terrain);
+            int center_x = map.Size_X / 2;
+            int center_y = map.Size_Y / 2;
+            Vector2 center_screen = _world.Get_Screen_Position(_world.Get_World_Of_Cell(center_x, center_y));
+            int preview_matches = 0;
+
+            // [段1] 默认单点；按「圆2」钮 → 类型切换 + 独占高亮 + 回显
+            if (prop.Get_Brush_Type() != ED_Map_Brush_Type.Point)
+            {
+                pass = false;
+                detail = detail + " ｜ 默认笔刷类型应为点";
+            }
+            circle_2_button.EmitSignal(BaseButton.SignalName.Pressed);
+            if (prop.Get_Brush_Type() != ED_Map_Brush_Type.Circle_2)
+            {
+                pass = false;
+                detail = detail + " ｜ 圆2钮未切入笔刷类型";
+            }
+            if (circle_2_button.ButtonPressed == false || point_button.ButtonPressed == true)
+            {
+                pass = false;
+                detail = detail + " ｜ 笔刷钮未独占高亮";
+            }
+            if (string.Equals(brush_echo.Text, "圆 ｜ 半径 2", System.StringComparison.Ordinal) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 圆2回显不符 ｜ " + brush_echo.Text;
+            }
+
+            // [段2] hover → 浮层格集 == 采样集（圆2）
+            brush.On_Mouse_Move(center_screen);
+            int[] expect_circle = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, ED_Map_Brush_Type.Circle_2, center_x, center_y, map.Size_X, map.Size_Y);
+            if (Same_Points(_brush_overlay.Get_Cells(), expect_circle) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 圆2预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Cell_Count() + " / 期望 " + expect_circle.Length;
+            }
+            else
+            {
+                preview_matches = preview_matches + 1;
+            }
+
+            // [段3] 换「矩形 3×5」→ 集随之换
+            rect_3_5_button.EmitSignal(BaseButton.SignalName.Pressed);
+            int[] expect_rect = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, ED_Map_Brush_Type.Rect_3_5, center_x, center_y, map.Size_X, map.Size_Y);
+            brush.On_Mouse_Move(center_screen);
+            if (Same_Points(_brush_overlay.Get_Cells(), expect_rect) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 矩形3×5预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Cell_Count() + " / 期望 " + expect_rect.Length;
+            }
+            else
+            {
+                preview_matches = preview_matches + 1;
+            }
+
+            // [段4] 贴边（0,0）→ 出图点跳过与采样集一致
+            Vector2 corner_screen = _world.Get_Screen_Position(_world.Get_World_Of_Cell(0, 0));
+            brush.On_Mouse_Move(corner_screen);
+            int[] expect_corner = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, ED_Map_Brush_Type.Rect_3_5, 0, 0, map.Size_X, map.Size_Y);
+            if (expect_corner.Length >= expect_rect.Length)
+            {
+                pass = false;
+                detail = detail + " ｜ 贴边负例不成立（图内命中未缩水）";
+            }
+            else if (Same_Points(_brush_overlay.Get_Cells(), expect_corner) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 贴边预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Cell_Count() + " / 期望 " + expect_corner.Length;
+            }
+            else
+            {
+                preview_matches = preview_matches + 1;
+            }
+
+            // [段5] 切回单点 → 单格
+            point_button.EmitSignal(BaseButton.SignalName.Pressed);
+            brush.On_Mouse_Move(center_screen);
+            int[] expect_point = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, ED_Map_Brush_Type.Point, center_x, center_y, map.Size_X, map.Size_Y);
+            if (Same_Points(_brush_overlay.Get_Cells(), expect_point) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 切回单点后预览未回单格";
+            }
+            else
+            {
+                preview_matches = preview_matches + 1;
+            }
+
+            On_Mode_Selected("entity_change");
+            GD.Print("editor_smoke_brush_preview ｜ 钮 16 ｜ 预览集一致 " + preview_matches + "/4 ｜ "
+                + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 格索引序列逐位相等——冒烟做集合级比对用（两侧均为行主序数组）。
+        /// </summary>
+        /// <param name="left">数组一。</param>
+        /// <param name="right">数组二。</param>
+        /// <returns>长度与逐位均相等返回 true。</returns>
+        private static bool Same_Points(int[] left, int[] right)
+        {
+            if (left.Length != right.Length)
+            {
+                return false;
+            }
+            for (int i = 0; i < left.Length; i = i + 1)
+            {
+                if (left[i] != right[i])
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        /// <summary>
+        /// 冒烟·笔刷落盘段（K124 / K128）——一笔 → 地形写面 → 落盘 → 重装 → 视口重建；
+        /// 编辑态关 · 非地形层 · 图外三面拒绝且不落盘；N 笔 → 落盘 N 次；笔刷类型一击 → 采样集全写。
         /// 跑在临时副本上（仓库 Data/ 不写入）。
         /// </summary>
         /// <param name="detail">失败明细累加。</param>
@@ -3169,7 +3321,7 @@ namespace Keel_Editor
                 detail = detail + " ｜ 落盘后重装读回不符";
             }
 
-            // [段5] 拖拽 N 笔 → 落盘 N 次
+            // [段5] 连续 N 笔 → 落盘 N 次（一次一笔）
             copy_edit.On_Stroke(center_x + 2, center_y);
             copy_edit.On_Stroke(center_x + 4, center_y);
             if (copy_edit.Get_Save_Count() != 3)
@@ -3178,12 +3330,74 @@ namespace Keel_Editor
                 detail = detail + " ｜ 落盘次数与笔数不符 ｜ " + copy_edit.Get_Save_Count();
             }
 
+            // [段6] 笔刷类型一击（圆2）→ 采样集全写 + 一次落盘（K128）
+            copy_prop.Set_Brush_Type(ED_Map_Brush_Type.Circle_2);
+            int shape_value = 1;
+            if (value == 1)
+            {
+                shape_value = 2;
+            }
+            copy_prop.Set_Value(shape_value);
+            int shape_x = center_x + 2;
+            int[] shape_points = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, ED_Map_Brush_Type.Circle_2, shape_x, center_y, copy_model.Size_X, copy_model.Size_Y);
+            copy_edit.On_Stroke(shape_x, center_y);
+            if (copy_edit.Get_Save_Count() != 4)
+            {
+                pass = false;
+                detail = detail + " ｜ 笔刷形状一笔落盘次数不符 ｜ " + copy_edit.Get_Save_Count();
+            }
+            int shape_hit = 0;
+            for (int i = 0; i < shape_points.Length; i = i + 1)
+            {
+                int cell_x = shape_points[i] % copy_model.Size_X;
+                int cell_y = shape_points[i] / copy_model.Size_X;
+                if (copy_model.Get_Terrain(cell_x, cell_y) == shape_value)
+                {
+                    shape_hit = shape_hit + 1;
+                }
+            }
+            if (shape_points.Length != 13 || shape_hit != 13)
+            {
+                pass = false;
+                detail = detail + " ｜ 笔刷类型采样集未全写 ｜ " + shape_hit + "/" + shape_points.Length + " ｜ " + copy_edit.Get_Last_Message();
+            }
+            if (io.Read_Bytes(copy_map_path).LongLength != file_size_before)
+            {
+                pass = false;
+                detail = detail + " ｜ 形状笔后文件长度变化";
+            }
+            ED_Workspace shape_reloaded = ED_Workspace.Load_From(copy_dir);
+            if (shape_reloaded.Loaded == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 形状笔后重装失败 ｜ " + shape_reloaded.Last_Error;
+            }
+            else
+            {
+                int shape_readback = 0;
+                for (int i = 0; i < shape_points.Length; i = i + 1)
+                {
+                    int cell_x = shape_points[i] % copy_model.Size_X;
+                    int cell_y = shape_points[i] / copy_model.Size_X;
+                    if (shape_reloaded.Runtime.Map.Get_Terrain(cell_x, cell_y) == shape_value)
+                    {
+                        shape_readback = shape_readback + 1;
+                    }
+                }
+                if (shape_readback != shape_points.Length)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 形状笔重装读回不符 ｜ " + shape_readback + "/" + shape_points.Length;
+                }
+            }
+            copy_prop.Set_Brush_Type(ED_Map_Brush_Type.Point);
+
             _world.Rebuild_Map(live.Runtime.Map, ED_Map_Layer.Terrain);
             if (io.Directory_Exists(copy_dir) == true)
             {
                 io.Delete_Directory(copy_dir);
             }
-            GD.Print("editor_smoke_brush_apply ｜ 落盘 3 ｜ 拒绝 " + rejected + " ｜ 往返一致 ｜ "
+            GD.Print("editor_smoke_brush_apply ｜ 落盘 4 ｜ 拒绝 " + rejected + " ｜ 往返一致 ｜ 形状 13 ｜ "
                 + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }

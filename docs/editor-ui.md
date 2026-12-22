@@ -161,7 +161,7 @@
 | 实体编辑（`entity_change`） | 已实现 | 相机参数显示（焦点 / 距离 / 偏航 / 俯仰）与复位 |
 | RTS | **已实现（K86）** | 点选 + 框选（第一条 RTS 指令） |
 | 放置 | 预留（不实现） | 可放置实体 / 装饰类型列表 + 选中类型参数 |
-| 地形刷（`brush`） | **已实现（K113 模式登记 · K114 按键 · K123 属性层 + 值 · K124 一笔落盘）** | 属性层（三钮单选）· 值 · 笔刷形状与半径（逐阶段接） |
+| 地形刷（`brush`） | **已实现（K113 模式登记 · K114 按键 · K123 属性层 + 值 · K124 一笔落盘 · K126 形状求值 · K127 笔刷类型 16 钮 + 范围预览）** | 属性层（三钮单选）· 值 · 笔刷类型（16 钮 · `EDG_Mode_Prop_Brush`）· 回显 |
 | 区域 / 天气 | 预留（不实现） | —— |
 
 **加模式 = 注册表加一条，骨架不动。**
@@ -216,13 +216,13 @@
 
 | 手势 | 行为 |
 |:--|:--|
-| 左键单击 | 构造一笔（形状默认 `point`），执行并落盘 |
-| 左键拖拽 | 连续多笔，每笔一次落盘（松手不补写） |
+| 左键单击 | 一笔 = 按当前笔刷类型取采样集（`ED_Map_Brush.Get_Points`）逐点写地形 → 一次落盘（K128） |
+| 左键拖拽 | **不成笔**（K128 莎裁：不做拖拽连续 · 拖拽只刷新 hover 预览） |
 | 相机手势 | 右键平移 · Ctrl+右键旋转 · 中键拖拽缩放 · 滚轮缩放（全模式统一，见上） |
 
-- hover：**贴地格面高亮**（`EDG_View_Brush_Overlay`）——鼠标指向的**一格**即最小高亮格（半透明淡绿填充 + 亮绿边框，四角取顶点高度贴地）；形状 / 尺寸在其上展开（K126 起）——高亮集 == 刷出集（同一求值，不另算一份）；本期只接 `terrain` 格单位，通行子格 / 高度顶点同形入口后接
+- hover：**贴地格面高亮**（`EDG_View_Brush_Overlay`）——高亮集 = 当前笔刷类型（`EDG_Mode_Prop_Brush` 16 钮）在该层的采样集（`ED_Map_Brush.Get_Points` 同一次求值 · K127）——预览集 == 采样集；半透明淡绿填充 + 亮绿边框，四角取顶点高度贴地；本期只接 `terrain` 格单位，通行子格 / 高度顶点同形入口后接（非地形层仍单格高亮）
 - 刷后回显：视图重建（地形色 / 高度位移 / 阻挡格 debug），不另立绘制
-- 落盘粒度：**一次手势一次落盘**
+- 落盘粒度：**一次单击一次落盘**
 - 视口输入按模式键分派：`EDG_View_Input_Router` 按 `Input_Key` 取左键处理器（`EDG_View_Input_Entity_Change` / `EDG_View_Input_Rts` / 地形刷处理器）——未登记的 `Input_Key` 出声且不挂处理器
 
 **上缘模式条**（`EDG_View_Mode_Bar`）：按注册表列出全部模式，当前态高亮；切换即换「视口交互 + 功能窗」；**左右居中**——按内容宽度居中（锚点 0.5 · `grow_horizontal` 双向），不铺满视口宽。
@@ -344,6 +344,10 @@
 | 39 | 地图编辑控制器（K124） | `EDG_Map_Edit_Ctrl`（`Configure` / `Set_Enabled` / `Get_Enabled` / `Get_Last_Message` / `Get_Save_Count` / `On_Stroke`） | GUI |
 | 40 | 视口地图面重建（K124） | `EDG_World.Rebuild_Map(I_Map, ED_Map_Layer)` | GUI |
 | 41 | 笔刷落盘冒烟段（K124） | `Run_Smoke_Brush_Apply` · `editor_smoke_brush_apply` | GUI |
+| 42 | 笔刷形状求值（K126） | `ED_Map_Brush_Shape`（`Point` / `Circle` / `Rect`）· `ED_Map_Brush.Get_Points(layer, shape, center_x, center_y, half_size_x, half_size_y, size_x, size_y)` | Core |
+| 43 | 笔刷类型（K127） | `ED_Map_Brush_Type`（16 值）· `ED_Map_Brush.Get_Points(layer, type, center_x, center_y, size_x, size_y)` · `ED_Map_Prop.Get_Brush_Type` / `Set_Brush_Type` | Core |
+| 44 | 笔刷类型钮族（K127） | `EDG_Mode_Prop_Brush` · 16 钮 `EDG_Mode_Prop_Brush_Point` / `_Circle_1..8` / `_Rect_3_3` … `_Rect_7_7` · `EDG_Mode_Prop_Brush_Echo` | GUI（场景节点） |
+| 45 | 范围预览接线（K127） | `EDG_View_Input_Brush.Bind_Prop` · `EDG_View_Input_Router.Bind_Prop` · `EDG_View_Brush_Overlay.Get_Cells` · 冒烟段 `Run_Smoke_Brush_Preview` | GUI |
 
 **v1 沿用：** `EDG_Main`（根节点）· `EDG_Theme.tres` · `EDG_Font_UI.tres` · `EDG_Font_Content.tres` · `EDG_Colors` · `EDG_Region`（区域基类，v2 下仅页签与条带沿用）。
 

@@ -108,5 +108,16 @@ namespace Keel_Editor
         {
             return _cells.Length;
         }
+
+        /// <summary>
+        /// 当前高亮格集合——副本（冒烟做集合级比对：预览集 == 采样集 · K127）。
+        /// </summary>
+        /// <returns>行主序扁平格索引数组副本。</returns>
+        public int[] Get_Cells()
+        {
+            int[] copy = new int[_cells.Length];
+            Array.Copy(_cells, copy, _cells.Length);
+            return copy;
+        }
     }
 }

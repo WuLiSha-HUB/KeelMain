@@ -100,5 +100,22 @@ namespace Keel_Editor_Core.Tests
             Assert.Equal("terrain", prop.Get_Layer_Key(ED_Map_Layer.Terrain));
             Assert.Equal("height", prop.Get_Layer_Key(ED_Map_Layer.Height));
         }
+
+        /// <summary>
+        /// 笔刷类型——默认单点；可切 16 值；枚举外拒绝且不改原值。
+        /// </summary>
+        [Fact]
+        public void Brush_Type_Default_And_Set_Should_Work()
+        {
+            ED_Map_Prop prop = new ED_Map_Prop(3);
+            Assert.Equal(ED_Map_Brush_Type.Point, prop.Get_Brush_Type());
+            Assert.True(prop.Set_Brush_Type(ED_Map_Brush_Type.Circle_3));
+            Assert.Equal(ED_Map_Brush_Type.Circle_3, prop.Get_Brush_Type());
+            Assert.True(prop.Set_Brush_Type(ED_Map_Brush_Type.Rect_7_7));
+            Assert.Equal(ED_Map_Brush_Type.Rect_7_7, prop.Get_Brush_Type());
+            Assert.False(prop.Set_Brush_Type((ED_Map_Brush_Type)16));
+            Assert.False(prop.Set_Brush_Type((ED_Map_Brush_Type)(-1)));
+            Assert.Equal(ED_Map_Brush_Type.Rect_7_7, prop.Get_Brush_Type());
+        }
     }
 }

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using Godot;
+using Keel_Editor_Core;
 
 namespace Keel_Editor
 {
@@ -115,6 +116,19 @@ namespace Keel_Editor
         public EDG_View_Input_Handler? Get_Handler()
         {
             return _current;
+        }
+
+        /// <summary>
+        /// 绑定属性状态——转给地形刷处理器（hover 预览按笔刷类型求采样集 · K127）。
+        /// </summary>
+        /// <param name="prop">属性状态。</param>
+        public void Bind_Prop(ED_Map_Prop prop)
+        {
+            if (_handlers.ContainsKey("brush") == true)
+            {
+                EDG_View_Input_Brush brush = (EDG_View_Input_Brush)_handlers["brush"];
+                brush.Bind_Prop(prop);
+            }
         }
 
         /// <summary>
