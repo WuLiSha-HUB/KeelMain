@@ -385,6 +385,80 @@ namespace Keel_Editor_Core
             }
             return false;
         }
+        /// <summary>
+        /// 笔刷类型键——16 个类型各一小写稳定键（`point` · `circle_1`…`circle_8` · `rect_3_3`…`rect_7_7`）。
+        /// CLI 解析的唯一定名处（口径 → docs/editor.md §14.4 · K129）；未知值返回空串。
+        /// </summary>
+        /// <param name="type">笔刷类型。</param>
+        /// <returns>笔刷类型键；未知值返回空串。</returns>
+        public static string Get_Type_Key(ED_Map_Brush_Type type)
+        {
+            if (type == ED_Map_Brush_Type.Point)
+            {
+                return "point";
+            }
+            if (type == ED_Map_Brush_Type.Circle_1)
+            {
+                return "circle_1";
+            }
+            if (type == ED_Map_Brush_Type.Circle_2)
+            {
+                return "circle_2";
+            }
+            if (type == ED_Map_Brush_Type.Circle_3)
+            {
+                return "circle_3";
+            }
+            if (type == ED_Map_Brush_Type.Circle_4)
+            {
+                return "circle_4";
+            }
+            if (type == ED_Map_Brush_Type.Circle_5)
+            {
+                return "circle_5";
+            }
+            if (type == ED_Map_Brush_Type.Circle_6)
+            {
+                return "circle_6";
+            }
+            if (type == ED_Map_Brush_Type.Circle_7)
+            {
+                return "circle_7";
+            }
+            if (type == ED_Map_Brush_Type.Circle_8)
+            {
+                return "circle_8";
+            }
+            if (type == ED_Map_Brush_Type.Rect_3_3)
+            {
+                return "rect_3_3";
+            }
+            if (type == ED_Map_Brush_Type.Rect_3_5)
+            {
+                return "rect_3_5";
+            }
+            if (type == ED_Map_Brush_Type.Rect_5_3)
+            {
+                return "rect_5_3";
+            }
+            if (type == ED_Map_Brush_Type.Rect_5_5)
+            {
+                return "rect_5_5";
+            }
+            if (type == ED_Map_Brush_Type.Rect_3_7)
+            {
+                return "rect_3_7";
+            }
+            if (type == ED_Map_Brush_Type.Rect_7_3)
+            {
+                return "rect_7_3";
+            }
+            if (type == ED_Map_Brush_Type.Rect_7_7)
+            {
+                return "rect_7_7";
+            }
+            return string.Empty;
+        }
 
         /// <summary>
         /// 矩形尺寸白名单——半宽 / 半高取 1..3 的 7 组（不含 5×7 与 7×5）。

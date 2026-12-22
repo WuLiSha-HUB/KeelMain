@@ -6,7 +6,7 @@ namespace Keel_Editor_Cli
 {
     /// <summary>编辑器命令行入口——Agent 面薄壳，零 UI、零 Godot、零业务逻辑。
     /// 基本命令：`load`（装载三包出摘要）· `list`（按类别列类型）· `dump`（导出实体数据集标准格式全文）· `check`（十三条校验 + 内核调用门禁）。
-    /// 编辑命令：`save` · `place` / `remove` / `move`（装饰物）· `map-set`（地图原子笔，三写面 · K125）。
+    /// 编辑命令：`save` · `place` / `remove` / `move`（装饰物）· `map-set`（地图原子笔，三写面 · K125）· `map-brush`（笔刷落笔，三层 · K129）。
     /// 另有 `migrate-deco`（一次性迁移工具）。</summary>
     public static class EDC_Cli_Program
     {
@@ -25,6 +25,7 @@ namespace Keel_Editor_Cli
                 Console.WriteLine("      remove <实例序号> [数据目录]");
                 Console.WriteLine("      move <实例序号> <x> <y> <z> [数据目录]");
                 Console.WriteLine("      map-set <层> <x> <y> <值> [数据目录]（层取 pass | terrain | height）");
+                Console.WriteLine("      map-brush <层> <笔刷类型> <x> <y> <值> [数据目录]（层同上 · 类型 point / circle_1..8 / rect_3_3..7_7）");
                 return 0;
             }
             string command = args[0];
@@ -63,6 +64,10 @@ namespace Keel_Editor_Cli
             if (string.Equals(command, "map-set", StringComparison.Ordinal) == true)
             {
                 return Run_Map_Set(args);
+            }
+            if (string.Equals(command, "map-brush", StringComparison.Ordinal) == true)
+            {
+                return Run_Map_Brush(args);
             }
             if (string.Equals(command, "migrate-deco", StringComparison.Ordinal) == true)
             {
@@ -405,6 +410,127 @@ namespace Keel_Editor_Cli
                 return true;
             }
             layer = ED_Map_Layer.Terrain;
+            return false;
+        }
+        /// <summary>
+        /// 地图笔刷落笔——按笔刷类型取采样集（与 GUI 同一求值入口 `ED_Map_Brush.Get_Points`）→ 逐点走该层原子写面 → 写回落盘 → 重装回读（K129）。
+        /// </summary>
+        /// <param name="args">map-brush &lt;层&gt; &lt;笔刷类型&gt; &lt;x&gt; &lt;y&gt; &lt;值&gt; [数据目录]。 </param>
+        /// <returns>退出码——0 成功；1 写入 0 点或落盘失败；2 参数错。</returns>
+        private static int Run_Map_Brush(string[] args)
+        {
+            if (args.Length < 6)
+            {
+                Console.Error.WriteLine("用法：map-brush <层> <笔刷类型> <x> <y> <值> [数据目录]（层取 pass | terrain | height · 笔刷类型键取 point / circle_1..8 / rect_3_3..7_7）");
+                return 2;
+            }
+            int x;
+            int y;
+            int value;
+            if (Try_Parse_Int(args[3], out x) == false || Try_Parse_Int(args[4], out y) == false
+                || Try_Parse_Int(args[5], out value) == false)
+            {
+                Console.Error.WriteLine("参数须为整数：map-brush <层> <笔刷类型> <x> <y> <值> [数据目录]");
+                return 2;
+            }
+            ED_Map_Layer layer;
+            if (Try_Parse_Layer(args[1], out layer) == false)
+            {
+                Console.Error.WriteLine("未知层：" + args[1] + "（层取 pass | terrain | height）");
+                return 2;
+            }
+            ED_Map_Brush_Type brush_type;
+            if (Try_Parse_Brush_Type(args[2], out brush_type) == false)
+            {
+                Console.Error.WriteLine("未知笔刷类型：" + args[2] + "（取 point / circle_1..8 / rect_3_3..7_7）");
+                return 2;
+            }
+            ED_Workspace workspace = Load_Workspace(args.Length >= 7 ? args[6] : null);
+            if (workspace.Loaded == false)
+            {
+                Console.Error.WriteLine("装载未就绪：" + workspace.Last_Error);
+                return 1;
+            }
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(workspace.Runtime.Map);
+            int[] points = ED_Map_Brush.Get_Points(layer, brush_type, x, y, model.Size_X, model.Size_Y);
+            if (points.Length == 0)
+            {
+                Console.Error.WriteLine("map-brush 拒绝 ｜ 中心 (" + x + "," + y + ") 图外或笔刷类型无效");
+                return 1;
+            }
+            int stride;
+            if (layer == ED_Map_Layer.Pass)
+            {
+                stride = model.Size_X * I_Map.Sub_Per_Cell;
+            }
+            else if (layer == ED_Map_Layer.Terrain)
+            {
+                stride = model.Size_X;
+            }
+            else
+            {
+                stride = model.Size_X + 1;
+            }
+            int written = 0;
+            for (int i = 0; i < points.Length; i = i + 1)
+            {
+                int px = points[i] % stride;
+                int py = points[i] / stride;
+                ED_Map_Edit_Result edited;
+                if (layer == ED_Map_Layer.Pass)
+                {
+                    edited = model.Set_Pass_Level(px, py, (Pass_Level)value);
+                }
+                else if (layer == ED_Map_Layer.Terrain)
+                {
+                    edited = model.Set_Terrain(px, py, value);
+                }
+                else
+                {
+                    edited = model.Set_Vertex_Height(px, py, value);
+                }
+                if (edited == ED_Map_Edit_Result.Edit_OK)
+                {
+                    written = written + 1;
+                }
+            }
+            if (written == 0)
+            {
+                Console.Error.WriteLine("map-brush 拒绝 ｜ " + model.Last_Error);
+                return 1;
+            }
+            string path = Data_Path(workspace, ED_Data_Locator.Map_File_Name);
+            string summary;
+            string error;
+            ED_Map_Edit_Result saved = ED_Map_Writer.Write(model, path, workspace.Runtime.File_IO, out summary, out error);
+            if (saved != ED_Map_Edit_Result.Save_OK)
+            {
+                Console.Error.WriteLine("map-brush 落盘失败 ｜ " + error);
+                return 1;
+            }
+            Console.WriteLine("地图已写入 ｜ 层 " + args[1] + " ｜ 笔刷 " + args[2] + " ｜ 中心 (" + x + "," + y + ") ｜ 点 " + written
+                + " ｜ 值 " + value + " ｜ 拒绝 " + model.Reject_Count + " ｜ 钳制 " + model.Clamp_Count + " ｜ " + summary);
+            return 0;
+        }
+        /// <summary>
+        /// 解析笔刷类型键——键串由 `ED_Map_Brush.Get_Type_Key` 单点定义，不在此复述。
+        /// </summary>
+        /// <param name="key">笔刷类型键（point / circle_1..8 / rect_3_3..7_7）。</param>
+        /// <param name="type">解析结果。</param>
+        /// <returns>16 个类型之内返回 true。</returns>
+        private static bool Try_Parse_Brush_Type(string key, out ED_Map_Brush_Type type)
+        {
+            int brush_max = (int)ED_Map_Brush_Type.Rect_7_7;
+            for (int code = 0; code <= brush_max; code = code + 1)
+            {
+                ED_Map_Brush_Type candidate = (ED_Map_Brush_Type)code;
+                if (string.Equals(key, ED_Map_Brush.Get_Type_Key(candidate), StringComparison.Ordinal) == true)
+                {
+                    type = candidate;
+                    return true;
+                }
+            }
+            type = ED_Map_Brush_Type.Point;
             return false;
         }
         /// <summary>

@@ -98,7 +98,7 @@ Keel/
 | 格点拾取 · 镜头 · 类型面板 | ✗ | ✓ |
 | debug 几何可视化 | ✗（出参数不出画面） | ✓ |
 
-**CLI 九命令：**
+**CLI 十命令：**
 
 | 命令 | 作用 | 退出码 |
 |:--|:--|:--|
@@ -111,8 +111,9 @@ Keel/
 | `remove` | 删除实例 `remove <序号> [目录]`——只写装饰物 | 同上 |
 | `move` | 移动实例 `move <序号> <x> <y> <z> [目录]`——只写装饰物 | 同上 |
 | `map-set` | 地图原子笔 `map-set <层> <x> <y> <值> [目录]`——层取 `pass`（子格，0..3）· `terrain`（格，0..Terrain_Count）· `height`（格点，千分位定点）；经 `ED_Map_Writer` 落盘 + 重装回读；回执给 层 / 点 / 值 / 拒绝数 / 钳制数 + 保存摘要 | 0 成功 · 拒绝或落盘失败 1 · 参数错 2 |
+| `map-brush` | 地图笔刷落笔 `map-brush <层> <笔刷类型> <x> <y> <值> [目录]`——层同上 · 笔刷类型取 `ED_Map_Brush.Get_Type_Key` 的 16 键（`point` · `circle_1..8` · `rect_3_3..7_7`）；采样集走与 GUI 同一个 `ED_Map_Brush.Get_Points` → 逐点走该层原子写面 → 落盘；回执给 层 / 笔刷 / 中心 / 点数 / 值 / 拒绝数 / 钳制数 + 保存摘要 | 0 成功 · 写入 0 点或落盘失败 1 · 参数错 2 |
 
-> **编辑命令的落盘语义：** `place` / `remove` / `move` 是**单步即落盘**（进程短命、无跨命令内存态）；三者只影响实例表，故只重写装饰物——实体数据集不动，天然规避中间态。`save` 是唯一会同时重写两份的入口，它带备份与回滚。`map-set` 只写地图一份，一次调用 = 一次落盘（阶段 2 · K125）。
+> **编辑命令的落盘语义：** `place` / `remove` / `move` 是**单步即落盘**（进程短命、无跨命令内存态）；三者只影响实例表，故只重写装饰物——实体数据集不动，天然规避中间态。`save` 是唯一会同时重写两份的入口，它带备份与回滚。`map-set` 只写地图一份，一次调用 = 一次落盘（阶段 2 · K125）；`map-brush` 同此（阶段 3 · K129）——把一笔的采样集逐点写入后落盘一次。
 
 **`dump` 的时点（对齐工程既有语义）：** 工程内 `dump` 恒指「把整体内存态导成一份可供外部消费的文本」——探针 `Dump_All`（帧内取证）· `TG_Dump.Write_Pack`（运行终态比对）。E1 无内核（§三），导出物与输入文件逐行同形，**E1 阶段无消费点**；本命令按 **E2 保存出口预置**——E2 的编辑结果住 Core 内存，那时 dump 才是「内存态 → 文本 → 落盘」的保存面。E1 验收（§九）不含本命令。
 
@@ -380,6 +381,7 @@ E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2
 - 求值入口（形状面）：`ED_Map_Brush.Get_Points(layer, shape, center_x, center_y, half_size_x, half_size_y, size_x, size_y)` → `int[]`（中心图外 / 尺寸不在名单内 / 未知层或形状 → 空数组）
 - **笔刷类型 = 16 个独立类型**（2026-12-22 定 · K127）：`ED_Map_Brush_Type` —— `Point` · `Circle_1`…`Circle_8` · `Rect_3_3` · `Rect_3_5` · `Rect_5_3` · `Rect_5_5` · `Rect_3_7` · `Rect_7_3` · `Rect_7_7`（矩形名先宽后高；不走长宽参数推断）
 - 求值入口（类型面 · 界面用）：`ED_Map_Brush.Get_Points(layer, type, center_x, center_y, size_x, size_y)` → `int[]` —— 类型解析成形状 + 半尺寸后走形状面（类型表是唯一口径）
+- 类型键：`ED_Map_Brush.Get_Type_Key(type)` → `string` —— 16 个小写稳定键（`point` · `circle_1`…`circle_8` · `rect_3_3`…`rect_7_7`），未知值返回空串；CLI `map-brush` 的解析唯一定名处（K129）
 - 当前笔刷类型住 `ED_Map_Prop`（`Get_Brush_Type` / `Set_Brush_Type`，默认 `Point`）——与属性层 / 值同位
 - GUI 拖拽 = 连续多笔，每笔独立落盘（§14.6）
 
@@ -394,6 +396,7 @@ E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2
 | 划线 | 路径 → 采样点序列 → 沿用笔刷 | 调用方指定层 |
 
 - 行为一次执行 = 一次落盘；行为参数命名与取值在阶段 4 过命名闸门
+- 行为接口（K131，已确认 2026-12-22）：`ED_Map_Op`（`Get_Type` / `Get_Key` / `Apply(ED_Map_Edit_Model, ED_Map_Op_Args)` → `ED_Map_Edit_Result`）· `ED_Map_Op_Type`（`Flatten` / `Cliff` / `Line`）· `ED_Map_Point`（`X` / `Y`）· `ED_Map_Op_Args`（`Layer` / `Brush_Type` / `Center_X` / `Center_Y` / `Value` / `Path`）· `ED_Map_Op_Registry`（`Get_Type_Key` / `Get(key)`）· 行为键 `flatten` / `cliff` / `line`。三型实现体归 K132 / K133 / K134——当前 `Apply` 一律占位拒
 
 ### 14.6 落盘粒度与工序
 
@@ -413,6 +416,8 @@ E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2
 | 6 | 一次手势一次落盘：拖拽 N 笔 → 落盘 N 次 | 合并或多次即红 |
 
 > 实跑入口（阶段 2 · K125）：`pwsh tools/run-editor-e4-check.ps1`——CLI 面六判据（在系统临时目录的副本上跑，仓库 `Data/` 不写入）；GUI 面一笔落盘由 `--editor-smoke` 的 `editor_smoke_brush_apply` 段承担（`tools/run-editor-smoke.ps1`），两入口走同一写面（`ED_Map_Edit_Model` + `ED_Map_Writer`）。
+>
+> 阶段 3 判据（K130，同脚本 `stage3` 副本 · 摘要行 `editor_e4_stage3`）——**采样边界 + 负例**：采样同集（terrain `circle_2` 中心 → 13 点逐点读回 == 目标值、环外邻点不动；公式与 GUI 同源 `ED_Map_Brush.Get_Points`）· 确定性（同命令同哈希）· 出界跳过（贴角 `circle_2` (0,0) → 6 点）· 合法边界（terrain 角 `(Size_X-1, Size_Y-1)` `rect_3_3` → 4 点 · pass 最大子格 `point` → 1 点 · height 角顶点 `(Size_X, Size_Y)` `circle_1` → 3 点，含边界）· 拒绝面（中心图外 / 顶点图外 / 值域外全拒 退 1 出声且哈希不变 · 未知笔刷类型 / 参数不足 退 2）· 内建比对器负例。负例对照实跑：`Get_Points` 圆形判由 `>` 改 `>=` → 4 条转红 · exit 1 → 复原后全绿。
 
 ### 14.8 阶段（四阶段）
 
@@ -438,4 +443,5 @@ E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2
 | 模式键 / 显示名 | `brush` / 「地形刷」 | Core（已确认 2026-12-21 · K113） |
 | hover 高亮浮层 | `EDG_View_Brush_Overlay` | GUI（已确认 2026-12-21） |
 | 视口输入分派 | `EDG_View_Input_Router` | GUI（已确认 2026-12-21；处理器件 `EDG_View_Input_Handler` / `_Entity_Change` / `_Rts` → `editor-ui.md` §十） |
-| CLI 命令 | `map-set` · `map-brush` · `map-op` | Cli（`map-set` 已确认 2026-12-22 · K125：`map-set <层> <x> <y> <值> [数据目录]`，层键取 `ED_Map_Prop.Get_Layer_Key` 的 `pass` / `terrain` / `height`；`map-brush` / `map-op` 待阶段 3 / 4） |
+| CLI 命令 | `map-set` · `map-brush` · `map-op` | Cli（`map-set` 已确认 2026-12-22 · K125：`map-set <层> <x> <y> <值> [数据目录]`，层键取 `ED_Map_Prop.Get_Layer_Key` 的 `pass` / `terrain` / `height` · `map-brush` 已确认 2026-12-22 · K129：`map-brush <层> <笔刷类型> <x> <y> <值> [数据目录]`，类型键取 `ED_Map_Brush.Get_Type_Key` 的 16 键，退出码 0 / 1 / 2 · `map-op` 待阶段 4） |
+| 行为接口（K131） | `ED_Map_Op`（`Get_Type` / `Get_Key` / `Apply(ED_Map_Edit_Model, ED_Map_Op_Args)` → `ED_Map_Edit_Result`）· `ED_Map_Op_Type`（`Flatten` / `Cliff` / `Line`）· `ED_Map_Point`（`X` / `Y`）· `ED_Map_Op_Args`（`Layer` / `Brush_Type` / `Center_X` / `Center_Y` / `Value` / `Path`）· `ED_Map_Op_Registry`（`Get_Type_Key` / `Get(key)`）· 行为键 `flatten` · `cliff` · `line` · 测试 `ED_Map_Op_Tests` | Core（已确认 2026-12-22 · K131） |

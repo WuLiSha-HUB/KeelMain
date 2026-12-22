@@ -180,5 +180,27 @@ namespace Keel_Editor_Core.Tests
             Assert.Empty(ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, (ED_Map_Brush_Type)16, 30, 30, 64, 64));
             Assert.Empty(ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, (ED_Map_Brush_Type)(-1), 30, 30, 64, 64));
         }
+        /// <summary>
+        /// 笔刷类型键——16 个类型各一小写键（= 枚举名小写）、两两不重复；枚举外值（16 / -1）返回空串（K129）。
+        /// </summary>
+        [Fact]
+        public void Type_Keys_Should_Cover_Sixteen_Types()
+        {
+            System.Collections.Generic.HashSet<string> keys = new System.Collections.Generic.HashSet<string>();
+            for (int code = 0; code <= 15; code = code + 1)
+            {
+                ED_Map_Brush_Type type = (ED_Map_Brush_Type)code;
+                string key = ED_Map_Brush.Get_Type_Key(type);
+                Assert.Equal(type.ToString().ToLowerInvariant(), key);
+                Assert.True(keys.Add(key), "类型键重复：" + key);
+            }
+            Assert.Equal("point", ED_Map_Brush.Get_Type_Key(ED_Map_Brush_Type.Point));
+            Assert.Equal("circle_1", ED_Map_Brush.Get_Type_Key(ED_Map_Brush_Type.Circle_1));
+            Assert.Equal("circle_8", ED_Map_Brush.Get_Type_Key(ED_Map_Brush_Type.Circle_8));
+            Assert.Equal("rect_3_3", ED_Map_Brush.Get_Type_Key(ED_Map_Brush_Type.Rect_3_3));
+            Assert.Equal("rect_7_7", ED_Map_Brush.Get_Type_Key(ED_Map_Brush_Type.Rect_7_7));
+            Assert.Equal(string.Empty, ED_Map_Brush.Get_Type_Key((ED_Map_Brush_Type)16));
+            Assert.Equal(string.Empty, ED_Map_Brush.Get_Type_Key((ED_Map_Brush_Type)(-1)));
+        }
     }
 }

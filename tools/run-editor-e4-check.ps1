@@ -1,4 +1,4 @@
-﻿# run-editor-e4-check.ps1 — 编辑器 E4 地形编辑验收判据实跑（阶段 2 · K125）
+﻿# run-editor-e4-check.ps1 — 编辑器 E4 地形编辑验收判据实跑（阶段 2 · K125 · 阶段 3 · K130）
 #
 # 用法（任意目录）：
 #   pwsh tools/run-editor-e4-check.ps1 [-Configuration Debug]
@@ -13,8 +13,16 @@
 #   判据 6 一次调用一次落盘 —— 连续 3 次调用 → 每次字节均变
 #   退出码面 —— 参数不足 / 未知层退 2 · 成功退 0
 #
+# 阶段 3（K130）· CLI `map-brush` 采样边界 + 负例（在 `stage3` 新副本上跑）：
+#   采样同集 —— terrain circle_2 中心 → 13 点逐点读回 == 目标值、环外邻点不动（公式与 GUI 同源 Get_Points）
+#   确定性 —— 同命令两次字节相同
+#   出界跳过 —— 贴角 circle_2 (0,0) → 6 点（展开出图不计数不报错）
+#   合法边界 —— terrain 角 (Size_X-1, Size_Y-1) rect_3_3 → 4 点 · pass 最大子格 point → 1 点 · height 角顶点 (Size_X, Size_Y) circle_1 → 3 点
+#   拒绝面 —— 中心图外 / 顶点图外 / 值域外全拒 各退 1 出声且哈希不变 · 未知笔刷类型 / 参数不足退 2
+#
 # GUI 侧一笔落盘由 `--editor-smoke` 的 `editor_smoke_brush_apply` 段承担（同一写面 · 同源）——
-# 本脚本只跑 CLI 面；GUI 面 → tools/run-editor-smoke.ps1。
+# 本脚本只跑 CLI 面；GUI 面 → tools/run-editor-smoke.ps1。阶段 3 的「同一笔 GUI 与 CLI 同集」由两侧共用
+# `ED_Map_Brush.Get_Points` 承载：GUI 冒烟断言 circle_2 写 13 点，本脚本按同一图谱自行枚举 13 点逐点对照。
 #
 # 🔴 全部动作在系统临时目录的副本上做——仓库 `Data/` 只读，不写入。
 # 工作副本（`$env:TEMP\keel_e4_<时间戳>`）跑完保留供复查；确认后可手动清理。
@@ -400,6 +408,154 @@ else {
     Ok "一次调用一次落盘 ｜ 3 次调用 3 次字节变化"
 }
 
+# ==== 阶段 3 · 笔刷（K129）采样边界 + 负例 ====
+$work3 = Join-Path $work_root "stage3"
+Copy_Data $work3
+$map3_file = Join-Path $work3 "map_base.bin"
+$m3_0 = Read_Map_Layout $map3_file
+$s3x = $m3_0.Size_X
+$s3y = $m3_0.Size_Y
+
+# ---- 采样同集 · terrain circle_2 中心 → 13 点（公式与 GUI 同源 Get_Points） ----
+$c3x = [int]($s3x / 2)
+$c3y = [int]($s3y / 2)
+$v3 = 1
+if ((Get_Terrain_Value $m3_0 $c3x $c3y) -eq 1) { $v3 = 2 }
+$b3 = Invoke_Cli $work3 @("map-brush", "terrain", "circle_2", $c3x.ToString(), $c3y.ToString(), $v3.ToString())
+if ($b3.Code -ne 0) {
+    Fail "map-brush terrain circle_2 退出码 $($b3.Code) ｜ $($b3.Text)"
+}
+elseif ($b3.Text.Contains("点 13") -eq $false) {
+    Fail "map-brush terrain circle_2 点数不符（期望 点 13）｜ $($b3.Text)"
+}
+else {
+    Ok "map-brush terrain circle_2 退 0 ｜ 点 13"
+}
+$m3_1 = Read_Map_Layout $map3_file
+$ring_bad = 0
+$ring_in = 0
+for ($dy = -3; $dy -le 3; $dy = $dy + 1) {
+    for ($dx = -3; $dx -le 3; $dx = $dx + 1) {
+        $cur = Get_Terrain_Value $m3_1 ($c3x + $dx) ($c3y + $dy)
+        $old = Get_Terrain_Value $m3_0 ($c3x + $dx) ($c3y + $dy)
+        if (($dx * $dx + $dy * $dy) -le 4) {
+            $ring_in = $ring_in + 1
+            if ($cur -ne $v3) { $ring_bad = $ring_bad + 1 }
+        }
+        elseif ($cur -ne $old) { $ring_bad = $ring_bad + 1 }
+    }
+}
+if ($ring_bad -ne 0 -or $ring_in -ne 13) {
+    Fail "笔刷采样集与圆半径 2 图谱不符：环内 $ring_in（期望 13）｜ 不符 $ring_bad"
+}
+else {
+    Ok "笔刷采样集 == 圆半径 2 图谱 ｜ 13 点全写 · 环外邻点不动"
+}
+
+# ---- 采样集确定性 · 同命令两次字节相同 ----
+$bh_a = Get_File_Hash $map3_file
+$b3_repeat = Invoke_Cli $work3 @("map-brush", "terrain", "circle_2", $c3x.ToString(), $c3y.ToString(), $v3.ToString())
+$bh_b = Get_File_Hash $map3_file
+if ($b3_repeat.Code -ne 0 -or $bh_a -ne $bh_b) {
+    Fail "笔刷同命令两次字节不同（退 $($b3_repeat.Code)）"
+}
+else {
+    Ok "笔刷采样集确定性 ｜ 同命令同哈希"
+}
+
+# ---- 出界跳过 · 贴角 circle_2 (0,0) → 6 点 ----
+$m3_2 = Read_Map_Layout $map3_file
+$b3_edge = Invoke_Cli $work3 @("map-brush", "terrain", "circle_2", "0", "0", "0")
+$m3_3 = Read_Map_Layout $map3_file
+$edge_bad = 0
+$edge_in = 0
+for ($dy = 0; $dy -le 2; $dy = $dy + 1) {
+    for ($dx = 0; $dx -le 2; $dx = $dx + 1) {
+        $cur = Get_Terrain_Value $m3_3 $dx $dy
+        if (($dx * $dx + $dy * $dy) -le 4) {
+            $edge_in = $edge_in + 1
+            if ($cur -ne 0) { $edge_bad = $edge_bad + 1 }
+        }
+        elseif ($cur -ne (Get_Terrain_Value $m3_2 $dx $dy)) { $edge_bad = $edge_bad + 1 }
+    }
+}
+if ($b3_edge.Code -ne 0 -or $b3_edge.Text.Contains("点 6") -eq $false -or $edge_in -ne 6 -or $edge_bad -ne 0) {
+    Fail "贴角 circle_2 出界跳过不符 ｜ 退 $($b3_edge.Code) ｜ 环内 $edge_in（期望 6）｜ 不符 $edge_bad ｜ $($b3_edge.Text)"
+}
+else {
+    Ok "贴角 circle_2 → 6 点（出界跳过 · 不计数不报错）"
+}
+
+# ---- 合法边界 · 三层最大下标含边界 ----
+$b3_corner = Invoke_Cli $work3 @("map-brush", "terrain", "rect_3_3", ($s3x - 1).ToString(), ($s3y - 1).ToString(), "0")
+if ($b3_corner.Code -ne 0 -or $b3_corner.Text.Contains("点 4") -eq $false) {
+    Fail "terrain 角 (Size_X-1, Size_Y-1) rect_3_3 不符（期望 点 4）｜ $($b3_corner.Text)"
+}
+else {
+    Ok "terrain 最大下标合法 ｜ rect_3_3 → 4 点"
+}
+$pass3_x = $s3x * 4 - 1
+$pass3_y = $s3y * 4 - 1
+$pv3 = 3
+$b3_pass = Invoke_Cli $work3 @("map-brush", "pass", "point", $pass3_x.ToString(), $pass3_y.ToString(), $pv3.ToString())
+$m3_4 = Read_Map_Layout $map3_file
+if ($b3_pass.Code -ne 0 -or $b3_pass.Text.Contains("点 1") -eq $false -or (Get_Pass_Value $m3_4 $pass3_x $pass3_y) -ne $pv3) {
+    Fail "pass 最大子格 ($pass3_x,$pass3_y) point 不符（读回 $(Get_Pass_Value $m3_4 $pass3_x $pass3_y)）｜ $($b3_pass.Text)"
+}
+else {
+    Ok "pass 最大子格合法 ｜ point → 1 点 ｜ 读回 $pv3"
+}
+$hv3 = 1000
+$b3_h = Invoke_Cli $work3 @("map-brush", "height", "circle_1", $s3x.ToString(), $s3y.ToString(), $hv3.ToString())
+$m3_5 = Read_Map_Layout $map3_file
+if ($b3_h.Code -ne 0 -or $b3_h.Text.Contains("点 3") -eq $false -or (Get_Height_Value $m3_5 $s3x $s3y) -ne $hv3) {
+    Fail "height 角顶点 ($s3x,$s3y) circle_1 不符（期望 点 3 · 读回 $(Get_Height_Value $m3_5 $s3x $s3y)）｜ $($b3_h.Text)"
+}
+else {
+    Ok "height 最大顶点合法（含边界）｜ circle_1 → 3 点 ｜ 读回 $hv3"
+}
+
+# ---- 拒绝面 · 中心图外 / 顶点图外 / 值域外全拒 / 类型非法 / 参数错 ----
+$bh_before_reject = Get_File_Hash $map3_file
+$b3_out = Invoke_Cli $work3 @("map-brush", "terrain", "circle_2", $s3x.ToString(), "0", "1")
+$bh_after_reject = Get_File_Hash $map3_file
+if ($b3_out.Code -ne 1 -or $b3_out.Text.Contains("拒绝") -eq $false -or $bh_before_reject -ne $bh_after_reject) {
+    Fail "笔刷中心图外未拒：退 $($b3_out.Code) ｜ $($b3_out.Text)"
+}
+else {
+    Ok "中心图外拒绝 ｜ 退 1 ｜ 出声 ｜ 哈希不变"
+}
+$b3_out2 = Invoke_Cli $work3 @("map-brush", "height", "point", ($s3x + 1).ToString(), "0", "0")
+$bh_after_reject2 = Get_File_Hash $map3_file
+if ($b3_out2.Code -ne 1 -or $b3_out2.Text.Contains("拒绝") -eq $false -or $bh_after_reject2 -ne $bh_before_reject) {
+    Fail "height 顶点图外未拒：退 $($b3_out2.Code) ｜ $($b3_out2.Text)"
+}
+else {
+    Ok "顶点图外拒绝（Size_X+1 越界）｜ 退 1 ｜ 哈希不变"
+}
+$b3_range = Invoke_Cli $work3 @("map-brush", "pass", "point", "1", "1", "9")
+$bh_after_range = Get_File_Hash $map3_file
+if ($b3_range.Code -ne 1 -or $b3_range.Text.Contains("拒绝") -eq $false -or $bh_after_range -ne $bh_before_reject) {
+    Fail "值域外全部被拒时未退 1：退 $($b3_range.Code) ｜ $($b3_range.Text)"
+}
+else {
+    Ok "值域外全拒 ｜ 退 1 ｜ 出声 ｜ 哈希不变"
+}
+$b3_type = Invoke_Cli $work3 @("map-brush", "terrain", "circle_9", "10", "10", "1")
+if ($b3_type.Code -ne 2) {
+    Fail "未知笔刷类型退出码 $($b3_type.Code)（期望 2）"
+}
+else {
+    Ok "未知笔刷类型退 2"
+}
+$b3_short = Invoke_Cli $work3 @("map-brush", "terrain", "point")
+if ($b3_short.Code -ne 2) {
+    Fail "map-brush 参数不足退出码 $($b3_short.Code)（期望 2）"
+}
+else {
+    Ok "map-brush 参数不足退 2"
+}
+
 # ---- 内建负例：比对器可红（改 1 字节须检出 1 处） ----
 $flipped = [byte[]]$map0.Bytes.Clone()
 $flipped[$map0.Body] = $flipped[$map0.Body] -bxor 0xFF
@@ -420,6 +576,7 @@ if ($failures.Count -gt 0) {
     }
 }
 Write-Output "editor_e4_stage2 ｜ 往返 3 ｜ 邻槽 3 ｜ 长度 ｜ 确定性 ｜ 越界拒绝 2 ｜ 钳制 1 ｜ 一次一落盘 3 ｜ $verdict ｜ 工作副本 $work_root"
+Write-Output "editor_e4_stage3 ｜ 采样同集 13 ｜ 确定性 ｜ 出界跳过 6 ｜ 合法边界 3 ｜ 拒绝 5 ｜ $verdict ｜ 工作副本 $work_root"
 
 if ($verdict -eq "PASS") {
     exit 0
