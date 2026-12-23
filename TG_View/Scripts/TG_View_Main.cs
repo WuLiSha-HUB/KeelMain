@@ -21,6 +21,16 @@ namespace TG_View
         private Label _frame_label = null!;
 
         /// <summary>
+        /// 底色遮罩——3D ACT 态时隐藏，避免不透明 2D 层盖住 3D 画面。
+        /// </summary>
+        private ColorRect _backdrop = null!;
+
+        /// <summary>
+        /// 3D ACT 画面——线框视图。
+        /// </summary>
+        private TG_View_Act_World _act_world = null!;
+
+        /// <summary>
         /// 退出按钮（常驻右下）。
         /// </summary>
         private Button _quit_button = null!;
@@ -39,6 +49,11 @@ namespace TG_View
         /// 返回主菜单按钮。
         /// </summary>
         private Button _back_button = null!;
+
+        /// <summary>
+        /// 进入 3D ACT 测试态按钮（列表页）。
+        /// </summary>
+        private Button _enter_act_button = null!;
 
         /// <summary>
         /// 主菜单面板。
@@ -171,7 +186,7 @@ namespace TG_View
         private bool _shot_mode;
 
         /// <summary>
-        /// 截图进度（0 未开始 / 1 主菜单已截 / 2 列表已截 / 3 全部完成）。
+        /// 截图进度（0 未开始 / 1 主菜单已截 / 2 列表已截 / 3 信息已截 / 4 ACT 已截）。
         /// </summary>
         private int _shot_step;
         /// <summary>
@@ -271,7 +286,7 @@ namespace TG_View
             if (_pushed_frame_count >= 395 && _smoke_enter_sent == false)
             {
                 _smoke_enter_sent = true;
-                _session.Stash_Intent(TG_Intent.Enter_Act);
+                _enter_act_button.EmitSignal(Button.SignalName.Pressed);
             }
             if (_pushed_frame_count >= 410 && _smoke_attack_sent == false)
             {
@@ -295,7 +310,7 @@ namespace TG_View
             if (_pushed_frame_count >= 545 && _smoke_reenter_sent == false)
             {
                 _smoke_reenter_sent = true;
-                _session.Stash_Intent(TG_Intent.Enter_Act);
+                _enter_act_button.EmitSignal(Button.SignalName.Pressed);
             }
             if (_pushed_frame_count >= 580 && _smoke_attack2_sent == false)
             {
@@ -330,6 +345,12 @@ namespace TG_View
             {
                 _shot_step = 3;
                 Save_Shot("shot_info.png");
+                return;
+            }
+            if (_shot_step == 3 && _pushed_frame_count >= 420)
+            {
+                _shot_step = 4;
+                Save_Shot("shot_act.png");
             }
         }
 
@@ -374,6 +395,8 @@ namespace TG_View
             _list_empty = GetNode<Label>("ListPanel/List_Empty");
             _info_label = GetNode<Label>("InfoLayer/InfoPanel/Info_Text");
             _frame_label = GetNode<Label>("FrameLabel");
+            _backdrop = GetNode<ColorRect>("Backdrop");
+            _act_world = GetNode<TG_View_Act_World>("ActWorld");
 
             _quit_button = GetNode<Button>("Btn_Quit");
             _quit_button.Pressed += On_Quit_Pressed;
@@ -383,6 +406,8 @@ namespace TG_View
             _info_button.Pressed += On_Open_Info_Pressed;
             _back_button = GetNode<Button>("ListPanel/Btn_Back");
             _back_button.Pressed += On_Back_Main_Pressed;
+            _enter_act_button = GetNode<Button>("ListPanel/Btn_Enter_Act");
+            _enter_act_button.Pressed += On_Enter_Act_Pressed;
 
             _item_labels = new Label[TG_Data_Ids.Item_Slot_Count];
             for (int i = 0; i < _item_labels.Length; i = i + 1)
@@ -407,6 +432,7 @@ namespace TG_View
             _frame_label.Text = Truncate(view, 720);
             TG_View_Frame_Reader reader = new TG_View_Frame_Reader(view);
             _quit_requested = reader.Get_Int("cats.cmd", "退出请求") == 1;
+            Refresh_Ui(reader);
             if (_smoke == true)
             {
                 string key = "main_menu=" + reader.Has_Section("state.main_menu").ToString()
@@ -418,7 +444,9 @@ namespace TG_View
                     + " hit=" + reader.Get_Int("state.3d_act", "命中数").ToString()
                     + " hp=" + reader.Get_Int("state.3d_act", "靶生命").ToString()
                     + " posx=" + reader.Get_Int("dogs.hero", "位置X").ToString()
-                    + " c3d=" + reader.Get_Int("collision.group", "组数").ToString();
+                    + " c3d=" + reader.Get_Int("collision.group", "组数").ToString()
+                    + " wire=" + _act_world.Get_Wire_Segment_Count().ToString()
+                    + " enter=" + _enter_act_button.IsVisibleInTree().ToString();
                 if (string.Equals(key, _smoke_key, System.StringComparison.Ordinal) == false)
                 {
                     _smoke_key = key;
@@ -430,7 +458,6 @@ namespace TG_View
                 _initial_view_printed = true;
                 GD.Print("[TG] 画面帧样例：\n" + view);
             }
-            Refresh_Ui(reader);
         }
         /// <summary>
         /// 按画面帧调整控件——显隐与内容全部由串决定，外观层只做解析与呈现。
@@ -441,10 +468,17 @@ namespace TG_View
             bool main_menu = reader.Has_Section("state.main_menu");
             bool test_list = reader.Has_Section("state.test_list");
             bool info = reader.Has_Section("modal.info");
+            bool act = reader.Has_Section("state.3d_act");
 
             _main_menu_panel.Visible = main_menu;
             _list_panel.Visible = test_list;
             _info_layer.Visible = info;
+            _backdrop.Visible = act == false;
+            _act_world.Set_Active(act);
+            if (act == true)
+            {
+                _act_world.Refresh_World(reader);
+            }
 
             if (test_list == true)
             {
@@ -524,6 +558,14 @@ namespace TG_View
         private void On_Back_Main_Pressed()
         {
             _session.Stash_Intent(TG_Intent.Back_Main);
+        }
+
+        /// <summary>
+        /// 进入 3D ACT 测试态按钮（列表页）。
+        /// </summary>
+        private void On_Enter_Act_Pressed()
+        {
+            _session.Stash_Intent(TG_Intent.Enter_Act);
         }
         /// <summary>
         /// 关闭——门面停泵并关闭内核，随后退进程。

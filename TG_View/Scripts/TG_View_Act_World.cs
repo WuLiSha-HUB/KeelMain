@@ -1,0 +1,444 @@
+﻿using System.Collections.Generic;
+using System.Globalization;
+using Godot;
+
+namespace TG_View
+{
+    /// <summary>
+    /// 3D ACT 画面——把画面帧 #collision.group 段的世界几何画成 ImmediateMesh 线框（零资产）。
+    /// 只渲染不决策：组 / 球 / 胶囊全部来自画面帧；千分位定点 ÷1000 折成米；Keel(x,y,z) → Godot(x,z,y)。
+    /// </summary>
+    public partial class TG_View_Act_World : Node3D
+    {
+        /// <summary>
+        /// 千分位定点 → 引擎单位（米）的换算——Keel 坐标 ÷1000。
+        /// </summary>
+        private const float Fixed_Per_Unit = 1000.0f;
+
+        /// <summary>
+        /// 球线框圆的分段数。
+        /// </summary>
+        private const int Wire_Circle_Segments = 16;
+
+        /// <summary>
+        /// 胶囊母线条数。
+        /// </summary>
+        private const int Wire_Meridian_Count = 8;
+
+        /// <summary>
+        /// 相机位置（引擎单位 · 米）——固定机位，后续换越肩。
+        /// </summary>
+        private static readonly Vector3 Camera_Position = new Vector3(1.0f, 1.6f, 2.6f);
+
+        /// <summary>
+        /// 相机看向的目标点（引擎单位 · 米）。
+        /// </summary>
+        private static readonly Vector3 Camera_Target = new Vector3(1.0f, 0.3f, 0.0f);
+
+        /// <summary>
+        /// 组键 → 线框颜色（玩家冷色 · 攻击亮色 · 靶子暖色）。
+        /// </summary>
+        private static readonly Dictionary<string, Color> Group_Colors = new Dictionary<string, Color>(System.StringComparer.Ordinal)
+        {
+            { "hero", new Color(0.35f, 0.75f, 0.85f) },
+            { "attack", new Color(0.95f, 0.90f, 0.60f) },
+            { "target", new Color(0.90f, 0.45f, 0.30f) },
+        };
+
+        /// <summary>
+        /// 未登记组键的线框颜色。
+        /// </summary>
+        private static readonly Color Default_Color = new Color(0.7f, 0.7f, 0.7f);
+
+        /// <summary>
+        /// 相机节点——机位在 _Ready 里摆。
+        /// </summary>
+        private Camera3D _camera = null!;
+
+        /// <summary>
+        /// 线框网格节点。
+        /// </summary>
+        private MeshInstance3D _wire = null!;
+
+        /// <summary>
+        /// ImmediateMesh 线框本体——每次刷新整面重建。
+        /// </summary>
+        private ImmediateMesh _mesh = null!;
+
+        /// <summary>
+        /// 组键 → 线框材质（按需建，缓存复用）。
+        /// </summary>
+        private readonly Dictionary<string, StandardMaterial3D> _materials = new Dictionary<string, StandardMaterial3D>(System.StringComparer.Ordinal);
+
+        /// <summary>
+        /// 本次刷新建出的线段数——冒烟断言读它。
+        /// </summary>
+        private int _wire_segment_count;
+
+        /// <summary>
+        /// 一个球的世界几何（引擎单位）。
+        /// </summary>
+        private struct Act_Ball
+        {
+            /// <summary>球号（组内下标）。</summary>
+            public int Index;
+
+            /// <summary>球心（引擎坐标 · 米）。</summary>
+            public Vector3 Center;
+
+            /// <summary>半径（米）。</summary>
+            public float Radius;
+        }
+
+        /// <summary>
+        /// 一条胶囊关系（组内两球号）。
+        /// </summary>
+        private struct Act_Capsule
+        {
+            /// <summary>球号 A。</summary>
+            public int Ball_A;
+
+            /// <summary>球号 B。</summary>
+            public int Ball_B;
+        }
+
+        /// <summary>
+        /// 进入场景树：取节点、备好 ImmediateMesh、摆固定机位。
+        /// </summary>
+        public override void _Ready()
+        {
+            _camera = GetNode<Camera3D>("ActCamera");
+            _camera.Position = Camera_Position;
+            _camera.LookAt(Camera_Target, Vector3.Up);
+            _wire = GetNode<MeshInstance3D>("ActWire");
+            _mesh = new ImmediateMesh();
+            _wire.Mesh = _mesh;
+            Visible = false;
+        }
+
+        /// <summary>
+        /// 切换 3D 画面显隐——显隐由画面帧状态段派生。
+        /// </summary>
+        /// <param name="active">true = 显示 3D 画面。</param>
+        public void Set_Active(bool active)
+        {
+            Visible = active;
+        }
+
+        /// <summary>
+        /// 本次刷新建出的线段数——0 表示线框为空。
+        /// </summary>
+        /// <returns>线段数。</returns>
+        public int Get_Wire_Segment_Count()
+        {
+            return _wire_segment_count;
+        }
+
+        /// <summary>
+        /// 按画面帧的 #collision.group 段重画线框——组 / 球 / 胶囊全量重建。
+        /// </summary>
+        /// <param name="reader">画面帧解析器。</param>
+        public void Refresh_World(TG_View_Frame_Reader reader)
+        {
+            _mesh.ClearSurfaces();
+            _wire_segment_count = 0;
+            Dictionary<int, List<Act_Ball>> balls_by_slot = Parse_Balls(reader);
+            Dictionary<int, List<Act_Capsule>> capsules_by_slot = Parse_Capsules(reader);
+            string[] group_rows = reader.Get_Rows("collision.group", "组");
+            for (int i = 0; i < group_rows.Length; i = i + 1)
+            {
+                string[] fields = group_rows[i].Split('|');
+                if (fields.Length < 2)
+                {
+                    continue;
+                }
+                int slot = 0;
+                if (Try_Parse_Int(fields[0], out slot) == false)
+                {
+                    continue;
+                }
+                List<Act_Ball>? balls;
+                if (balls_by_slot.TryGetValue(slot, out balls) == false || balls == null)
+                {
+                    continue;
+                }
+                _mesh.SurfaceBegin(Mesh.PrimitiveType.Lines, Get_Material(fields[1]));
+                for (int b = 0; b < balls.Count; b = b + 1)
+                {
+                    Append_Ball(balls[b].Center, balls[b].Radius);
+                }
+                List<Act_Capsule>? capsules;
+                if (capsules_by_slot.TryGetValue(slot, out capsules) == true && capsules != null)
+                {
+                    for (int c = 0; c < capsules.Count; c = c + 1)
+                    {
+                        Act_Ball ball_a;
+                        Act_Ball ball_b;
+                        if (Try_Find_Ball(balls, capsules[c].Ball_A, out ball_a) == false)
+                        {
+                            continue;
+                        }
+                        if (Try_Find_Ball(balls, capsules[c].Ball_B, out ball_b) == false)
+                        {
+                            continue;
+                        }
+                        Append_Capsule(ball_a.Center, ball_a.Radius, ball_b.Center, ball_b.Radius);
+                    }
+                }
+                _mesh.SurfaceEnd();
+            }
+        }
+
+        /// <summary>
+        /// 解析「球」行——按组槽号归组。
+        /// </summary>
+        /// <param name="reader">画面帧解析器。</param>
+        /// <returns>组槽号 → 球表。</returns>
+        private static Dictionary<int, List<Act_Ball>> Parse_Balls(TG_View_Frame_Reader reader)
+        {
+            Dictionary<int, List<Act_Ball>> table = new Dictionary<int, List<Act_Ball>>();
+            string[] rows = reader.Get_Rows("collision.group", "球");
+            for (int i = 0; i < rows.Length; i = i + 1)
+            {
+                string[] fields = rows[i].Split('|');
+                if (fields.Length < 6)
+                {
+                    continue;
+                }
+                int slot = 0;
+                int index = 0;
+                long x = 0;
+                long y = 0;
+                long z = 0;
+                long radius = 0;
+                if (Try_Parse_Int(fields[0], out slot) == false)
+                {
+                    continue;
+                }
+                if (Try_Parse_Int(fields[1], out index) == false)
+                {
+                    continue;
+                }
+                if (Try_Parse_Long(fields[2], out x) == false)
+                {
+                    continue;
+                }
+                if (Try_Parse_Long(fields[3], out y) == false)
+                {
+                    continue;
+                }
+                if (Try_Parse_Long(fields[4], out z) == false)
+                {
+                    continue;
+                }
+                if (Try_Parse_Long(fields[5], out radius) == false)
+                {
+                    continue;
+                }
+                Act_Ball ball = new Act_Ball();
+                ball.Index = index;
+                ball.Center = To_Engine(x, y, z);
+                ball.Radius = radius / Fixed_Per_Unit;
+                List<Act_Ball>? list;
+                if (table.TryGetValue(slot, out list) == false || list == null)
+                {
+                    list = new List<Act_Ball>();
+                    table[slot] = list;
+                }
+                list.Add(ball);
+            }
+            return table;
+        }
+
+        /// <summary>
+        /// 解析「胶囊」行——按组槽号归组。
+        /// </summary>
+        /// <param name="reader">画面帧解析器。</param>
+        /// <returns>组槽号 → 胶囊关系表。</returns>
+        private static Dictionary<int, List<Act_Capsule>> Parse_Capsules(TG_View_Frame_Reader reader)
+        {
+            Dictionary<int, List<Act_Capsule>> table = new Dictionary<int, List<Act_Capsule>>();
+            string[] rows = reader.Get_Rows("collision.group", "胶囊");
+            for (int i = 0; i < rows.Length; i = i + 1)
+            {
+                string[] fields = rows[i].Split('|');
+                if (fields.Length < 3)
+                {
+                    continue;
+                }
+                int slot = 0;
+                int ball_a = 0;
+                int ball_b = 0;
+                if (Try_Parse_Int(fields[0], out slot) == false)
+                {
+                    continue;
+                }
+                if (Try_Parse_Int(fields[1], out ball_a) == false)
+                {
+                    continue;
+                }
+                if (Try_Parse_Int(fields[2], out ball_b) == false)
+                {
+                    continue;
+                }
+                Act_Capsule capsule = new Act_Capsule();
+                capsule.Ball_A = ball_a;
+                capsule.Ball_B = ball_b;
+                List<Act_Capsule>? list;
+                if (table.TryGetValue(slot, out list) == false || list == null)
+                {
+                    list = new List<Act_Capsule>();
+                    table[slot] = list;
+                }
+                list.Add(capsule);
+            }
+            return table;
+        }
+
+        /// <summary>
+        /// 按球号在组内球表里找球。
+        /// </summary>
+        /// <param name="balls">组内球表。</param>
+        /// <param name="index">球号。</param>
+        /// <param name="ball">找到的球。</param>
+        /// <returns>找到返回 true。</returns>
+        private static bool Try_Find_Ball(List<Act_Ball> balls, int index, out Act_Ball ball)
+        {
+            for (int i = 0; i < balls.Count; i = i + 1)
+            {
+                if (balls[i].Index == index)
+                {
+                    ball = balls[i];
+                    return true;
+                }
+            }
+            ball = new Act_Ball();
+            return false;
+        }
+
+        /// <summary>
+        /// 追加一个球的线框——三个正交圆（XY / XZ / YZ 平面）。
+        /// </summary>
+        /// <param name="center">球心（引擎坐标 · 米）。</param>
+        /// <param name="radius">半径（米）。</param>
+        private void Append_Ball(Vector3 center, float radius)
+        {
+            for (int i = 0; i < Wire_Circle_Segments; i = i + 1)
+            {
+                float angle_0 = Mathf.Tau * i / Wire_Circle_Segments;
+                float angle_1 = Mathf.Tau * (i + 1) / Wire_Circle_Segments;
+                Vector3 xy_0 = new Vector3(Mathf.Cos(angle_0), Mathf.Sin(angle_0), 0.0f);
+                Vector3 xy_1 = new Vector3(Mathf.Cos(angle_1), Mathf.Sin(angle_1), 0.0f);
+                Append_Segment(center + xy_0 * radius, center + xy_1 * radius);
+                Vector3 xz_0 = new Vector3(Mathf.Cos(angle_0), 0.0f, Mathf.Sin(angle_0));
+                Vector3 xz_1 = new Vector3(Mathf.Cos(angle_1), 0.0f, Mathf.Sin(angle_1));
+                Append_Segment(center + xz_0 * radius, center + xz_1 * radius);
+                Vector3 yz_0 = new Vector3(0.0f, Mathf.Cos(angle_0), Mathf.Sin(angle_0));
+                Vector3 yz_1 = new Vector3(0.0f, Mathf.Cos(angle_1), Mathf.Sin(angle_1));
+                Append_Segment(center + yz_0 * radius, center + yz_1 * radius);
+            }
+        }
+
+        /// <summary>
+        /// 追加胶囊的母线——两球球心连线的法平面上一圈方向各一条（球本体的线框由球行单独画）。
+        /// </summary>
+        /// <param name="center_a">球 A 球心。</param>
+        /// <param name="radius_a">球 A 半径。</param>
+        /// <param name="center_b">球 B 球心。</param>
+        /// <param name="radius_b">球 B 半径。</param>
+        private void Append_Capsule(Vector3 center_a, float radius_a, Vector3 center_b, float radius_b)
+        {
+            Vector3 axis = center_b - center_a;
+            if (axis.LengthSquared() <= 0.000001f)
+            {
+                return;
+            }
+            Vector3 w = axis.Normalized();
+            Vector3 helper = new Vector3(1.0f, 0.0f, 0.0f);
+            if (Mathf.Abs(w.X) > 0.9f)
+            {
+                helper = new Vector3(0.0f, 1.0f, 0.0f);
+            }
+            Vector3 u = w.Cross(helper).Normalized();
+            Vector3 v = w.Cross(u).Normalized();
+            for (int i = 0; i < Wire_Meridian_Count; i = i + 1)
+            {
+                float angle = Mathf.Tau * i / Wire_Meridian_Count;
+                Vector3 direction = u * Mathf.Cos(angle) + v * Mathf.Sin(angle);
+                Append_Segment(center_a + direction * radius_a, center_b + direction * radius_b);
+            }
+        }
+
+        /// <summary>
+        /// 追加一条线段——两点按 PrimitiveType.Lines 成对写入并计数。
+        /// </summary>
+        /// <param name="from">起点。</param>
+        /// <param name="to">终点。</param>
+        private void Append_Segment(Vector3 from, Vector3 to)
+        {
+            _mesh.SurfaceAddVertex(from);
+            _mesh.SurfaceAddVertex(to);
+            _wire_segment_count = _wire_segment_count + 1;
+        }
+
+        /// <summary>
+        /// 取组键对应的线框材质——未登记组键出声并回落默认色。
+        /// </summary>
+        /// <param name="group_key">组键。</param>
+        /// <returns>材质。</returns>
+        private Material Get_Material(string group_key)
+        {
+            StandardMaterial3D? material;
+            if (_materials.TryGetValue(group_key, out material) == true && material != null)
+            {
+                return material;
+            }
+            Color color;
+            if (Group_Colors.TryGetValue(group_key, out color) == false)
+            {
+                color = Default_Color;
+                GD.PushWarning("[TG][act] 未登记组键 ｜ " + group_key);
+            }
+            material = new StandardMaterial3D();
+            material.AlbedoColor = color;
+            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            _materials[group_key] = material;
+            return material;
+        }
+
+        /// <summary>
+        /// 定点世界坐标 → 引擎坐标——千分位 ÷1000 折成米；Keel(x,y,z) → Godot(x,z,y)（Keel Z 轴竖直，Godot Y 轴竖直）。
+        /// </summary>
+        /// <param name="x">Keel 世界 X（千分位定点）。</param>
+        /// <param name="y">Keel 世界 Y（千分位定点）。</param>
+        /// <param name="z">Keel 世界 Z（千分位定点）。</param>
+        /// <returns>引擎坐标（米）。</returns>
+        private static Vector3 To_Engine(long x, long y, long z)
+        {
+            return new Vector3(x / Fixed_Per_Unit, z / Fixed_Per_Unit, y / Fixed_Per_Unit);
+        }
+
+        /// <summary>
+        /// 解析整数（不变文化）。
+        /// </summary>
+        /// <param name="text">文本。</param>
+        /// <param name="value">解析结果。</param>
+        /// <returns>成功返回 true。</returns>
+        private static bool Try_Parse_Int(string text, out int value)
+        {
+            return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        }
+
+        /// <summary>
+        /// 解析长整数（不变文化）。
+        /// </summary>
+        /// <param name="text">文本。</param>
+        /// <param name="value">解析结果。</param>
+        /// <returns>成功返回 true。</returns>
+        private static bool Try_Parse_Long(string text, out long value)
+        {
+            return long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+        }
+    }
+}

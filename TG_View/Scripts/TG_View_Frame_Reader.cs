@@ -25,18 +25,25 @@ namespace TG_View
         private readonly Dictionary<string, Dictionary<string, string>> _sections;
 
         /// <summary>
+        /// 解析结果（行式）：段落名 → 按出现序的全部键值对——重复键逐行保留。
+        /// </summary>
+        private readonly Dictionary<string, List<KeyValuePair<string, string>>> _rows;
+
+        /// <summary>
         /// 解析一份画面帧。
         /// </summary>
         /// <param name="view">画面帧串。</param>
         public TG_View_Frame_Reader(string view)
         {
             _sections = new Dictionary<string, Dictionary<string, string>>(System.StringComparer.Ordinal);
+            _rows = new Dictionary<string, List<KeyValuePair<string, string>>>(System.StringComparer.Ordinal);
             if (string.IsNullOrEmpty(view) == true)
             {
                 return;
             }
             string[] lines = view.Split('\n');
             Dictionary<string, string>? current = null;
+            List<KeyValuePair<string, string>>? current_rows = null;
             for (int i = 0; i < lines.Length; i = i + 1)
             {
                 string line = lines[i].TrimEnd('\r');
@@ -49,6 +56,8 @@ namespace TG_View
                 {
                     current = new Dictionary<string, string>(System.StringComparer.Ordinal);
                     _sections[section_name] = current;
+                    current_rows = new List<KeyValuePair<string, string>>();
+                    _rows[section_name] = current_rows;
                     continue;
                 }
                 if (current == null)
@@ -63,6 +72,10 @@ namespace TG_View
                 string key = line.Substring(0, separator);
                 string value = line.Substring(separator + 1);
                 current[key] = value;
+                if (current_rows != null)
+                {
+                    current_rows.Add(new KeyValuePair<string, string>(key, value));
+                }
             }
         }
 
@@ -112,6 +125,28 @@ namespace TG_View
                 return -1;
             }
             return value;
+        }
+        /// <summary>
+        /// 取某段落里某键的全部行值——按出现序，重复键逐行保留。
+        /// </summary>
+        /// <param name="section_name">段落名。</param>
+        /// <param name="key">键名。</param>
+        /// <returns>值数组；段落或键缺失返回空数组。</returns>
+        public string[] Get_Rows(string section_name, string key)
+        {
+            List<string> values = new List<string>();
+            List<KeyValuePair<string, string>>? rows;
+            if (_rows.TryGetValue(section_name, out rows) == true && rows != null)
+            {
+                for (int i = 0; i < rows.Count; i = i + 1)
+                {
+                    if (string.Equals(rows[i].Key, key, System.StringComparison.Ordinal) == true)
+                    {
+                        values.Add(rows[i].Value);
+                    }
+                }
+            }
+            return values.ToArray();
         }
 
         /// <summary>

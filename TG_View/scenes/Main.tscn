@@ -2,6 +2,11 @@
 
 [ext_resource type="Script" uid="uid://bcw7yhq4srlko" path="res://Scripts/TG_View_Main.cs" id="1_main"]
 [ext_resource type="Theme" uid="uid://ckgvym0lvffpu" path="res://Themes/TG_Theme.tres" id="2_theme"]
+[ext_resource type="Script" uid="uid://df25e1raqkh43" path="res://Scripts/TG_View_Act_World.cs" id="3_act_world"]
+
+[sub_resource type="Environment" id="Environment_act"]
+background_mode = 1
+background_color = Color(0.031373, 0.031373, 0.062745, 1)
 
 [node name="Main" type="Control" unique_id=478775468]
 layout_mode = 3
@@ -200,6 +205,14 @@ offset_bottom = 744.0
 theme_override_font_sizes/font_size = 22
 text = "Item_7"
 
+[node name="Btn_Enter_Act" type="Button" parent="ListPanel" unique_id=2100000201]
+layout_mode = 0
+offset_left = 160.0
+offset_top = 760.0
+offset_right = 860.0
+offset_bottom = 832.0
+text = "进入 3D ACT 测试态"
+
 [node name="Btn_Back" type="Button" parent="ListPanel" unique_id=58973849]
 layout_mode = 0
 offset_left = 1600.0
@@ -287,3 +300,15 @@ offset_bottom = 1060.0
 theme_override_colors/font_color = Color(0.376471, 0.4, 0.470588, 1)
 theme_override_font_sizes/font_size = 13
 autowrap_mode = 2
+
+[node name="ActWorld" type="Node3D" parent="." unique_id=2100000100]
+script = ExtResource("3_act_world")
+
+[node name="ActCamera" type="Camera3D" parent="ActWorld" unique_id=2100000101]
+current = true
+fov = 50.0
+
+[node name="ActWire" type="MeshInstance3D" parent="ActWorld" unique_id=2100000102]
+
+[node name="ActEnvironment" type="WorldEnvironment" parent="ActWorld" unique_id=2100000103]
+environment = SubResource("Environment_act")

@@ -6,23 +6,25 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 **状态：三段拆分落位（2026-11-27）——** 原 `Keel_Host_Godot` 单工程拆为 `TG_Game`（纯 C# 逻辑层：游戏本体 + 宿主基础 + 门面）+ `TG_View`（本工程：引擎外观层）。本工程只留入口脚本 + 帧解析 + 场景 + 主题。
 
-## 本层成员（两件）
+## 本层成员（三件）
 
 | 件 | 名字 | 说明 |
 |:--|:--|:--|
-| 入口脚本 | `TG_View_Main` | `_Ready` 开门面 → `_Process` 推进逻辑、刷新界面、判退出（退出请求由画面帧 `cats.cmd` 段派生） |
-| 帧解析 | `TG_View_Frame_Reader` | 画面帧串 → 段落 / 键值；只解析不编排 |
+| 入口脚本 | `TG_View_Main` | `_Ready` 开门面 → `_Process` 推进逻辑、刷新界面、判退出（退出请求由画面帧 `cats.cmd` 段派生）· 按 `state.3d_act` 切 Backdrop / 3D 画面 |
+| 帧解析 | `TG_View_Frame_Reader` | 画面帧串 → 段落 / 键值；只解析不编排 · `Get_Rows` 行式取值（重复键逐行保留） |
+| 3D 画面 | `TG_View_Act_World` | `#collision.group` 段 → ImmediateMesh 线框（零资产）· 千分位 ÷1000 · Keel(x,y,z)→Godot(x,z,y) · 固定机位 · 组键配色 hero / attack / target |
 
 | 资产 | 位置 |
 |:--|:--|
 | 场景 | `scenes/Main.tscn`（1920×1080 · 显式锚点 · 零 BoxContainer） |
+| 3D 节点 | `ActWorld`（Node3D · 脚本）/ `ActCamera`（fov 50 · current）/ `ActWire`（MeshInstance3D）/ `ActEnvironment`（深底） |
 | 主题 | `Themes/TG_Theme.tres`（三态按钮 + 面板样式 + 字号色板） |
 
 **逻辑层（游戏本体 / 宿主基础 / 门面）在 `TG_Game/`** —— 换引擎只重写本工程，游戏逻辑一行不搬。
 
 ## headless 冒烟
 
-**headless 冒烟：** `--headless --tg-smoke` · **窗口截图：** `--tg-smoke --tg-shot` · **终态包落盘：** 追加 `--tg-dump <绝对路径>`
+**headless 冒烟：** `--headless --tg-smoke` · **窗口截图：** `--tg-smoke --tg-shot`（四张：shot_main / shot_list / shot_info / shot_act）· **终态包落盘：** 追加 `--tg-dump <绝对路径>`
 
 ```powershell
 # Godot 4.7.2-stable .NET 控制台可执行，仓库根执行
@@ -34,7 +36,7 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 > `--tg-dump` 写出的是**数据区整区文本**（`Kind:Data_Pack`，不含 `#Units` 快照头），写盘经 `TG_Dump` → 运行环境 `I_File_IO`（`KRT_File_IO`），与内核 IO 单点同源；未给路径即无操作。回放侧 stdout 回显受工具上限约束时，以该文件为判据。
 
-冒烟链（2026-12-23 实测）：`main_menu` → `test_list`（15）→ `main_menu`（30）→ `modal.info scroll=0..7`（45 起每 39 帧一档）→ `test_list`（380）→ `state.3d_act`（395）→ hero `idle` → `attack`（410）→ `hit=1 hp=2`（412，攻击胶囊撞靶，只中一次）→ `idle`（430）→ `move`（450 起轴每帧重申 20 帧 · posx 80→1600）→ `idle`（471）→ Back_Main（500：销毁四单元 → 501 退出步 → 502 `main_menu`）→ `test_list`（530）→ `state.3d_act` 重入（545）→ `idle`（547，hit=0 hp=3 块重建）→ `attack`（580）→ `hit=1 hp=2`（582）→ `idle`（600）→ `quit_by_view`（831，退出意图经画面帧回传），退出码 0。
+冒烟链（2026-12-23 实测）：`main_menu` → `test_list`（15）→ `main_menu`（30）→ `modal.info scroll=0..7`（45 起每 39 帧一档）→ `test_list`（380）→ `state.3d_act`（395）→ hero `idle` → `attack`（410）→ `hit=1 hp=2`（412，攻击胶囊撞靶，只中一次）→ `idle`（430）→ `move`（450 起轴每帧重申 20 帧 · posx 80→1600）→ `idle`（471）→ Back_Main（500：销毁四单元 → 501 退出步 → 502 `main_menu`）→ `test_list`（530）→ `state.3d_act` 重入（545）→ `idle`（547，hit=0 hp=3 块重建）→ `attack`（580）→ `hit=1 hp=2`（582）→ `idle`（600）→ `quit_by_view`（831，退出意图经画面帧回传），退出码 0。冒烟 key 含 `wire=`（线框线段数：组数 2 → 152 · 组数 3 → 256 · 无组 0）与 `enter=`（列表页 `Btn_Enter_Act` 在树可见 · 仅 test_list 段 True）。
 
 ## 工程入口
 
