@@ -121,6 +121,41 @@ namespace TG_View
         private bool _smoke_info_sent;
 
         /// <summary>
+        /// 冒烟：进入 3D ACT（打开列表）是否已投递。
+        /// </summary>
+        private bool _smoke_act_sent;
+
+        /// <summary>
+        /// 冒烟：进入 3D ACT 测试态是否已投递。
+        /// </summary>
+        private bool _smoke_enter_sent;
+
+        /// <summary>
+        /// 冒烟：攻击开始是否已投递。
+        /// </summary>
+        private bool _smoke_attack_sent;
+
+        /// <summary>
+        /// 冒烟：退出 3D ACT（返回主菜单）是否已投递。
+        /// </summary>
+        private bool _smoke_exit_sent;
+
+        /// <summary>
+        /// 冒烟：重入 3D ACT（打开列表）是否已投递。
+        /// </summary>
+        private bool _smoke_reenter_list_sent;
+
+        /// <summary>
+        /// 冒烟：重入 3D ACT 测试态是否已投递。
+        /// </summary>
+        private bool _smoke_reenter_sent;
+
+        /// <summary>
+        /// 冒烟：重入后再次攻击开始是否已投递。
+        /// </summary>
+        private bool _smoke_attack2_sent;
+
+        /// <summary>
         /// 冒烟：退出意图是否已投递。
         /// </summary>
         private bool _smoke_quit_sent;
@@ -196,7 +231,7 @@ namespace TG_View
             if (_smoke == true)
             {
                 Smoke_Drive();
-                if (_pushed_frame_count >= 520)
+                if (_pushed_frame_count >= 850)
                 {
                     Shutdown();
                     return;
@@ -228,7 +263,46 @@ namespace TG_View
                 _smoke_info_sent = true;
                 _session.Stash_Intent(TG_Intent.Open_Info);
             }
-            if (_pushed_frame_count >= 470 && _smoke_quit_sent == false)
+            if (_pushed_frame_count >= 380 && _smoke_act_sent == false)
+            {
+                _smoke_act_sent = true;
+                _session.Stash_Intent(TG_Intent.Open_List);
+            }
+            if (_pushed_frame_count >= 395 && _smoke_enter_sent == false)
+            {
+                _smoke_enter_sent = true;
+                _session.Stash_Intent(TG_Intent.Enter_Act);
+            }
+            if (_pushed_frame_count >= 410 && _smoke_attack_sent == false)
+            {
+                _smoke_attack_sent = true;
+                _session.Stash_Intent(TG_Intent.Attack_Start);
+            }
+            if (_pushed_frame_count >= 450 && _pushed_frame_count < 470)
+            {
+                _session.Stash_Axis(1000, 0);
+            }
+            if (_pushed_frame_count >= 500 && _smoke_exit_sent == false)
+            {
+                _smoke_exit_sent = true;
+                _session.Stash_Intent(TG_Intent.Back_Main);
+            }
+            if (_pushed_frame_count >= 530 && _smoke_reenter_list_sent == false)
+            {
+                _smoke_reenter_list_sent = true;
+                _session.Stash_Intent(TG_Intent.Open_List);
+            }
+            if (_pushed_frame_count >= 545 && _smoke_reenter_sent == false)
+            {
+                _smoke_reenter_sent = true;
+                _session.Stash_Intent(TG_Intent.Enter_Act);
+            }
+            if (_pushed_frame_count >= 580 && _smoke_attack2_sent == false)
+            {
+                _smoke_attack2_sent = true;
+                _session.Stash_Intent(TG_Intent.Attack_Start);
+            }
+            if (_pushed_frame_count >= 830 && _smoke_quit_sent == false)
             {
                 _smoke_quit_sent = true;
                 _session.Stash_Intent(TG_Intent.Quit);
@@ -338,7 +412,13 @@ namespace TG_View
                 string key = "main_menu=" + reader.Has_Section("state.main_menu").ToString()
                     + " test_list=" + reader.Has_Section("state.test_list").ToString()
                     + " info=" + reader.Has_Section("modal.info").ToString()
-                    + " scroll=" + reader.Get_Int("modal.info", "滚动位置").ToString();
+                    + " scroll=" + reader.Get_Int("modal.info", "滚动位置").ToString()
+                    + " act=" + reader.Has_Section("state.3d_act").ToString()
+                    + " hero=" + reader.Get_Value("dogs.hero", "状态")
+                    + " hit=" + reader.Get_Int("state.3d_act", "命中数").ToString()
+                    + " hp=" + reader.Get_Int("state.3d_act", "靶生命").ToString()
+                    + " posx=" + reader.Get_Int("dogs.hero", "位置X").ToString()
+                    + " c3d=" + reader.Get_Int("collision.group", "组数").ToString();
                 if (string.Equals(key, _smoke_key, System.StringComparison.Ordinal) == false)
                 {
                     _smoke_key = key;

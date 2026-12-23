@@ -24,5 +24,35 @@
         /// 打开人员信息。
         /// </summary>
         Open_Info,
+
+        /// <summary>
+        /// 进入 3D ACT 测试态。
+        /// </summary>
+        Enter_Act,
+
+        /// <summary>
+        /// 攻击开始。
+        /// </summary>
+        Attack_Start,
+
+        /// <summary>
+        /// 攻击结束。
+        /// </summary>
+        Attack_End,
+
+        /// <summary>
+        /// 防御开始。
+        /// </summary>
+        Guard_Start,
+
+        /// <summary>
+        /// 防御结束。
+        /// </summary>
+        Guard_End,
+
+        /// <summary>
+        /// 锁定目标（Arg_1 = 目标 Entity_ID；0 = 取消锁定）。
+        /// </summary>
+        Lock_Target,
     }
 }

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace Keel_Main
 {
@@ -334,12 +335,63 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 画面帧片段——对外表现由消费方承担，服务保持内敛，返回空串。
+        /// 画面帧片段——每帧输出全部活跃组的世界几何（组 / 球 / 胶囊），供外观层只做重绘。
+        /// 组号升序；球坐标为世界坐标（局部 + 组世界原点）。
         /// </summary>
-        /// <returns>空串。</returns>
+        /// <returns>View 串（#collision.group + 组数 + 组 / 球 / 胶囊 重复键行）。</returns>
         public string Get_View()
         {
-            return string.Empty;
+            if (_data == null)
+            {
+                return "#collision.group\n组数:0\n";
+            }
+            Slot_Spans spans = Read_Spans(_data);
+            StringBuilder builder = new StringBuilder();
+            builder.Append("#collision.group\n");
+            builder.Append("组数:").Append(spans.Used[0].ToString()).Append('\n');
+            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
+            {
+                if ((spans.Flags[i] & 1) == 0)
+                {
+                    continue;
+                }
+                K3D_Group_Type? type = Find_Slot_Type(i, spans);
+                if (type == null)
+                {
+                    continue;
+                }
+                int slot = i + 1;
+                int frame = spans.Slot_Frames[i];
+                long ox = spans.Origins[i * 3];
+                long oy = spans.Origins[i * 3 + 1];
+                long oz = spans.Origins[i * 3 + 2];
+                builder.Append("组:").Append(slot.ToString())
+                    .Append('|').Append(type.Group_Key)
+                    .Append('|').Append(type.Kind)
+                    .Append('|').Append(frame.ToString())
+                    .Append('|').Append(type.Ball_Count.ToString())
+                    .Append('|').Append(type.Capsules.Length.ToString())
+                    .Append('\n');
+                for (int b = 0; b < type.Ball_Count; b = b + 1)
+                {
+                    K3D_Ball ball = Get_World_Ball(type, frame, b, ox, oy, oz);
+                    builder.Append("球:").Append(slot.ToString())
+                        .Append('|').Append(b.ToString())
+                        .Append('|').Append(ball.Center.X.ToString())
+                        .Append('|').Append(ball.Center.Y.ToString())
+                        .Append('|').Append(ball.Center.Z.ToString())
+                        .Append('|').Append(ball.Radius.ToString())
+                        .Append('\n');
+                }
+                for (int c = 0; c < type.Capsules.Length; c = c + 1)
+                {
+                    builder.Append("胶囊:").Append(slot.ToString())
+                        .Append('|').Append(type.Capsules[c].Ball_A.ToString())
+                        .Append('|').Append(type.Capsules[c].Ball_B.ToString())
+                        .Append('\n');
+                }
+            }
+            return builder.ToString();
         }
 
         /// <summary>

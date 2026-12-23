@@ -34,7 +34,7 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 > `--tg-dump` 写出的是**数据区整区文本**（`Kind:Data_Pack`，不含 `#Units` 快照头），写盘经 `TG_Dump` → 运行环境 `I_File_IO`（`KRT_File_IO`），与内核 IO 单点同源；未给路径即无操作。回放侧 stdout 回显受工具上限约束时，以该文件为判据。
 
-冒烟链（2026-11-27 实测）：`main_menu` → `test_list` → `main_menu` → `modal.info scroll=0..7`（每 39 帧一档，全程 ≈5 s）→ 自毁 → `quit_by_view`（退出意图经画面帧回传），退出码 0。
+冒烟链（2026-12-23 实测）：`main_menu` → `test_list`（15）→ `main_menu`（30）→ `modal.info scroll=0..7`（45 起每 39 帧一档）→ `test_list`（380）→ `state.3d_act`（395）→ hero `idle` → `attack`（410）→ `hit=1 hp=2`（412，攻击胶囊撞靶，只中一次）→ `idle`（430）→ `move`（450 起轴每帧重申 20 帧 · posx 80→1600）→ `idle`（471）→ Back_Main（500：销毁四单元 → 501 退出步 → 502 `main_menu`）→ `test_list`（530）→ `state.3d_act` 重入（545）→ `idle`（547，hit=0 hp=3 块重建）→ `attack`（580）→ `hit=1 hp=2`（582）→ `idle`（600）→ `quit_by_view`（831，退出意图经画面帧回传），退出码 0。
 
 ## 工程入口
 

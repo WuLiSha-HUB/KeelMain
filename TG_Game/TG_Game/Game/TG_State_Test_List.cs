@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using Keel_Main;
 
 namespace TG_Game
@@ -70,6 +71,41 @@ namespace TG_Game
             }
             span.Data.Get_Int(TG_Data_Ids.Block_Intent_Flags)[TG_Data_Ids.Intent_Back_Main] = 0;
             _core.Create_State(TG_State_Main_Menu.Key);
+        }
+
+        /// <summary>
+        /// 声明的指令码清单——进入 3D ACT 测试态一条（系统段 2）。
+        /// </summary>
+        /// <returns>指令码清单。</returns>
+        public override IReadOnlyList<int> Get_Command_Codes()
+        {
+            int[] codes = new int[1];
+            codes[0] = (TG_Data_Ids.System_TG_Demo << 16) | TG_Data_Ids.Cmd_Enter_Act;
+            return codes;
+        }
+
+        /// <summary>
+        /// 取指定指令码的处理委托。
+        /// </summary>
+        /// <param name="op">指令码。</param>
+        /// <returns>处理委托；未命中返回 null。</returns>
+        public override Unit_Command_Delegate? Get_Command_Delegate(int op)
+        {
+            if (op == ((TG_Data_Ids.System_TG_Demo << 16) | TG_Data_Ids.Cmd_Enter_Act))
+            {
+                return Handle_Enter_Act;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 进入 3D ACT 测试态——直接换态（世界变更由本态发起）。
+        /// </summary>
+        /// <param name="span">本帧入参。</param>
+        /// <param name="slot">命中槽。</param>
+        private void Handle_Enter_Act(Frame_Span span, Frame_Slot slot)
+        {
+            _core.Create_State(TG_State_3D_Act.Key);
         }
 
         /// <summary>

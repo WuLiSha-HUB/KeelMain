@@ -1,0 +1,328 @@
+﻿using System;
+using Keel_Main;
+
+namespace TG_Game
+{
+    /// <summary>
+    /// 3D ACT 测试态——3D ACT 第一期的测试宿主状态（键 tg.state.3d_act）。
+    /// 首帧装配（建块 → 建状态机服务与角色状态机 → 建角色本体并注入状态机），之后只计数驻留帧。
+    /// 角色状态机的转移由角色本体（TG_Dogs_Hero）驱动；本态不解析指令。
+    /// </summary>
+    public sealed class TG_State_3D_Act : TG_Unit_Base, I_State_Unit
+    {
+        /// <summary>
+        /// 单元类型键——会话注册表与快照结构段的序列化名。
+        /// </summary>
+        public const string Key = "tg.state.3d_act";
+
+        /// <summary>
+        /// 内核入口——装配与驻留帧读用（注入依赖，不是演进状态）。
+        /// </summary>
+        private readonly I_Core _core;
+
+        /// <summary>
+        /// 是否已装配——只装配一次。
+        /// </summary>
+        private bool _assembled;
+
+        /// <summary>
+        /// 是否正在退出——退场分两步：当帧销毁单元，下一帧释放块并换态。
+        /// </summary>
+        private bool _exiting;
+
+        /// <summary>
+        /// 状态机服务引用——退出时销毁用。
+        /// </summary>
+        private KST_Fsm_Service? _fsm;
+
+        /// <summary>
+        /// 3D 判定组服务引用——退出时销毁用。
+        /// </summary>
+        private K3D_Group_Unit? _collision;
+
+        /// <summary>
+        /// 事件派发单元引用——退出时销毁用。
+        /// </summary>
+        private KEV_Dispatch_Unit? _dispatch;
+
+        /// <summary>
+        /// 角色本体引用——退出时销毁用。
+        /// </summary>
+        private TG_Dogs_Hero? _hero;
+
+        /// <summary>
+        /// 构造 3D ACT 测试态。
+        /// </summary>
+        /// <param name="core">内核入口。</param>
+        public TG_State_3D_Act(I_Core core)
+        {
+            _core = core;
+        }
+
+        /// <summary>
+        /// 单元类型键。
+        /// </summary>
+        public override string Unit_Key
+        {
+            get
+            {
+                return Key;
+            }
+        }
+
+        /// <summary>
+        /// 单元名。
+        /// </summary>
+        public override string Unit_Name
+        {
+            get
+            {
+                return "state.3d_act";
+            }
+        }
+
+        /// <summary>
+        /// 每帧推进——首帧装配，之后计数驻留帧。
+        /// </summary>
+        /// <param name="span">本帧入参。</param>
+        public override void Tick(Frame_Span span)
+        {
+            if (_exiting == true)
+            {
+                Exit();
+                return;
+            }
+            if (_assembled == false)
+            {
+                _assembled = true;
+                Assemble();
+            }
+            if (Consume_Back_Main(span) == true)
+            {
+                _exiting = true;
+                Destroy_Units();
+                return;
+            }
+            Span<int> ticks = span.Data.Get_Int(TG_Data_Ids.Block_Act_Ticks);
+            ticks[0] = ticks[0] + 1;
+        }
+
+        /// <summary>
+        /// 单元信息串。
+        /// </summary>
+        /// <returns>信息。</returns>
+        public override string Get_Unit_Info()
+        {
+            return "#state.3d_act\nRole:3D ACT 测试态\n";
+        }
+
+        /// <summary>画面片段——报驻留帧数、命中数与靶生命（退出中与未装配时的块不可读，走静态串）。</summary>
+        /// <returns>View 串。</returns>
+        public override string Get_View()
+        {
+            if (_exiting == true)
+            {
+                return "#state.3d_act\n阶段:退出\n";
+            }
+            if (_assembled == false)
+            {
+                return "#state.3d_act\n阶段:3D_Act\n驻留帧数:0\n命中数:0\n靶生命:0\n";
+            }
+            ReadOnlySpan<int> ticks = _core.Data.Get_Int_Read(TG_Data_Ids.Block_Act_Ticks);
+            ReadOnlySpan<int> hits = _core.Data.Get_Int_Read(TG_Data_Ids.Block_Act_Hit_Count);
+            ReadOnlySpan<int> hp = _core.Data.Get_Int_Read(TG_Data_Ids.Block_Act_Target_Hp);
+            return "#state.3d_act\n阶段:3D_Act\n驻留帧数:" + ticks[0].ToString() + "\n命中数:" + hits[0].ToString() + "\n靶生命:" + hp[0].ToString() + "\n";
+        }
+
+        /// <summary>首帧装配——建块 → 建状态机服务 → 建 3D 判定与事件派发 → 摆场景组（角色胶囊 / 靶子）→ 建角色本体并注入。
+        /// 任一步失败即出声并止步（不静默继续）。</summary>
+        private void Assemble()
+        {
+            // [段1] 建块——状态机块按规格开辟 + 本态驻留帧计数
+            KST_Fsm_Block_Spec[] specs = KST_Fsm_Service.Get_Block_Spec();
+            for (int i = 0; i < specs.Length; i = i + 1)
+            {
+                if (specs[i].Is_Long == true)
+                {
+                    _core.Data.Add_Block_Long(specs[i].Block_Id, specs[i].Length, specs[i].Note);
+                }
+                else
+                {
+                    _core.Data.Add_Block_Int(specs[i].Block_Id, specs[i].Length, specs[i].Note);
+                }
+            }
+            _core.Data.Add_Block_Int(TG_Data_Ids.Block_Act_Ticks, 1, "3D ACT 态驻留帧数");
+            // [段2] 建状态机服务——按类型键由内核创建，随后绑定数据区与内核入口
+            KST_Fsm_Service? fsm = _core.Create_Dogs(KST_Fsm_Service.Key) as KST_Fsm_Service;
+            if (fsm == null)
+            {
+                Write_Log("装配失败 ｜ 原因=状态机服务创建失败");
+                return;
+            }
+            _fsm = fsm;
+            fsm.Bind_Data(_core.Data);
+            fsm.Bind_Core(_core);
+            int slot = 0;
+            KST_Fsm_Create_Result create_result = fsm.Create_Fsm(TG_Act_Hero_Machine.Machine_Key, out slot);
+            if (create_result != KST_Fsm_Create_Result.Create_OK)
+            {
+                Write_Log("装配失败 ｜ 原因=角色状态机创建被拒 ｜ 结果=" + create_result.ToString());
+                return;
+            }
+            // [段3] 建 3D 判定 + 事件派发 + 场景（角色胶囊 / 靶子）
+            K3D_Block_Spec[] k3d_specs = K3D_Group_Unit.Get_Block_Spec();
+            for (int i = 0; i < k3d_specs.Length; i = i + 1)
+            {
+                if (k3d_specs[i].Is_String == true)
+                {
+                    _core.Data.Add_Block_Str(k3d_specs[i].Block_Id, k3d_specs[i].Length, k3d_specs[i].Note);
+                }
+                else if (k3d_specs[i].Is_Long == true)
+                {
+                    _core.Data.Add_Block_Long(k3d_specs[i].Block_Id, k3d_specs[i].Length, k3d_specs[i].Note);
+                }
+                else
+                {
+                    _core.Data.Add_Block_Int(k3d_specs[i].Block_Id, k3d_specs[i].Length, k3d_specs[i].Note);
+                }
+            }
+            _core.Data.Add_Block_Int(TG_Data_Ids.Block_Act_Hit_Count, 1, "3D ACT 靶子命中计数");
+            _core.Data.Add_Block_Int(TG_Data_Ids.Block_Act_Attack_Slot, 1, "3D ACT 当前攻击胶囊槽号");
+            _core.Data.Add_Block_Long(TG_Data_Ids.Block_Act_Hero_Pos, 3, "3D ACT 角色位置");
+            _core.Data.Add_Block_Int(TG_Data_Ids.Block_Act_Target_Hp, 1, "3D ACT 靶子生命");
+            _core.Data.Add_Block_Int(TG_Data_Ids.Block_Act_Hit_Stop, 1, "3D ACT 顿帧剩余帧数");
+            _core.Data.Get_Int(TG_Data_Ids.Block_Act_Target_Hp)[0] = TG_Act_Scene.Target_Hp_Max;
+            K3D_Group_Unit? collision = _core.Create_Dogs(K3D_Group_Unit.Key) as K3D_Group_Unit;
+            if (collision == null)
+            {
+                Write_Log("装配失败 ｜ 原因=3D 判定服务创建失败");
+                return;
+            }
+            _collision = collision;
+            collision.Bind_Data(_core.Data);
+            collision.Bind_Core(_core);
+            KEV_Dispatch_Unit? dispatch = _core.Create_Dogs(KEV_Dispatch_Unit.Key) as KEV_Dispatch_Unit;
+            if (dispatch == null)
+            {
+                Write_Log("装配失败 ｜ 原因=事件派发单元创建失败");
+                return;
+            }
+            _dispatch = dispatch;
+            dispatch.Bind_Core(_core);
+            collision.Bind_Sink(dispatch);
+            int hero_group = 0;
+            K3D_Create_Result hero_group_result = collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Hero, 0, 0, "", "", "", out hero_group);
+            if (hero_group_result != K3D_Create_Result.Create_OK)
+            {
+                Write_Log("装配失败 ｜ 原因=角色胶囊创建被拒 ｜ 结果=" + hero_group_result.ToString());
+                return;
+            }
+            int target_group = 0;
+            K3D_Create_Result target_result = collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Target, 1, 0, "", "", TG_Act_Events.Hit_Target, out target_group);
+            if (target_result != K3D_Create_Result.Create_OK)
+            {
+                Write_Log("装配失败 ｜ 原因=靶子创建被拒 ｜ 结果=" + target_result.ToString());
+                return;
+            }
+            if (collision.Set_Group_Origin(target_group, TG_Act_Scene.Target_Origin_X, 0, 0) == false)
+            {
+                Write_Log("装配失败 ｜ 原因=靶子原点设置被拒");
+                return;
+            }
+            // [段4] 建角色本体——建好后注入状态机服务、槽号与 3D 判定服务
+            TG_Dogs_Hero? hero = _core.Create_Dogs(TG_Dogs_Hero.Key) as TG_Dogs_Hero;
+            if (hero == null)
+            {
+                Write_Log("装配失败 ｜ 原因=角色本体创建失败");
+                return;
+            }
+            _hero = hero;
+            hero.Bind_Fsm(fsm, slot);
+            hero.Bind_Collision(collision, hero_group);
+        }
+
+        /// <summary>
+        /// 消费返回主菜单意图——读意图标志，置位即清并返回 true。
+        /// </summary>
+        /// <param name="span">本帧入参。</param>
+        /// <returns>曾置位返回 true。</returns>
+        private bool Consume_Back_Main(Frame_Span span)
+        {
+            if (span.Data.Get_Int_Read(TG_Data_Ids.Block_Intent_Flags)[TG_Data_Ids.Intent_Back_Main] == 0)
+            {
+                return false;
+            }
+            span.Data.Get_Int(TG_Data_Ids.Block_Intent_Flags)[TG_Data_Ids.Intent_Back_Main] = 0;
+            return true;
+        }
+
+        /// <summary>
+        /// 销毁本态建起的四个单元（角色本体 / 事件派发 / 3D 判定 / 状态机）——帧末生效。
+        /// </summary>
+        private void Destroy_Units()
+        {
+            Destroy_Unit(_hero);
+            Destroy_Unit(_dispatch);
+            Destroy_Unit(_collision);
+            Destroy_Unit(_fsm);
+        }
+
+        /// <summary>
+        /// 销毁单个单元并核结果——非 Control_OK 即出声。
+        /// </summary>
+        /// <param name="unit">单元实例；null 跳过。</param>
+        private void Destroy_Unit(I_Tick_Unit? unit)
+        {
+            if (unit == null)
+            {
+                return;
+            }
+            Control_Result result = _core.Destroy(unit.Unit_ID);
+            if (result != Control_Result.Control_OK)
+            {
+                Write_Log("退出销毁被拒 ｜ unit=" + unit.Unit_Name + " ｜ 结果=" + result.ToString());
+            }
+        }
+
+        /// <summary>
+        /// 退场第二步——释放本态建起的全部块后换回主菜单态（单元已在上一步销毁）。
+        /// </summary>
+        private void Exit()
+        {
+            Release_Blocks();
+            _core.Create_State(TG_State_Main_Menu.Key);
+        }
+
+        /// <summary>
+        /// 释放本态建起的全部块——状态机块 + 3D 判定块 + TG 侧六块；重进本态时可重新开辟。
+        /// </summary>
+        private void Release_Blocks()
+        {
+            KST_Fsm_Block_Spec[] fsm_specs = KST_Fsm_Service.Get_Block_Spec();
+            for (int i = 0; i < fsm_specs.Length; i = i + 1)
+            {
+                _core.Data.Release_Block(fsm_specs[i].Block_Id);
+            }
+            K3D_Block_Spec[] k3d_specs = K3D_Group_Unit.Get_Block_Spec();
+            for (int i = 0; i < k3d_specs.Length; i = i + 1)
+            {
+                _core.Data.Release_Block(k3d_specs[i].Block_Id);
+            }
+            _core.Data.Release_Block(TG_Data_Ids.Block_Act_Ticks);
+            _core.Data.Release_Block(TG_Data_Ids.Block_Act_Hit_Count);
+            _core.Data.Release_Block(TG_Data_Ids.Block_Act_Attack_Slot);
+            _core.Data.Release_Block(TG_Data_Ids.Block_Act_Hero_Pos);
+            _core.Data.Release_Block(TG_Data_Ids.Block_Act_Target_Hp);
+            _core.Data.Release_Block(TG_Data_Ids.Block_Act_Hit_Stop);
+        }
+
+        /// <summary>
+        /// 写一条日志——出声经 I_Core.Log。
+        /// </summary>
+        /// <param name="context">日志内容。</param>
+        private void Write_Log(string context)
+        {
+            _core.Log.Log_Write(Log_Levels.Log_Level_Warn, "state.3d_act", context);
+        }
+    }
+}

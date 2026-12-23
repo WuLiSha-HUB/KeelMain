@@ -49,7 +49,7 @@ Keel_Main/Keel_Main/
 | **Entity**（实体服务） | `Systems/Entity/` | `KE_` | 随 `Keel_Main` | 🟢 已落（K51） |
 | **Collision3D**（3D 判定） | `Systems/Collision3D/` | `K3D_` | 随 `Keel_Main` | 🟢 已落（K141） |
 | **StateMachine**（状态机） | `Systems/StateMachine/` | `KST_` | 随 `Keel_Main` | 🟢 已落（K140） |
-| **EventDispatch**（事件派发） | `Systems/EventDispatch/` | `KEV_` | 随 `Keel_Main` | 📝 骨架（K139 定名 · 未写码） |
+| **EventDispatch**（事件派发） | `Systems/EventDispatch/` | `KEV_` | 随 `Keel_Main` | 🟢 已落（K142） |
 
 > 📝 骨架 = 有设计骨架、未写码；目录 / 类前缀已按 K139 命名闸门落定。设计正文 → `docs/members/3d-collision.md` · `state-machine.md` · `event-dispatch.md`（详版 → `ccbp:Project/Keel/design-3d.md`）。
 
@@ -67,6 +67,11 @@ Keel_Main/Keel_Main/
 > 数据面：槽池住数据区块 `5000`–`5003`（随整区打包）；机器模板表是静态配置，住系统字段、不进快照。
 > 消费面：不依赖实体服务，槽号独立（`1..4096`），2D / 3D 通用；不响应指令。
 > 设计文档 → `docs/members/state-machine.md`。
+
+> **EventDispatch**：事件请求的统一入口（一个 Dogs Unit，键 `event.dispatch`）——接收 3D 判定槽位请求，按 Key 寻路 → 带参执行预制效果（函数库 Key 与命名权归游戏项目）；未注册 Key 出声。
+> 数据面：无数据块（无演进状态，块段 `6000`–`6099` 留白）；Key 表是静态配置，住系统字段、不进快照。
+> 消费面：实现 `K3D_Slot_Sink`，装配层经 `K3D_Group_Unit.Bind_Sink` 注入；不响应指令 · Tick 空转。
+> 设计文档 → `docs/members/event-dispatch.md`。
 
 > **Collision3D**：3D 判定组服务——组类型静态表（球集 + 胶囊关系 + 逐帧轨迹）· 组槽位池 · 组 × 组 窄相位碰撞结算 · 三槽位（生成时 / 销毁时 / 碰撞时）触发。
 > 数据面：槽池与已结算组对台账住数据区块 `4000`–`4013`（随整区打包）；包表是静态配置，住系统字段、不进快照。

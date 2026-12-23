@@ -112,6 +112,21 @@ namespace TG_Game
         }
 
         /// <summary>
+        /// 暂存玩家轴输入——玩家 1 的 x / y 两轴（千分位定点），下一帧起生效。
+        /// </summary>
+        /// <param name="axis_a">首轴值（千分位定点）。</param>
+        /// <param name="axis_b">次轴值（千分位定点）。</param>
+        /// <returns>已暂存返回 true；被丢弃返回 false。</returns>
+        public bool Stash_Axis(int axis_a, int axis_b)
+        {
+            if (_disposed == true)
+            {
+                return false;
+            }
+            return _buffer.Stash_Axis(0, axis_a, axis_b);
+        }
+
+        /// <summary>
         /// 关闭——先停泵、再关内核（排空 → 退场宽限期）。
         /// </summary>
         public void Dispose()
@@ -136,6 +151,11 @@ namespace TG_Game
             session.Register_State(TG_State_Test_List.Key, Create_Test_List);
             session.Register_Modal(TG_Modal_Info.Key, Create_Info);
             session.Register_Cats(TG_Cats_Cmd.Key, Create_Cmd);
+            session.Register_State(TG_State_3D_Act.Key, Create_3D_Act);
+            session.Register_Dogs(KST_Fsm_Service.Key, Create_Fsm);
+            session.Register_Dogs(TG_Dogs_Hero.Key, Create_Hero);
+            session.Register_Dogs(K3D_Group_Unit.Key, Create_Collision);
+            session.Register_Dogs(KEV_Dispatch_Unit.Key, Create_Dispatch);
         }
         /// <summary>
         /// 建内核——录制与回放两条装配路径的唯一入口。
@@ -182,6 +202,41 @@ namespace TG_Game
         {
             return new TG_Cats_Cmd();
         }
+        /// <summary>3D ACT 测试态配方。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_3D_Act(I_Core core)
+        {
+            return new TG_State_3D_Act(core);
+        }
+        /// <summary>状态机服务配方（角色状态机模板注入）。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Fsm(I_Core core)
+        {
+            return new KST_Fsm_Service(TG_Act_Hero_Machine.Build_Machines());
+        }
+        /// <summary>角色本体配方。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Hero(I_Core core)
+        {
+            return new TG_Dogs_Hero(core);
+        }
+        /// <summary>3D 判定组服务配方（场景包表注入）。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Collision(I_Core core)
+        {
+            return new K3D_Group_Unit(TG_Act_Scene.Build_Packs());
+        }
+        /// <summary>事件派发单元配方（Key 表注入）。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Dispatch(I_Core core)
+        {
+            return new KEV_Dispatch_Unit(new KEV_Key_Table(TG_Act_Events.Build_Entries(core)));
+        }
 
         /// <summary>
         /// 意图 → 段内指令号——号段知识的唯一落点。
@@ -200,6 +255,18 @@ namespace TG_Game
                     return TG_Data_Ids.Cmd_Back_Main;
                 case TG_Intent.Open_Info:
                     return TG_Data_Ids.Cmd_Open_Info;
+                case TG_Intent.Enter_Act:
+                    return TG_Data_Ids.Cmd_Enter_Act;
+                case TG_Intent.Attack_Start:
+                    return TG_Data_Ids.Cmd_Attack_Start;
+                case TG_Intent.Attack_End:
+                    return TG_Data_Ids.Cmd_Attack_End;
+                case TG_Intent.Guard_Start:
+                    return TG_Data_Ids.Cmd_Guard_Start;
+                case TG_Intent.Guard_End:
+                    return TG_Data_Ids.Cmd_Guard_End;
+                case TG_Intent.Lock_Target:
+                    return TG_Data_Ids.Cmd_Lock_Target;
             }
             return 0;
         }

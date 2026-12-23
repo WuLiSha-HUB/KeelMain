@@ -34,6 +34,36 @@
         // 指令号 5..7 已退役（原 Cmd_Spawn / Cmd_Enter_World / Cmd_Delete_All）——号不重用，墓碑见 docs/command-codes.md。
 
         /// <summary>
+        /// 指令：攻击开始（3D ACT · 角色本体认领）。
+        /// </summary>
+        public const int Cmd_Attack_Start = 8;
+
+        /// <summary>
+        /// 指令：攻击结束（3D ACT · 角色本体认领）。
+        /// </summary>
+        public const int Cmd_Attack_End = 9;
+
+        /// <summary>
+        /// 指令：防御开始（3D ACT · 角色本体认领）。
+        /// </summary>
+        public const int Cmd_Guard_Start = 10;
+
+        /// <summary>
+        /// 指令：防御结束（3D ACT · 角色本体认领）。
+        /// </summary>
+        public const int Cmd_Guard_End = 11;
+
+        /// <summary>
+        /// 指令：锁定目标（3D ACT · 角色本体认领 · Arg_1 = 目标 Entity_ID；0 = 取消锁定）。
+        /// </summary>
+        public const int Cmd_Lock_Target = 12;
+
+        /// <summary>
+        /// 指令：进入 3D ACT 测试态（测试列表态认领）。
+        /// </summary>
+        public const int Cmd_Enter_Act = 13;
+
+        /// <summary>
         /// 块：人员信息滚动位置（int，行序号）。
         /// </summary>
         public const int Block_Scroll_Pos = 1000;
@@ -68,7 +98,37 @@
         /// </summary>
         public const int Block_Modal_Frames = 1006;
 
-        // 块 1007 / 1008 已退役（原 Block_Spawn_Count / Block_World_Cmd）——ID 不重用，墓碑见 docs/data-blocks.md。
+        // 块 1007 / 1008 / 1010 已退役（原 Block_Spawn_Count / Block_World_Cmd / Block_Act_Intent_Flags）——ID 不重用，墓碑见 docs/data-blocks.md。
+
+        /// <summary>
+        /// 块：3D ACT 态驻留帧数（int，1）——状态演进量，随快照复原（无状态三约束）。
+        /// </summary>
+        public const int Block_Act_Ticks = 1009;
+
+        /// <summary>
+        /// 块：3D ACT 靶子命中计数（int，1）——命中事件效果写，随快照复原。
+        /// </summary>
+        public const int Block_Act_Hit_Count = 1011;
+
+        /// <summary>
+        /// 块：3D ACT 当前攻击胶囊槽号（int，1）——0 = 无；同次攻击只建一次。
+        /// </summary>
+        public const int Block_Act_Attack_Slot = 1012;
+
+        /// <summary>
+        /// 块：3D ACT 角色位置（long × 3）——X / Y / Z 千分位定点；状态演进量，随快照复原。
+        /// </summary>
+        public const int Block_Act_Hero_Pos = 1013;
+
+        /// <summary>
+        /// 块：3D ACT 靶子生命（int，1）——命中效果扣减，随快照复原。
+        /// </summary>
+        public const int Block_Act_Target_Hp = 1014;
+
+        /// <summary>
+        /// 块：3D ACT 顿帧剩余帧数（int，1）——命中置数，逐帧递减；大于 0 即冻结。
+        /// </summary>
+        public const int Block_Act_Hit_Stop = 1015;
 
         /// <summary>
         /// 意图槽：退出。

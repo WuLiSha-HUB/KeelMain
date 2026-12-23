@@ -51,7 +51,7 @@
 
 | 段 | 模块 | 状态 |
 |:--|:--|:--|
-| `1000–1099` | **TG 演示**（TestGame 选单） | ✅ 已分配（1000–1006 · 1009–1010 已用；1007 / 1008 退役） |
+| `1000–1099` | **TG 演示**（TestGame 选单） | ✅ 已分配（1000–1006 · 1009 · 1011–1015 在用；1007 / 1008 / 1010 退役） |
 | `4000–4099` | **Collision3D**（3D 判定） | ✅ 已分配（4000–4013 在用 · K141） |
 | `5000–5099` | **StateMachine**（状态机） | ✅ 已分配（5000–5003 在用 · K140） |
 | `6000–6099` | **EventDispatch**（事件派发） | 📝 已分配（K139 · 块 ID 落码时登记） |
@@ -70,8 +70,13 @@
 | 1006 | `Block_Modal_Frames` | int | 1 | ✅ 已落 |
 | 1007 | `Block_Spawn_Count` | int | 1 | ⛔ 退役（K138 · ID 不重用） |
 | 1008 | `Block_World_Cmd` | int | 2 | ⛔ 退役（K138 · ID 不重用） |
-| 1009 | `Block_Act_Ticks` | int | 1 | ⏳ 已登记（K139 · 落码 K143） |
-| 1010 | `Block_Act_Intent_Flags` | int | 4 | ⏳ 已登记（K139 · 落码 K143） |
+| 1009 | `Block_Act_Ticks` | int | 1 | ✅ 已落（K143） |
+| 1010 | `Block_Act_Intent_Flags` | int | 4 | ⛔ 退役（K143 · 未落码 · ID 不重用） |
+| 1011 | `Block_Act_Hit_Count` | int | 1 | ✅ 已落（K144） |
+| 1012 | `Block_Act_Attack_Slot` | int | 1 | ✅ 已落（K144） |
+| 1013 | `Block_Act_Hero_Pos` | long | 3 | ✅ 已落（K144 遗留） |
+| 1014 | `Block_Act_Target_Hp` | int | 1 | ✅ 已落（K144 遗留） |
+| 1015 | `Block_Act_Hit_Stop` | int | 1 | ✅ 已落（K144 遗留） |
 
 > 说明：本段归属 **TG 演示**，不是内核基建——换游戏即整套消失，因此其常量单点在逻辑层 `TG_Game/Game/TG_Data_Ids.cs`，本表为登记副本。新增 / 改块时两边同轮同步，且受「类型与长度登记后不可改」约束（要改开新 ID）。
 

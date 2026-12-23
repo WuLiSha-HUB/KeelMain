@@ -363,14 +363,14 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 服务保持内敛——View 与 Info 空串、不接指令、不接事件委托。
+        /// 服务保持内敛——Info 空串、空集 View 只报组数 0、不接指令、不接事件委托。
         /// </summary>
         [Fact]
         public void Service_Should_Stay_Internal()
         {
             K_Core core = New_Core();
             K3D_Group_Unit unit = New_Unit(core, Packs(), null);
-            Assert.Equal(string.Empty, unit.Get_View());
+            Assert.Equal("#collision.group\n组数:0\n", unit.Get_View());
             Assert.Equal(string.Empty, unit.Get_Unit_Info());
             Assert.Empty(unit.Get_Command_Codes());
             Assert.Null(unit.Get_Command_Delegate(1));
@@ -380,6 +380,25 @@ namespace Keel_Main.Tests
             Assert.Equal(0, unit.Get_Group_Origin(1).X);
             Assert.Equal(K3D_Destroy_Result.Destroy_Not_Found, unit.Destroy_Group(0));
             Assert.Equal(K3D_Destroy_Result.Destroy_Not_Found, unit.Destroy_Group(1));
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 画面帧片段——活跃组按槽号升序报出组行 / 球行（世界坐标）/ 胶囊行。
+        /// </summary>
+        [Fact]
+        public void View_Should_Report_Group_Geometry()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 1, true, 0, 0, false)), null);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "", out slot));
+            Assert.True(unit.Set_Group_Origin(slot, 1500, 0, 0));
+            string view = unit.Get_View();
+            Assert.Contains("#collision.group\n组数:1\n", view);
+            Assert.Contains("组:1|test.body|body|0|1|0\n", view);
+            Assert.Contains("球:1|0|1500|0|0|1000\n", view);
+            Assert.DoesNotContain("胶囊:", view);
             core.Dispose();
         }
 

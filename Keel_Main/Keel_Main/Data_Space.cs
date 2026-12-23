@@ -227,6 +227,8 @@ namespace Keel_Main
             _long_blocks.Remove(id);
             _bool_blocks.Remove(id);
             _str_blocks.Remove(id);
+            _spec_kinds.Remove(id);
+            _spec_lengths.Remove(id);
         }
 
         /// <summary>
