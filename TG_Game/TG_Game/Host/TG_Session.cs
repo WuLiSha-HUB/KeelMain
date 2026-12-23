@@ -41,38 +41,10 @@ namespace TG_Game
             _pump = new TG_Frame_Pump();
             I_File_IO file_io = new KRT_File_IO();
             I_Runtime runtime = new KRT_Runtime(file_io, true);
-            file_io.Create_Directory(TG_Map_Paths.Resolve_Data_Dir(file_io));
-            string map_path = TG_Map_Paths.Get_Map_File(file_io);
-            if (file_io.Exists(map_path) == false)
-            {
-                KSM_Map_Local generated = TG_Map_Gen.Gen(TG_Map_Gen.Default_Seed);
-                TG_Map_Export.Write(generated, file_io, map_path, TG_Map_Paths.Get_Map_Summary(file_io));
-            }
-            if (runtime.Load_Map(map_path) == false)
-            {
-                throw new System.InvalidOperationException("地图装载失败 ｜ path=" + map_path + " ｜ " + runtime.Map_Last_Error);
-            }
-            string entity_path = TG_Map_Paths.Get_Entity_File(file_io);
-            if (runtime.Load_Entity_Set(entity_path) == false)
-            {
-                throw new System.InvalidOperationException("实体数据集装载失败 ｜ path=" + entity_path + " ｜ " + runtime.Entity_Last_Error);
-            }
-            TG_World_Data.Attach_Entity_Set(runtime.Entity_Set);
-            string deco_path = TG_Map_Paths.Get_Deco_File(file_io);
-            if (file_io.Exists(deco_path) == false)
-            {
-                TG_Deco_Set deco = TG_Deco_Gen.Gen(runtime.Map);
-                TG_Deco_Export.Write(deco, file_io, deco_path, TG_Map_Paths.Get_Deco_Summary(file_io));
-            }
             KRT_Session session = (KRT_Session)runtime.Open_Session();
-            TG_Assembly_Refs refs = new TG_Assembly_Refs();
-            Register_Unit_Types(session, refs);
+            Register_Unit_Types(session);
             _session = session;
-            _core = Build_Core(session, refs, Core_Start.New_Game(
-                "tg_demo",
-                TG_State_Boot.Key,
-                null,
-                new string[] { KSM_SpaceMap.Key, KE_Entity_Service.Key, TG_Dogs_Spawner.Key }));
+            _core = Build_Core(session, Core_Start.New_Game("tg_demo", TG_State_Boot.Key));
             _core.Start();
         }
         /// <summary>
@@ -135,10 +107,6 @@ namespace TG_Game
             slot.Owner = 0;
             slot.Op = (TG_Data_Ids.System_TG_Demo << 16) | Command_Of(intent);
             slot.Arg_1 = 0;
-            if (intent == TG_Intent.Spawn)
-            {
-                slot.Arg_1 = 1;
-            }
             slot.Arg_2 = 0;
             return _buffer.Stash(slot);
         }
@@ -161,87 +129,23 @@ namespace TG_Game
         /// 登记本游戏全部单元类型——装配由代码承载：类型键 → 构造配方。
         /// </summary>
         /// <param name="session">会话（登记面不上树，宿主直引运行环境具体类）。</param>
-        internal static void Register_Unit_Types(KRT_Session session, TG_Assembly_Refs refs)
+        internal static void Register_Unit_Types(KRT_Session session)
         {
             session.Register_State(TG_State_Boot.Key, Create_Boot);
             session.Register_State(TG_State_Main_Menu.Key, Create_Main_Menu);
             session.Register_State(TG_State_Test_List.Key, Create_Test_List);
             session.Register_Modal(TG_Modal_Info.Key, Create_Info);
             session.Register_Cats(TG_Cats_Cmd.Key, Create_Cmd);
-            KSM_Map_Data map = new KSM_Map_Data(session.Map);
-            TG_World_Data.Attach(session.Map);
-            session.Register_Dogs(KSM_SpaceMap.Key, (I_Core core) =>
-            {
-                KSM_SpaceMap created = new KSM_SpaceMap(map);
-                refs.Space = created;
-                return created;
-            });
-            session.Register_Dogs(KE_Entity_Service.Key, (I_Core core) =>
-            {
-                KE_Entity_Service created = new KE_Entity_Service(core, TG_Entity_Templates.All);
-                refs.Entities = created;
-                return created;
-            });
-            session.Register_State(TG_State_World.Key, (I_Core core) =>
-            {
-                if (refs.Space == null)
-                {
-                    throw new System.InvalidOperationException("空间地图尚未创建 ｜ 清单顺序须把 space.map 排在场景态之前");
-                }
-                if (refs.Entities == null)
-                {
-                    throw new System.InvalidOperationException("实体服务尚未创建 ｜ 清单顺序须把 entity.service 排在场景态之前");
-                }
-                return new TG_State_World(core, refs.Space, refs.Entities);
-            });
-            session.Register_Dogs(TG_Dogs_Spawner.Key, (I_Core core) =>
-            {
-                if (refs.Space == null)
-                {
-                    throw new System.InvalidOperationException("空间地图尚未创建 ｜ 清单顺序须把 space.map 排在生成装置之前");
-                }
-                if (refs.Entities == null)
-                {
-                    throw new System.InvalidOperationException("实体服务尚未创建 ｜ 清单顺序须把 entity.service 排在生成装置之前");
-                }
-                return new TG_Dogs_Spawner(core, refs.Space, refs.Entities);
-            });
-            session.Register_Dogs(TG_Dogs_Entity.Key, (I_Core core) =>
-            {
-                if (refs.Space == null)
-                {
-                    throw new System.InvalidOperationException("空间地图尚未创建 ｜ 清单顺序须把 space.map 排在实体之前");
-                }
-                if (refs.Entities == null)
-                {
-                    throw new System.InvalidOperationException("实体服务尚未创建 ｜ 清单顺序须把 entity.service 排在实体之前");
-                }
-                return new TG_Dogs_Entity(refs.Space, refs.Entities);
-            });
         }
         /// <summary>
-        /// 建内核并完成系统互绑——录制与回放两条装配路径的唯一入口（互绑只此一处）。
-        /// 系统实例由类型工厂在创建时回填进 <paramref name="refs"/>；缺失即装配清单不全，当场抛错不静默降级。
+        /// 建内核——录制与回放两条装配路径的唯一入口。
         /// </summary>
         /// <param name="session">会话。</param>
-        /// <param name="refs">装配引用（工厂回填的系统实例）。</param>
         /// <param name="start">启动起点（新局 / 复原）。</param>
         /// <returns>已装配、未启动的内核。</returns>
-        internal static K_Core Build_Core(KRT_Session session, TG_Assembly_Refs refs, Core_Start start)
+        internal static K_Core Build_Core(KRT_Session session, Core_Start start)
         {
-            K_Core core = new K_Core(session, start);
-            if (refs.Space == null)
-            {
-                throw new System.InvalidOperationException("互绑失败 ｜ 空间地图未创建：装配清单须含 space.map");
-            }
-            if (refs.Entities == null)
-            {
-                throw new System.InvalidOperationException("互绑失败 ｜ 实体服务未创建：装配清单须含 entity.service");
-            }
-            refs.Space.Bind_Entity_Source(refs.Entities);
-            refs.Space.Bind_Core(core);
-            refs.Entities.Bind_Listener(refs.Space);
-            return core;
+            return new K_Core(session, start);
         }
         /// <summary>启动态配方。</summary>
         /// <param name="core">内核入口。</param>
@@ -296,12 +200,6 @@ namespace TG_Game
                     return TG_Data_Ids.Cmd_Back_Main;
                 case TG_Intent.Open_Info:
                     return TG_Data_Ids.Cmd_Open_Info;
-                case TG_Intent.Spawn:
-                    return TG_Data_Ids.Cmd_Spawn;
-                case TG_Intent.Enter_World:
-                    return TG_Data_Ids.Cmd_Enter_World;
-                case TG_Intent.Delete_All:
-                    return TG_Data_Ids.Cmd_Delete_All;
             }
             return 0;
         }

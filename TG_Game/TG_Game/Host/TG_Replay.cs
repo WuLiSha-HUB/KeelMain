@@ -37,9 +37,8 @@ namespace TG_Game
             }
             I_Runtime runtime = new KRT_Runtime(false);
             KRT_Session session = (KRT_Session)runtime.Open_Session();
-            TG_Assembly_Refs refs = new TG_Assembly_Refs();
-            TG_Session.Register_Unit_Types(session, refs);
-            I_Core core = TG_Session.Build_Core(session, refs, Core_Start.From_Snapshot(Core_Snapshot.Of(-1, start_text)));
+            TG_Session.Register_Unit_Types(session);
+            I_Core core = TG_Session.Build_Core(session, Core_Start.From_Snapshot(Core_Snapshot.Of(-1, start_text)));
             core.Start();
             if (rows.Length > 0)
             {

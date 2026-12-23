@@ -5,7 +5,7 @@
 
   <PropertyGroup>
     <!-- 独立版本线：引擎外观层 -->
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
   </PropertyGroup>
 
 </Project>

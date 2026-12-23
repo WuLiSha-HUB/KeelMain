@@ -65,8 +65,8 @@
 | 1004 | `Block_Main_Menu_Ticks` | int | 1 | ✅ 已落 |
 | 1005 | `Block_Test_List_Ticks` | int | 1 | ✅ 已落 |
 | 1006 | `Block_Modal_Frames` | int | 1 | ✅ 已落 |
-| 1007 | `Block_Spawn_Count` | int | 1 | ✅ 已落（K42） |
-| 1008 | `Block_World_Cmd` | int | 2 | ✅ 已落（3D 场景指令请求：槽 0 进入 / 槽 1 销毁全部） |
+| 1007 | `Block_Spawn_Count` | int | 1 | ⛔ 退役（K138 · ID 不重用） |
+| 1008 | `Block_World_Cmd` | int | 2 | ⛔ 退役（K138 · ID 不重用） |
 
 > 说明：本段归属 **TG 演示**，不是内核基建——换游戏即整套消失，因此其常量单点在逻辑层 `TG_Game/Game/TG_Data_Ids.cs`，本表为登记副本。新增 / 改块时两边同轮同步，且受「类型与长度登记后不可改」约束（要改开新 ID）。
 

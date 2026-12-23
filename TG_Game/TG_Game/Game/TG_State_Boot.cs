@@ -75,36 +75,9 @@ namespace TG_Game
             _core.Data.Add_Block_Int(TG_Data_Ids.Block_Main_Menu_Ticks, 1, "主菜单驻留帧数");
             _core.Data.Add_Block_Int(TG_Data_Ids.Block_Test_List_Ticks, 1, "测试列表驻留帧数");
             _core.Data.Add_Block_Int(TG_Data_Ids.Block_Modal_Frames, 1, "信息模态滚动帧计数");
-            _core.Data.Add_Block_Int(TG_Data_Ids.Block_Spawn_Count, 1, "待生成实体数量");
-            _core.Data.Add_Block_Int(TG_Data_Ids.Block_World_Cmd, 2, "3D 场景指令请求");
-            // [段2] 建通用系统的池——块规格由成员自持，装配层照规格开辟
-            KSM_Block_Spec[] specs = KSM_SpaceMap.Get_Block_Spec();
-            for (int i = 0; i < specs.Length; i = i + 1)
-            {
-                if (specs[i].Is_Long == true)
-                {
-                    _core.Data.Add_Block_Long(specs[i].Block_Id, specs[i].Length, specs[i].Note);
-                }
-                else
-                {
-                    _core.Data.Add_Block_Int(specs[i].Block_Id, specs[i].Length, specs[i].Note);
-                }
-            }
-            KE_Block_Spec[] entity_specs = KE_Entity_Service.Get_Block_Spec();
-            for (int i = 0; i < entity_specs.Length; i = i + 1)
-            {
-                if (entity_specs[i].Is_Long == true)
-                {
-                    _core.Data.Add_Block_Long(entity_specs[i].Block_Id, entity_specs[i].Length, entity_specs[i].Note);
-                }
-                else
-                {
-                    _core.Data.Add_Block_Int(entity_specs[i].Block_Id, entity_specs[i].Length, entity_specs[i].Note);
-                }
-            }
-            // [段3] 建装置——指令处理者随创建自动登记
+            // [段2] 建装置——指令处理者随创建自动登记
             _core.Create_Cats(TG_Cats_Cmd.Key);
-            // [段4] 拉起首态——自身让位
+            // [段3] 拉起首态——自身让位
             _core.Create_State(TG_State_Main_Menu.Key);
         }
 

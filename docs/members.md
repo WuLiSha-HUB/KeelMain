@@ -47,6 +47,11 @@ Keel_Main/Keel_Main/
 |:--|:--|:--|:--|:--|
 | **SpaceMap**（空间地图） | `Systems/SpaceMap/` | `KSM_` | 随 `Keel_Main` | 🟢 已落（K39–K45） |
 | **Entity**（实体服务） | `Systems/Entity/` | `KE_` | 随 `Keel_Main` | 🟢 已落（K51） |
+| **3D 判定**（讨论用） | `Systems/<待定>/` | 待定 | 随 `Keel_Main` | 📝 骨架（命名待闸门） |
+| **状态机**（讨论用） | `Systems/<待定>/` | 待定 | 随 `Keel_Main` | 📝 骨架（命名待闸门） |
+| **事件派发**（讨论用） | `Systems/<待定>/` | 待定 | 随 `Keel_Main` | 📝 骨架（命名待闸门） |
+
+> 📝 骨架 = 有设计骨架、未写码；目录 / 类前缀 / 类名待命名闸门后落定。设计正文 → `docs/members/3d-collision.md` · `state-machine.md` · `event-dispatch.md`（详版 → `ccbp:Project/Keel/design-3d.md`）。
 
 > **SpaceMap**：持有世界范围、静态可通行网格与实体圆形占位，提供位置、范围检索、阻挡与移动解析查询；不推进世界、不决定实体存亡。
 > 数据面：槽池住数据区块 `2000` / `2001`（随整区打包）；地图网格是结构不是状态，住系统字段、不进快照。
