@@ -47,11 +47,11 @@ Keel_Main/Keel_Main/
 |:--|:--|:--|:--|:--|
 | **SpaceMap**（空间地图） | `Systems/SpaceMap/` | `KSM_` | 随 `Keel_Main` | 🟢 已落（K39–K45） |
 | **Entity**（实体服务） | `Systems/Entity/` | `KE_` | 随 `Keel_Main` | 🟢 已落（K51） |
-| **3D 判定**（讨论用） | `Systems/<待定>/` | 待定 | 随 `Keel_Main` | 📝 骨架（命名待闸门） |
-| **状态机**（讨论用） | `Systems/<待定>/` | 待定 | 随 `Keel_Main` | 📝 骨架（命名待闸门） |
-| **事件派发**（讨论用） | `Systems/<待定>/` | 待定 | 随 `Keel_Main` | 📝 骨架（命名待闸门） |
+| **Collision3D**（3D 判定） | `Systems/Collision3D/` | `K3D_` | 随 `Keel_Main` | 📝 骨架（K139 定名 · 未写码） |
+| **StateMachine**（状态机） | `Systems/StateMachine/` | `KST_` | 随 `Keel_Main` | 🟢 已落（K140） |
+| **EventDispatch**（事件派发） | `Systems/EventDispatch/` | `KEV_` | 随 `Keel_Main` | 📝 骨架（K139 定名 · 未写码） |
 
-> 📝 骨架 = 有设计骨架、未写码；目录 / 类前缀 / 类名待命名闸门后落定。设计正文 → `docs/members/3d-collision.md` · `state-machine.md` · `event-dispatch.md`（详版 → `ccbp:Project/Keel/design-3d.md`）。
+> 📝 骨架 = 有设计骨架、未写码；目录 / 类前缀已按 K139 命名闸门落定。设计正文 → `docs/members/3d-collision.md` · `state-machine.md` · `event-dispatch.md`（详版 → `ccbp:Project/Keel/design-3d.md`）。
 
 > **SpaceMap**：持有世界范围、静态可通行网格与实体圆形占位，提供位置、范围检索、阻挡与移动解析查询；不推进世界、不决定实体存亡。
 > 数据面：槽池住数据区块 `2000` / `2001`（随整区打包）；地图网格是结构不是状态，住系统字段、不进快照。
@@ -62,6 +62,11 @@ Keel_Main/Keel_Main/
 > 数据面：槽池住数据区块 `3000`–`3004`（随整区打包）；模板表是静态配置，住系统字段、不进快照。
 > 消费面：游戏侧创建 / 销毁实体只经本模块；SpaceMap 等通用系统实现 `KE_Entity_Listener` 接收创建 / 销毁通知，经 `KE_Entity_Source` 反查单元号与半径。
 > 设计文档 → `docs/members/entity.md`。
+
+> **StateMachine**：纯逻辑有限状态机（FSM）黑盒——按模板新建状态机实体 · 输入事件 · 读当前状态；内部逻辑完全内聚。
+> 数据面：槽池住数据区块 `5000`–`5003`（随整区打包）；机器模板表是静态配置，住系统字段、不进快照。
+> 消费面：不依赖实体服务，槽号独立（`1..4096`），2D / 3D 通用；不响应指令。
+> 设计文档 → `docs/members/state-machine.md`。
 
 ---
 
