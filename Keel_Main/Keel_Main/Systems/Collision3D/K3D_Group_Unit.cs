@@ -1,0 +1,965 @@
+﻿using System;
+using System.Collections.Generic;
+
+namespace Keel_Main
+{
+    /// <summary>
+    /// 3D 判定组服务——组类型（静态形状集 + 逐帧轨迹）的槽位池与组 × 组 窄相位碰撞结算。
+    /// 运行态全住数据区块（4000–4013）；类字段只放静态包表与注入依赖。
+    /// 每帧 Tick：用当前帧游标做窄相位判定（槽号升序双循环）→ 结算一次记入组对台账 →
+    /// 触发双方碰撞槽位 → 碰撞即毁的组销毁 → 推进帧游标 / 一次性播完销毁；槽位请求经注入接收方同步回调。
+    /// </summary>
+    public sealed class K3D_Group_Unit : I_Dogs_Unit
+    {
+        /// <summary>
+        /// 单元类型键——注册表登记的序列化名。
+        /// </summary>
+        public const string Key = "collision.group";
+
+        /// <summary>
+        /// 包表——装配期注入、只读；静态配置不是演进状态，不进块。
+        /// </summary>
+        private readonly K3D_Pack[] _packs;
+
+        /// <summary>
+        /// 数据区入口——注入依赖（结构引用，非演进状态），首帧 Tick 或装配期显式绑定。
+        /// </summary>
+        private I_Data_Space? _data;
+
+        /// <summary>
+        /// 内核入口——只为出声（日志出口在 <c>I_Core.Log</c>）。
+        /// </summary>
+        private I_Core? _core;
+
+        /// <summary>
+        /// 槽位接收方——装配层注入；未绑定时带 Key 的槽位触发一律出声，不静默丢弃。
+        /// </summary>
+        private K3D_Slot_Sink? _sink;
+
+        /// <summary>
+        /// 实例号——内核创建路径写入。
+        /// </summary>
+        private int _unit_id;
+
+        /// <summary>
+        /// 类型号——内核创建路径写入。
+        /// </summary>
+        private int _type_id;
+
+        /// <summary>
+        /// 构造 3D 判定组服务——装配期校验包表（包键唯一、元素非空），非法即抛异常拒装。
+        /// </summary>
+        /// <param name="packs">包表；null 或含 null 元素即抛异常。</param>
+        public K3D_Group_Unit(K3D_Pack[] packs)
+        {
+            if (packs == null)
+            {
+                throw new ArgumentNullException("packs", "包表不可为 null");
+            }
+            for (int i = 0; i < packs.Length; i = i + 1)
+            {
+                if (packs[i] == null)
+                {
+                    throw new ArgumentException("包不可为 null ｜ index=" + i.ToString(), "packs");
+                }
+                for (int j = 0; j < i; j = j + 1)
+                {
+                    if (string.Equals(packs[j].Pack_Key, packs[i].Pack_Key, StringComparison.Ordinal) == true)
+                    {
+                        throw new ArgumentException("包键重复 ｜ key=" + packs[i].Pack_Key, "packs");
+                    }
+                }
+            }
+            _packs = packs;
+        }
+
+        /// <summary>
+        /// 本成员的块规格——装配层照此建块（内核不认识成员，块由装配侧开辟）。
+        /// </summary>
+        /// <returns>块规格数组。</returns>
+        public static K3D_Block_Spec[] Get_Block_Spec()
+        {
+            K3D_Block_Spec[] specs = new K3D_Block_Spec[14];
+            specs[0] = new K3D_Block_Spec(K3D_Blocks.Slot_Flags, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位标志（bit0 = 活跃）");
+            specs[1] = new K3D_Block_Spec(K3D_Blocks.Slot_Pack, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位包序号（下标 + 1）");
+            specs[2] = new K3D_Block_Spec(K3D_Blocks.Slot_Type, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位组类型序号（包内下标 + 1）");
+            specs[3] = new K3D_Block_Spec(K3D_Blocks.Slot_Frame, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位当前帧游标");
+            specs[4] = new K3D_Block_Spec(K3D_Blocks.Slot_Camp, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位阵营");
+            specs[5] = new K3D_Block_Spec(K3D_Blocks.Slot_Owner, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位归属实体（Entity_ID，0 = 无）");
+            specs[6] = new K3D_Block_Spec(K3D_Blocks.Slot_Origin, true, false, K3D_Blocks.Slot_Capacity * 3, "3D 判定组槽位世界原点（千分位定点 X / Y / Z）");
+            specs[7] = new K3D_Block_Spec(K3D_Blocks.Slot_Key_Born, false, true, K3D_Blocks.Slot_Capacity, "3D 判定组槽位生成时槽位 Key");
+            specs[8] = new K3D_Block_Spec(K3D_Blocks.Slot_Key_Dead, false, true, K3D_Blocks.Slot_Capacity, "3D 判定组槽位销毁时槽位 Key");
+            specs[9] = new K3D_Block_Spec(K3D_Blocks.Slot_Key_Hit, false, true, K3D_Blocks.Slot_Capacity, "3D 判定组槽位碰撞时槽位 Key");
+            specs[10] = new K3D_Block_Spec(K3D_Blocks.Used_Count, false, false, 1, "3D 判定组活跃槽计数");
+            specs[11] = new K3D_Block_Spec(K3D_Blocks.Pair_A, false, false, K3D_Blocks.Pair_Capacity, "3D 判定已结算组对甲槽号");
+            specs[12] = new K3D_Block_Spec(K3D_Blocks.Pair_B, false, false, K3D_Blocks.Pair_Capacity, "3D 判定已结算组对乙槽号");
+            specs[13] = new K3D_Block_Spec(K3D_Blocks.Pair_Count, false, false, 1, "3D 判定已结算组对计数");
+            return specs;
+        }
+
+        /// <summary>
+        /// 绑定数据区入口——装配层在块开辟后调用；Tick 首帧也会兜底绑定。
+        /// </summary>
+        /// <param name="data">数据区入口；null 即抛异常。</param>
+        public void Bind_Data(I_Data_Space data)
+        {
+            if (data == null)
+            {
+                throw new ArgumentNullException("data", "数据区入口不可为 null");
+            }
+            _data = data;
+        }
+
+        /// <summary>
+        /// 绑定内核入口——装配层在双方创建后调用；日志出声经 <c>I_Core.Log</c>。
+        /// </summary>
+        /// <param name="core">内核入口；null 即抛异常。</param>
+        public void Bind_Core(I_Core core)
+        {
+            if (core == null)
+            {
+                throw new ArgumentNullException("core", "内核入口不可为 null");
+            }
+            _core = core;
+        }
+
+        /// <summary>
+        /// 绑定槽位接收方——装配层在事件派发模块就位后调用；未绑定则带 Key 的触发一律出声。
+        /// </summary>
+        /// <param name="sink">槽位接收方；null 即抛异常。</param>
+        public void Bind_Sink(K3D_Slot_Sink sink)
+        {
+            if (sink == null)
+            {
+                throw new ArgumentNullException("sink", "槽位接收方不可为 null");
+            }
+            _sink = sink;
+        }
+
+        /// <summary>
+        /// 单元类型键。
+        /// </summary>
+        public string Unit_Key
+        {
+            get
+            {
+                return Key;
+            }
+        }
+
+        /// <summary>
+        /// 单元名。
+        /// </summary>
+        public string Unit_Name
+        {
+            get
+            {
+                return "K3D_Group_Unit";
+            }
+        }
+
+        /// <summary>
+        /// 实例号——创建后不变。
+        /// </summary>
+        public int Unit_ID
+        {
+            get
+            {
+                return _unit_id;
+            }
+        }
+
+        /// <summary>
+        /// 类型号——创建后不变。
+        /// </summary>
+        public int Type_ID
+        {
+            get
+            {
+                return _type_id;
+            }
+        }
+
+        /// <summary>
+        /// 写入实例身份——仅内核创建路径调用；重复写入即拒绝。
+        /// </summary>
+        /// <param name="unit_id">实例号。</param>
+        /// <param name="type_id">类型号。</param>
+        public void Init_ID(int unit_id, int type_id)
+        {
+            if (_unit_id != 0 || _type_id != 0)
+            {
+                return;
+            }
+            _unit_id = unit_id;
+            _type_id = type_id;
+        }
+
+        /// <summary>
+        /// 本单元响应的指令码清单——3D 判定组服务不接受指令，全部动作走公开方法。
+        /// </summary>
+        /// <returns>空清单。</returns>
+        public IReadOnlyList<int> Get_Command_Codes()
+        {
+            return Array.Empty<int>();
+        }
+
+        /// <summary>
+        /// 取指定指令码的处理委托——3D 判定组服务无委托。
+        /// </summary>
+        /// <param name="op">指令码。</param>
+        /// <returns>恒为 null。</returns>
+        public Unit_Command_Delegate? Get_Command_Delegate(int op)
+        {
+            return null;
+        }
+
+        /// <summary>
+        /// 每帧 Tick——先按当前帧游标做组 × 组 窄相位结算（槽号升序双循环），再推进帧游标并处理到期销毁。
+        /// 结算一次即记入组对台账（同对一次存在期只结算一次）；碰撞即毁的组当场销毁；
+        /// 槽位请求在结算点同步回调接收方。
+        /// </summary>
+        /// <param name="span">本帧入参。</param>
+        public void Tick(Frame_Span span)
+        {
+            if (_data == null)
+            {
+                _data = span.Data;
+            }
+            I_Data_Space data = _data;
+            Slot_Spans spans = Read_Spans(data);
+
+            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
+            {
+                if ((spans.Flags[i] & 1) == 0)
+                {
+                    continue;
+                }
+                K3D_Group_Type? type_a = Find_Slot_Type(i, spans);
+                if (type_a == null)
+                {
+                    continue;
+                }
+                int frame_a = spans.Slot_Frames[i];
+                if (Is_Active_Frame(type_a, frame_a) == false)
+                {
+                    continue;
+                }
+                long ax = spans.Origins[i * 3];
+                long ay = spans.Origins[i * 3 + 1];
+                long az = spans.Origins[i * 3 + 2];
+                int slot_a = i + 1;
+                for (int j = i + 1; j < K3D_Blocks.Slot_Capacity; j = j + 1)
+                {
+                    if ((spans.Flags[j] & 1) == 0)
+                    {
+                        continue;
+                    }
+                    if (Is_Pair_Settled(spans.Pair_A, spans.Pair_B, spans.Pair_Count[0], slot_a, j + 1) == true)
+                    {
+                        continue;
+                    }
+                    K3D_Group_Type? type_b = Find_Slot_Type(j, spans);
+                    if (type_b == null)
+                    {
+                        continue;
+                    }
+                    int frame_b = spans.Slot_Frames[j];
+                    if (Is_Active_Frame(type_b, frame_b) == false)
+                    {
+                        continue;
+                    }
+                    long bx = spans.Origins[j * 3];
+                    long by = spans.Origins[j * 3 + 1];
+                    long bz = spans.Origins[j * 3 + 2];
+                    if (Overlaps_Group_Pair(type_a, frame_a, ax, ay, az, type_b, frame_b, bx, by, bz) == false)
+                    {
+                        continue;
+                    }
+                    if (spans.Pair_Count[0] >= K3D_Blocks.Pair_Capacity)
+                    {
+                        Write_Log(
+                            Log_Levels.Log_Level_Warn,
+                            "碰撞结算被拒 ｜ 原因=组对台账已满 ｜ slot_a=" + slot_a.ToString() + " ｜ slot_b=" + (j + 1).ToString());
+                        continue;
+                    }
+                    Add_Pair(spans.Pair_A, spans.Pair_B, spans.Pair_Count, slot_a, j + 1);
+                    Trigger_Slot(slot_a, K3D_Slot_Kind.Hit, j + 1, spans.Keys_Hit[i]);
+                    Trigger_Slot(j + 1, K3D_Slot_Kind.Hit, slot_a, spans.Keys_Hit[j]);
+                    if (type_a.Collide_Destroy == true)
+                    {
+                        Clear_Slot(i, spans);
+                        break;
+                    }
+                    if (type_b.Collide_Destroy == true)
+                    {
+                        Clear_Slot(j, spans);
+                    }
+                }
+            }
+
+            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
+            {
+                if ((spans.Flags[i] & 1) == 0)
+                {
+                    continue;
+                }
+                K3D_Group_Type? type = Find_Slot_Type(i, spans);
+                if (type == null)
+                {
+                    continue;
+                }
+                int next = spans.Slot_Frames[i] + 1;
+                if (next < type.Frame_Count)
+                {
+                    spans.Slot_Frames[i] = next;
+                    continue;
+                }
+                if (type.Loop == true)
+                {
+                    spans.Slot_Frames[i] = 0;
+                    continue;
+                }
+                Clear_Slot(i, spans);
+            }
+        }
+
+        /// <summary>
+        /// 单元信息串——3D 判定组服务不参与观测输出，返回空串。
+        /// </summary>
+        /// <returns>空串。</returns>
+        public string Get_Unit_Info()
+        {
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// 画面帧片段——对外表现由消费方承担，服务保持内敛，返回空串。
+        /// </summary>
+        /// <returns>空串。</returns>
+        public string Get_View()
+        {
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// 创建组实体——查包键 / 组键 → 取最小空闲槽 → 写槽（含三槽位 Key 与阵营 / 归属实体）→ 同步触发生成时槽位。
+        /// </summary>
+        /// <param name="pack_key">包键。</param>
+        /// <param name="group_key">组键（包内唯一）。</param>
+        /// <param name="camp">阵营（运行时隶属，不参与过滤）。</param>
+        /// <param name="owner">归属实体 Entity_ID（0 = 无）。</param>
+        /// <param name="key_born">生成时槽位 Key（空 = 不响应）。</param>
+        /// <param name="key_dead">销毁时槽位 Key（空 = 不响应）。</param>
+        /// <param name="key_hit">碰撞时槽位 Key（空 = 不响应）。</param>
+        /// <param name="slot">新槽号；失败为 0。</param>
+        /// <returns>创建结果。</returns>
+        public K3D_Create_Result Create_Group(
+            string pack_key,
+            string group_key,
+            int camp,
+            int owner,
+            string key_born,
+            string key_dead,
+            string key_hit,
+            out int slot)
+        {
+            slot = 0;
+            if (string.IsNullOrEmpty(pack_key) == true)
+            {
+                throw new ArgumentNullException("pack_key", "包键不可为空");
+            }
+            if (string.IsNullOrEmpty(group_key) == true)
+            {
+                throw new ArgumentNullException("group_key", "组键不可为空");
+            }
+            if (key_born == null)
+            {
+                key_born = string.Empty;
+            }
+            if (key_dead == null)
+            {
+                key_dead = string.Empty;
+            }
+            if (key_hit == null)
+            {
+                key_hit = string.Empty;
+            }
+            I_Data_Space data = Require_Data();
+            int pack_index = Find_Pack(pack_key);
+            if (pack_index < 0)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "创建被拒 ｜ 原因=包键未登记 ｜ pack=" + pack_key + " ｜ group=" + group_key);
+                return K3D_Create_Result.Create_Pack_Not_Found;
+            }
+            int type_index = Find_Group_Type_Index(_packs[pack_index], group_key);
+            if (type_index < 0)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "创建被拒 ｜ 原因=组键未登记 ｜ pack=" + pack_key + " ｜ group=" + group_key);
+                return K3D_Create_Result.Create_Group_Not_Found;
+            }
+            Slot_Spans spans = Read_Spans(data);
+            int index = Find_Free_Slot(spans.Flags);
+            if (index < 0)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "创建被拒 ｜ 原因=槽池已满 ｜ pack=" + pack_key + " ｜ group=" + group_key);
+                return K3D_Create_Result.Create_Slot_Full;
+            }
+            spans.Flags[index] = 1;
+            spans.Slot_Packs[index] = pack_index + 1;
+            spans.Slot_Types[index] = type_index + 1;
+            spans.Slot_Frames[index] = 0;
+            spans.Slot_Camps[index] = camp;
+            spans.Slot_Owners[index] = owner;
+            spans.Origins[index * 3] = 0;
+            spans.Origins[index * 3 + 1] = 0;
+            spans.Origins[index * 3 + 2] = 0;
+            spans.Keys_Born[index] = key_born;
+            spans.Keys_Dead[index] = key_dead;
+            spans.Keys_Hit[index] = key_hit;
+            spans.Used[0] = spans.Used[0] + 1;
+            slot = index + 1;
+            Trigger_Slot(slot, K3D_Slot_Kind.Born, 0, key_born);
+            return K3D_Create_Result.Create_OK;
+        }
+
+        /// <summary>
+        /// 销毁组实体——空槽 / 越界报未找到；命中即同步触发销毁时槽位、清槽并压缩组对台账。
+        /// </summary>
+        /// <param name="slot">组槽号。</param>
+        /// <returns>销毁结果。</returns>
+        public K3D_Destroy_Result Destroy_Group(int slot)
+        {
+            if (slot < 1 || slot > K3D_Blocks.Slot_Capacity)
+            {
+                return K3D_Destroy_Result.Destroy_Not_Found;
+            }
+            I_Data_Space data = Require_Data();
+            Slot_Spans spans = Read_Spans(data);
+            int index = slot - 1;
+            if ((spans.Flags[index] & 1) == 0)
+            {
+                return K3D_Destroy_Result.Destroy_Not_Found;
+            }
+            Clear_Slot(index, spans);
+            return K3D_Destroy_Result.Destroy_OK;
+        }
+
+        /// <summary>
+        /// 写组世界原点——局部 → 世界的平移量（千分位定点）；空槽即出声并返回 false。
+        /// </summary>
+        /// <param name="slot">组槽号。</param>
+        /// <param name="x">世界原点 X（千分位定点）。</param>
+        /// <param name="y">世界原点 Y（千分位定点）。</param>
+        /// <param name="z">世界原点 Z（千分位定点）。</param>
+        /// <returns>写入成功返回 true。</returns>
+        public bool Set_Group_Origin(int slot, long x, long y, long z)
+        {
+            if (slot < 1 || slot > K3D_Blocks.Slot_Capacity)
+            {
+                return false;
+            }
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> flags = data.Get_Int_Read(K3D_Blocks.Slot_Flags);
+            int index = slot - 1;
+            if ((flags[index] & 1) == 0)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "写世界原点被拒 ｜ 原因=槽位为空 ｜ slot=" + slot.ToString());
+                return false;
+            }
+            Span<long> origins = data.Get_Long(K3D_Blocks.Slot_Origin);
+            origins[index * 3] = x;
+            origins[index * 3 + 1] = y;
+            origins[index * 3 + 2] = z;
+            return true;
+        }
+
+        /// <summary>
+        /// 该槽号当前是否有活跃组实体。
+        /// </summary>
+        /// <param name="slot">组槽号。</param>
+        /// <returns>活跃返回 true。</returns>
+        public bool Has_Group(int slot)
+        {
+            if (slot < 1 || slot > K3D_Blocks.Slot_Capacity)
+            {
+                return false;
+            }
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> flags = data.Get_Int_Read(K3D_Blocks.Slot_Flags);
+            return (flags[slot - 1] & 1) != 0;
+        }
+
+        /// <summary>
+        /// 当前活跃组实体数。
+        /// </summary>
+        /// <returns>活跃数。</returns>
+        public int Get_Group_Count()
+        {
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> used = data.Get_Int_Read(K3D_Blocks.Used_Count);
+            return used[0];
+        }
+
+        /// <summary>
+        /// 读组实体的当前帧游标——越界或空槽返回 0。
+        /// </summary>
+        /// <param name="slot">组槽号。</param>
+        /// <returns>当前帧游标；空槽返回 0。</returns>
+        public int Get_Group_Frame(int slot)
+        {
+            if (slot < 1 || slot > K3D_Blocks.Slot_Capacity)
+            {
+                return 0;
+            }
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> flags = data.Get_Int_Read(K3D_Blocks.Slot_Flags);
+            int index = slot - 1;
+            if ((flags[index] & 1) == 0)
+            {
+                return 0;
+            }
+            ReadOnlySpan<int> frames = data.Get_Int_Read(K3D_Blocks.Slot_Frame);
+            return frames[index];
+        }
+
+        /// <summary>
+        /// 读组实体世界原点——越界或空槽返回零坐标。
+        /// </summary>
+        /// <param name="slot">组槽号。</param>
+        /// <returns>世界原点；空槽返回零坐标。</returns>
+        public K3D_Point Get_Group_Origin(int slot)
+        {
+            if (slot < 1 || slot > K3D_Blocks.Slot_Capacity)
+            {
+                return new K3D_Point(0, 0, 0);
+            }
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> flags = data.Get_Int_Read(K3D_Blocks.Slot_Flags);
+            int index = slot - 1;
+            if ((flags[index] & 1) == 0)
+            {
+                return new K3D_Point(0, 0, 0);
+            }
+            ReadOnlySpan<long> origins = data.Get_Long_Read(K3D_Blocks.Slot_Origin);
+            return new K3D_Point(origins[index * 3], origins[index * 3 + 1], origins[index * 3 + 2]);
+        }
+
+        /// <summary>
+        /// 写一条日志——内核入口未绑定时无处可写，静默丢弃（功能不受影响，装配期已强制绑定）。
+        /// </summary>
+        /// <param name="level">日志等级。</param>
+        /// <param name="context">日志内容。</param>
+        private void Write_Log(int level, string context)
+        {
+            if (_core == null)
+            {
+                return;
+            }
+            _core.Log.Log_Write(level, "collision.group", context);
+        }
+
+        /// <summary>
+        /// 取数据区入口——未绑定时视为编码错误，直接抛异常。
+        /// </summary>
+        /// <returns>数据区入口。</returns>
+        private I_Data_Space Require_Data()
+        {
+            if (_data == null)
+            {
+                throw new InvalidOperationException("3D 判定组服务尚未绑定数据区 ｜ 装配层须在建块后调用 Bind_Data，或等首帧 Tick");
+            }
+            return _data;
+        }
+
+        /// <summary>
+        /// 一次取齐全部块视图——每帧每块只取一次（Tick 与公开写面共用）。
+        /// </summary>
+        /// <param name="data">数据区入口。</param>
+        /// <returns>块视图集。</returns>
+        private static Slot_Spans Read_Spans(I_Data_Space data)
+        {
+            Slot_Spans spans = new Slot_Spans();
+            spans.Flags = data.Get_Int(K3D_Blocks.Slot_Flags);
+            spans.Slot_Packs = data.Get_Int(K3D_Blocks.Slot_Pack);
+            spans.Slot_Types = data.Get_Int(K3D_Blocks.Slot_Type);
+            spans.Slot_Frames = data.Get_Int(K3D_Blocks.Slot_Frame);
+            spans.Slot_Camps = data.Get_Int(K3D_Blocks.Slot_Camp);
+            spans.Slot_Owners = data.Get_Int(K3D_Blocks.Slot_Owner);
+            spans.Origins = data.Get_Long(K3D_Blocks.Slot_Origin);
+            spans.Keys_Born = data.Get_Str(K3D_Blocks.Slot_Key_Born);
+            spans.Keys_Dead = data.Get_Str(K3D_Blocks.Slot_Key_Dead);
+            spans.Keys_Hit = data.Get_Str(K3D_Blocks.Slot_Key_Hit);
+            spans.Used = data.Get_Int(K3D_Blocks.Used_Count);
+            spans.Pair_A = data.Get_Int(K3D_Blocks.Pair_A);
+            spans.Pair_B = data.Get_Int(K3D_Blocks.Pair_B);
+            spans.Pair_Count = data.Get_Int(K3D_Blocks.Pair_Count);
+            return spans;
+        }
+
+        /// <summary>
+        /// 查包序号——按包键线性比对，未命中返回 -1。
+        /// </summary>
+        /// <param name="pack_key">包键。</param>
+        /// <returns>包表下标；未命中 -1。</returns>
+        private int Find_Pack(string pack_key)
+        {
+            for (int i = 0; i < _packs.Length; i = i + 1)
+            {
+                if (string.Equals(_packs[i].Pack_Key, pack_key, StringComparison.Ordinal) == true)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// 查组类型序号——按组键在包内线性比对，未命中返回 -1。
+        /// </summary>
+        /// <param name="pack">包。</param>
+        /// <param name="group_key">组键。</param>
+        /// <returns>组类型下标；未命中 -1。</returns>
+        private static int Find_Group_Type_Index(K3D_Pack pack, string group_key)
+        {
+            for (int i = 0; i < pack.Group_Types.Length; i = i + 1)
+            {
+                if (string.Equals(pack.Group_Types[i].Group_Key, group_key, StringComparison.Ordinal) == true)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// 取最小空闲槽下标——按标志块扫描（bit0 = 活跃），确定性取最小号。
+        /// </summary>
+        /// <param name="flags">槽位标志块。</param>
+        /// <returns>槽下标（0 起）；无空闲返回 -1。</returns>
+        private static int Find_Free_Slot(ReadOnlySpan<int> flags)
+        {
+            for (int i = 0; i < flags.Length; i = i + 1)
+            {
+                if ((flags[i] & 1) == 0)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// 按槽下标取组类型——由槽内的包序号与组类型序号反查；表外返回 null。
+        /// </summary>
+        /// <param name="index">槽下标（0 起）。</param>
+        /// <param name="spans">块视图集。</param>
+        /// <returns>组类型；查空返回 null。</returns>
+        private K3D_Group_Type? Find_Slot_Type(int index, Slot_Spans spans)
+        {
+            int pack_index = spans.Slot_Packs[index] - 1;
+            if (pack_index < 0 || pack_index >= _packs.Length)
+            {
+                return null;
+            }
+            K3D_Pack pack = _packs[pack_index];
+            int type_index = spans.Slot_Types[index] - 1;
+            if (type_index < 0 || type_index >= pack.Group_Types.Length)
+            {
+                return null;
+            }
+            return pack.Group_Types[type_index];
+        }
+
+        /// <summary>
+        /// 帧游标是否落在活跃帧区间内（含两端）。
+        /// </summary>
+        /// <param name="type">组类型。</param>
+        /// <param name="frame">当前帧游标。</param>
+        /// <returns>活跃返回 true。</returns>
+        private static bool Is_Active_Frame(K3D_Group_Type type, int frame)
+        {
+            return frame >= type.Active_Start_Frame && frame <= type.Active_End_Frame;
+        }
+
+        /// <summary>
+        /// 组对是否已在已结算台账内（槽号无序比对）。
+        /// </summary>
+        /// <param name="pair_a">台账甲槽块。</param>
+        /// <param name="pair_b">台账乙槽块。</param>
+        /// <param name="count">台账条数。</param>
+        /// <param name="slot_a">组槽号 A。</param>
+        /// <param name="slot_b">组槽号 B。</param>
+        /// <returns>已结算返回 true。</returns>
+        private static bool Is_Pair_Settled(ReadOnlySpan<int> pair_a, ReadOnlySpan<int> pair_b, int count, int slot_a, int slot_b)
+        {
+            for (int k = 0; k < count; k = k + 1)
+            {
+                if (pair_a[k] == slot_a && pair_b[k] == slot_b)
+                {
+                    return true;
+                }
+                if (pair_a[k] == slot_b && pair_b[k] == slot_a)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 台账追加一条已结算组对。
+        /// </summary>
+        /// <param name="pair_a">台账甲槽块。</param>
+        /// <param name="pair_b">台账乙槽块。</param>
+        /// <param name="count">台账计数块。</param>
+        /// <param name="slot_a">组槽号 A。</param>
+        /// <param name="slot_b">组槽号 B。</param>
+        private static void Add_Pair(Span<int> pair_a, Span<int> pair_b, Span<int> count, int slot_a, int slot_b)
+        {
+            int index = count[0];
+            pair_a[index] = slot_a;
+            pair_b[index] = slot_b;
+            count[0] = index + 1;
+        }
+
+        /// <summary>
+        /// 台账压缩——剔除涉及指定槽号的全部条目（保序）。
+        /// </summary>
+        /// <param name="pair_a">台账甲槽块。</param>
+        /// <param name="pair_b">台账乙槽块。</param>
+        /// <param name="count">台账计数块。</param>
+        /// <param name="slot">被销毁的组槽号。</param>
+        private static void Remove_Pairs_With(Span<int> pair_a, Span<int> pair_b, Span<int> count, int slot)
+        {
+            int total = count[0];
+            int write = 0;
+            for (int k = 0; k < total; k = k + 1)
+            {
+                if (pair_a[k] == slot || pair_b[k] == slot)
+                {
+                    continue;
+                }
+                pair_a[write] = pair_a[k];
+                pair_b[write] = pair_b[k];
+                write = write + 1;
+            }
+            for (int k = write; k < total; k = k + 1)
+            {
+                pair_a[k] = 0;
+                pair_b[k] = 0;
+            }
+            count[0] = write;
+        }
+
+        /// <summary>
+        /// 触发一个槽位——Key 空即不响应；接收方未绑定时出声（不静默），否则同步回调。
+        /// </summary>
+        /// <param name="slot">触发方组槽号。</param>
+        /// <param name="kind">槽位类别。</param>
+        /// <param name="other_slot">碰撞方组槽号（生成时 / 销毁时槽位为 0）。</param>
+        /// <param name="key">槽位 Key。</param>
+        private void Trigger_Slot(int slot, K3D_Slot_Kind kind, int other_slot, string key)
+        {
+            if (string.IsNullOrEmpty(key) == true)
+            {
+                return;
+            }
+            if (_sink == null)
+            {
+                Write_Log(
+                    Log_Levels.Log_Level_Warn,
+                    "槽位触发无接收方 ｜ slot=" + slot.ToString() + " ｜ kind=" + kind.ToString() + " ｜ key=" + key);
+                return;
+            }
+            K3D_Slot_Request request = new K3D_Slot_Request(kind, slot, other_slot, key);
+            _sink.On_Slot(request);
+        }
+
+        /// <summary>
+        /// 清槽——先触发销毁时槽位，再清空槽内全部字段、活跃数减一、压缩组对台账。
+        /// </summary>
+        /// <param name="index">槽下标（0 起）。</param>
+        /// <param name="spans">块视图集。</param>
+        private void Clear_Slot(int index, Slot_Spans spans)
+        {
+            Trigger_Slot(index + 1, K3D_Slot_Kind.Dead, 0, spans.Keys_Dead[index]);
+            spans.Flags[index] = 0;
+            spans.Slot_Packs[index] = 0;
+            spans.Slot_Types[index] = 0;
+            spans.Slot_Frames[index] = 0;
+            spans.Slot_Camps[index] = 0;
+            spans.Slot_Owners[index] = 0;
+            spans.Origins[index * 3] = 0;
+            spans.Origins[index * 3 + 1] = 0;
+            spans.Origins[index * 3 + 2] = 0;
+            spans.Keys_Born[index] = string.Empty;
+            spans.Keys_Dead[index] = string.Empty;
+            spans.Keys_Hit[index] = string.Empty;
+            if (spans.Used[0] > 0)
+            {
+                spans.Used[0] = spans.Used[0] - 1;
+            }
+            Remove_Pairs_With(spans.Pair_A, spans.Pair_B, spans.Pair_Count, index + 1);
+        }
+
+        /// <summary>
+        /// 组 × 组 窄相位判定——球 × 球、胶囊 × 球、球 × 胶囊、胶囊 × 胶囊四类两两比对，任一命中即相交。
+        /// 球世界坐标 = 该帧局部坐标 + 组世界原点。
+        /// </summary>
+        /// <param name="type_a">组类型 A。</param>
+        /// <param name="frame_a">组 A 当前帧游标。</param>
+        /// <param name="ax">组 A 世界原点 X。</param>
+        /// <param name="ay">组 A 世界原点 Y。</param>
+        /// <param name="az">组 A 世界原点 Z。</param>
+        /// <param name="type_b">组类型 B。</param>
+        /// <param name="frame_b">组 B 当前帧游标。</param>
+        /// <param name="bx">组 B 世界原点 X。</param>
+        /// <param name="by">组 B 世界原点 Y。</param>
+        /// <param name="bz">组 B 世界原点 Z。</param>
+        /// <returns>相交返回 true。</returns>
+        private static bool Overlaps_Group_Pair(
+            K3D_Group_Type type_a,
+            int frame_a,
+            long ax,
+            long ay,
+            long az,
+            K3D_Group_Type type_b,
+            int frame_b,
+            long bx,
+            long by,
+            long bz)
+        {
+            for (int a = 0; a < type_a.Ball_Count; a = a + 1)
+            {
+                K3D_Ball ball_a = Get_World_Ball(type_a, frame_a, a, ax, ay, az);
+                for (int b = 0; b < type_b.Ball_Count; b = b + 1)
+                {
+                    K3D_Ball ball_b = Get_World_Ball(type_b, frame_b, b, bx, by, bz);
+                    if (K3D_Query.Overlaps_Ball_Ball(ball_a, ball_b) == true)
+                    {
+                        return true;
+                    }
+                }
+            }
+            for (int c = 0; c < type_a.Capsules.Length; c = c + 1)
+            {
+                K3D_Capsule capsule_a = Get_World_Capsule(type_a, frame_a, c, ax, ay, az);
+                for (int b = 0; b < type_b.Ball_Count; b = b + 1)
+                {
+                    K3D_Ball ball_b = Get_World_Ball(type_b, frame_b, b, bx, by, bz);
+                    if (K3D_Query.Overlaps_Ball_Capsule(ball_b, capsule_a) == true)
+                    {
+                        return true;
+                    }
+                }
+                for (int c2 = 0; c2 < type_b.Capsules.Length; c2 = c2 + 1)
+                {
+                    K3D_Capsule capsule_b = Get_World_Capsule(type_b, frame_b, c2, bx, by, bz);
+                    if (K3D_Query.Overlaps_Capsule_Capsule(capsule_a, capsule_b) == true)
+                    {
+                        return true;
+                    }
+                }
+            }
+            for (int a = 0; a < type_a.Ball_Count; a = a + 1)
+            {
+                K3D_Ball ball_a = Get_World_Ball(type_a, frame_a, a, ax, ay, az);
+                for (int c = 0; c < type_b.Capsules.Length; c = c + 1)
+                {
+                    K3D_Capsule capsule_b = Get_World_Capsule(type_b, frame_b, c, bx, by, bz);
+                    if (K3D_Query.Overlaps_Ball_Capsule(ball_a, capsule_b) == true)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 取某球在某帧的世界坐标——局部坐标加组世界原点。
+        /// </summary>
+        /// <param name="type">组类型。</param>
+        /// <param name="frame">帧游标。</param>
+        /// <param name="ball_index">球号（0 起）。</param>
+        /// <param name="ox">组世界原点 X。</param>
+        /// <param name="oy">组世界原点 Y。</param>
+        /// <param name="oz">组世界原点 Z。</param>
+        /// <returns>世界球。</returns>
+        private static K3D_Ball Get_World_Ball(K3D_Group_Type type, int frame, int ball_index, long ox, long oy, long oz)
+        {
+            int offset = (frame * type.Ball_Count + ball_index) * 3;
+            long x = type.Ball_Local_Positions[offset] + ox;
+            long y = type.Ball_Local_Positions[offset + 1] + oy;
+            long z = type.Ball_Local_Positions[offset + 2] + oz;
+            return new K3D_Ball(new K3D_Point(x, y, z), type.Ball_Radii[ball_index]);
+        }
+
+        /// <summary>
+        /// 取某胶囊在某帧的世界几何——两端球世界坐标 + 端点球半径。
+        /// </summary>
+        /// <param name="type">组类型。</param>
+        /// <param name="frame">帧游标。</param>
+        /// <param name="capsule_index">胶囊关系序号（0 起）。</param>
+        /// <param name="ox">组世界原点 X。</param>
+        /// <param name="oy">组世界原点 Y。</param>
+        /// <param name="oz">组世界原点 Z。</param>
+        /// <returns>世界胶囊。</returns>
+        private static K3D_Capsule Get_World_Capsule(K3D_Group_Type type, int frame, int capsule_index, long ox, long oy, long oz)
+        {
+            K3D_Capsule_Def def = type.Capsules[capsule_index];
+            K3D_Ball a = Get_World_Ball(type, frame, def.Ball_A, ox, oy, oz);
+            K3D_Ball b = Get_World_Ball(type, frame, def.Ball_B, ox, oy, oz);
+            return new K3D_Capsule(a.Center, b.Center, a.Radius);
+        }
+
+        /// <summary>
+        /// 块视图集——一次取齐各块 Span，避免 Tick 内重复取块。
+        /// </summary>
+        private ref struct Slot_Spans
+        {
+            /// <summary>槽位标志块（bit0 = 活跃）。</summary>
+            public Span<int> Flags;
+
+            /// <summary>槽位包序号块。</summary>
+            public Span<int> Slot_Packs;
+
+            /// <summary>槽位组类型序号块。</summary>
+            public Span<int> Slot_Types;
+
+            /// <summary>槽位当前帧游标块。</summary>
+            public Span<int> Slot_Frames;
+
+            /// <summary>槽位阵营块。</summary>
+            public Span<int> Slot_Camps;
+
+            /// <summary>槽位归属实体块。</summary>
+            public Span<int> Slot_Owners;
+
+            /// <summary>槽位世界原点块（每槽三个 long）。</summary>
+            public Span<long> Origins;
+
+            /// <summary>槽位生成时槽位 Key 块。</summary>
+            public Span<string> Keys_Born;
+
+            /// <summary>槽位销毁时槽位 Key 块。</summary>
+            public Span<string> Keys_Dead;
+
+            /// <summary>槽位碰撞时槽位 Key 块。</summary>
+            public Span<string> Keys_Hit;
+
+            /// <summary>活跃槽计数块。</summary>
+            public Span<int> Used;
+
+            /// <summary>已结算组对台账甲槽块。</summary>
+            public Span<int> Pair_A;
+
+            /// <summary>已结算组对台账乙槽块。</summary>
+            public Span<int> Pair_B;
+
+            /// <summary>已结算组对台账计数块。</summary>
+            public Span<int> Pair_Count;
+        }
+    }
+}

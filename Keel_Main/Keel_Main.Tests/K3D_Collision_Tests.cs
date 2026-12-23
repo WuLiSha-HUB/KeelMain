@@ -1,0 +1,768 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Threading;
+using Keel_Main;
+using Xunit;
+
+namespace Keel_Main.Tests
+{
+    /// <summary>
+    /// 3D 判定组服务——窄相位查询 / 建组 / 帧推进与到期销毁 / 组 × 组 结算与槽位触发 / 碰撞即毁 / 装配校验的对外判据。
+    /// 内核用真装配（类型注册表 + 已装配未启动态），Tick 走真推帧。
+    /// </summary>
+    public class K3D_Collision_Tests
+    {
+        /// <summary>
+        /// 窄相位球 × 球——相切算相交、分离不命中、三维对角距离比较。
+        /// </summary>
+        [Fact]
+        public void Query_Should_Judge_Ball_Ball()
+        {
+            K3D_Ball a = new K3D_Ball(new K3D_Point(0, 0, 0), 1000);
+            Assert.True(K3D_Query.Overlaps_Ball_Ball(a, new K3D_Ball(new K3D_Point(1500, 0, 0), 1000)));
+            Assert.True(K3D_Query.Overlaps_Ball_Ball(a, new K3D_Ball(new K3D_Point(2000, 0, 0), 1000)));
+            Assert.False(K3D_Query.Overlaps_Ball_Ball(a, new K3D_Ball(new K3D_Point(2001, 0, 0), 1000)));
+            Assert.True(K3D_Query.Overlaps_Ball_Ball(a, new K3D_Ball(new K3D_Point(0, 1500, 1500), 2000)));
+            Assert.False(K3D_Query.Overlaps_Ball_Ball(a, new K3D_Ball(new K3D_Point(0, 2000, 2000), 1000)));
+        }
+
+        /// <summary>
+        /// 窄相位球 × 胶囊——段内投影、端点截断、退化胶囊（两端重合）按点处理。
+        /// </summary>
+        [Fact]
+        public void Query_Should_Judge_Ball_Capsule()
+        {
+            K3D_Capsule capsule = new K3D_Capsule(new K3D_Point(0, 0, 0), new K3D_Point(2000, 0, 0), 1000);
+            Assert.True(K3D_Query.Overlaps_Ball_Capsule(new K3D_Ball(new K3D_Point(1000, 1999, 0), 1000), capsule));
+            Assert.False(K3D_Query.Overlaps_Ball_Capsule(new K3D_Ball(new K3D_Point(1000, 2001, 0), 1000), capsule));
+            Assert.True(K3D_Query.Overlaps_Ball_Capsule(new K3D_Ball(new K3D_Point(-1500, 0, 0), 1000), capsule));
+            Assert.False(K3D_Query.Overlaps_Ball_Capsule(new K3D_Ball(new K3D_Point(-2001, 0, 0), 1000), capsule));
+            K3D_Capsule degenerate = new K3D_Capsule(new K3D_Point(0, 0, 0), new K3D_Point(0, 0, 0), 1000);
+            Assert.True(K3D_Query.Overlaps_Ball_Capsule(new K3D_Ball(new K3D_Point(2000, 0, 0), 1000), degenerate));
+            Assert.False(K3D_Query.Overlaps_Ball_Capsule(new K3D_Ball(new K3D_Point(2001, 0, 0), 1000), degenerate));
+        }
+
+        /// <summary>
+        /// 窄相位胶囊 × 胶囊——平行相切、平行分离、异面最近点在段内（距离恰等于半径和 / 超出一单位）。
+        /// </summary>
+        [Fact]
+        public void Query_Should_Judge_Capsule_Capsule()
+        {
+            K3D_Capsule a = new K3D_Capsule(new K3D_Point(0, 0, 0), new K3D_Point(2000, 0, 0), 1000);
+            K3D_Capsule parallel_touch = new K3D_Capsule(new K3D_Point(0, 2000, 0), new K3D_Point(2000, 2000, 0), 1000);
+            K3D_Capsule parallel_far = new K3D_Capsule(new K3D_Point(0, 2001, 0), new K3D_Point(2000, 2001, 0), 1000);
+            Assert.True(K3D_Query.Overlaps_Capsule_Capsule(a, parallel_touch));
+            Assert.False(K3D_Query.Overlaps_Capsule_Capsule(a, parallel_far));
+            K3D_Capsule long_x = new K3D_Capsule(new K3D_Point(0, 0, 0), new K3D_Point(4000, 0, 0), 500);
+            K3D_Capsule skew_touch = new K3D_Capsule(new K3D_Point(2000, -2000, -1000), new K3D_Point(2000, 2000, -1000), 500);
+            K3D_Capsule skew_far = new K3D_Capsule(new K3D_Point(2000, -2000, -1001), new K3D_Point(2000, 2000, -1001), 500);
+            Assert.True(K3D_Query.Overlaps_Capsule_Capsule(long_x, skew_touch));
+            Assert.False(K3D_Query.Overlaps_Capsule_Capsule(long_x, skew_far));
+        }
+
+        /// <summary>
+        /// 建组——槽号取 1、三槽位 Key 与归属写入、生成时槽位同步触发一次。
+        /// </summary>
+        [Fact]
+        public void Create_Should_Fill_Slot_And_Trigger_Born()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false)), sink);
+            int slot = 0;
+            K3D_Create_Result result = unit.Create_Group("pack.a", "test.body", 1, 7, "born.key", "dead.key", "hit.key", out slot);
+            Assert.Equal(K3D_Create_Result.Create_OK, result);
+            Assert.Equal(1, slot);
+            Assert.True(unit.Has_Group(slot));
+            Assert.Equal(1, unit.Get_Group_Count());
+            Assert.Equal(0, unit.Get_Group_Frame(slot));
+            Assert.Single(sink.Requests);
+            Assert.Equal(K3D_Slot_Kind.Born, sink.Get_Request(0).Slot);
+            Assert.Equal(1, sink.Get_Request(0).Group_Slot);
+            Assert.Equal(0, sink.Get_Request(0).Other_Slot);
+            Assert.Equal("born.key", sink.Get_Request(0).Key);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 建组失败面——包键未登记 / 组键未登记一律拒且出声；槽计数不动。
+        /// </summary>
+        [Fact]
+        public void Create_Should_Report_Not_Found()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false)), null);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_Pack_Not_Found, unit.Create_Group("pack.missing", "test.body", 0, 0, "", "", "", out slot));
+            Assert.Equal(0, slot);
+            Assert.Equal(K3D_Create_Result.Create_Group_Not_Found, unit.Create_Group("pack.a", "group.missing", 0, 0, "", "", "", out slot));
+            Assert.Equal(0, slot);
+            Assert.Equal(0, unit.Get_Group_Count());
+            KRT_Log log = (KRT_Log)core.Log;
+            int count;
+            string pulled = log.Pull_Logs(out count);
+            Assert.Contains("创建被拒 ｜ 原因=包键未登记", pulled);
+            Assert.Contains("创建被拒 ｜ 原因=组键未登记", pulled);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 槽池上限——填满 4096 槽后第 4097 次建组报槽满且出声；销毁一槽后取最小空号复用。
+        /// </summary>
+        [Fact]
+        public void Create_Should_Report_Slot_Full()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false)), null);
+            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
+            {
+                int s = 0;
+                Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "", out s));
+            }
+            int extra = 0;
+            Assert.Equal(K3D_Create_Result.Create_Slot_Full, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "", out extra));
+            Assert.Equal(0, extra);
+            Assert.Equal(K3D_Blocks.Slot_Capacity, unit.Get_Group_Count());
+            Assert.Equal(K3D_Destroy_Result.Destroy_OK, unit.Destroy_Group(1));
+            int reused = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "", out reused));
+            Assert.Equal(1, reused);
+            KRT_Log log = (KRT_Log)core.Log;
+            int count;
+            string pulled = log.Pull_Logs(out count);
+            Assert.Contains("创建被拒 ｜ 原因=槽池已满", pulled);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 一次性组——帧游标逐帧推进，播完那帧 Tick 末销毁并触发销毁时槽位。
+        /// </summary>
+        [Fact]
+        public void Tick_Should_Advance_And_Destroy_One_Shot()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 2, false, 0, 1, false)), sink);
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "dead.key", "", out slot));
+            Push_Frames(core, 1);
+            Assert.Equal(1, unit.Get_Group_Frame(slot));
+            Assert.True(unit.Has_Group(slot));
+            Push_Frames(core, 1);
+            Assert.False(unit.Has_Group(slot));
+            Assert.Equal(0, unit.Get_Group_Count());
+            Assert.Single(sink.Requests);
+            Assert.Equal(K3D_Slot_Kind.Dead, sink.Get_Request(0).Slot);
+            Assert.Equal(1, sink.Get_Request(0).Group_Slot);
+            Assert.Equal("dead.key", sink.Get_Request(0).Key);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 循环组——帧游标到帧数即回卷到 0，不销毁。
+        /// </summary>
+        [Fact]
+        public void Tick_Should_Loop_Frame_Cursor()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 2, true, 0, 1, false)), null);
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "", out slot));
+            Push_Frames(core, 1);
+            Assert.Equal(1, unit.Get_Group_Frame(slot));
+            Push_Frames(core, 1);
+            Assert.Equal(0, unit.Get_Group_Frame(slot));
+            Assert.True(unit.Has_Group(slot));
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 同对一次存在期只结算一次——连续多帧重叠不重复触发碰撞槽位；销毁后台账压缩，槽号复用为新存在期再结算。
+        /// </summary>
+        [Fact]
+        public void Tick_Should_Settle_Hit_Once_Per_Pair()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 4, false, 0, 3, false)), sink);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.a", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.b", out slot_b));
+            Push_Frames(core, 1);
+            Assert.Equal(2, sink.Requests.Count);
+            Assert.Equal(1, sink.Count_For(slot_a, K3D_Slot_Kind.Hit));
+            Assert.Equal(1, sink.Count_For(slot_b, K3D_Slot_Kind.Hit));
+            Push_Frames(core, 1);
+            Assert.Equal(2, sink.Requests.Count);
+            Assert.Equal(K3D_Destroy_Result.Destroy_OK, unit.Destroy_Group(slot_a));
+            int slot_new = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.c", out slot_new));
+            Assert.Equal(1, slot_new);
+            Push_Frames(core, 1);
+            Assert.Equal(4, sink.Requests.Count);
+            Assert.Equal(2, sink.Count_For(slot_new, K3D_Slot_Kind.Hit));
+            Assert.Equal(2, sink.Count_For(slot_b, K3D_Slot_Kind.Hit));
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 一对多——一个大组同时压到两个目标：每个组对各自触发一次碰撞槽位（大组两次、目标各一次）。
+        /// </summary>
+        [Fact]
+        public void Tick_Should_Trigger_Slot_Per_Pair()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Type big = Make_Ball_Group("test.big", 2000, 3, false, 0, 2, false);
+            K3D_Group_Type small = Make_Ball_Group("test.small", 1000, 3, false, 0, 2, false);
+            K3D_Group_Unit unit = New_Unit(core, Packs(big, small), sink);
+            Start_Core(core, unit);
+            int slot_big = 0;
+            int slot_1 = 0;
+            int slot_2 = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.big", 0, 0, "", "", "hit.big", out slot_big));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.small", 0, 0, "", "", "hit.small", out slot_1));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.small", 0, 0, "", "", "hit.small", out slot_2));
+            Assert.True(unit.Set_Group_Origin(slot_2, 2500, 0, 0));
+            Push_Frames(core, 1);
+            Assert.Equal(4, sink.Requests.Count);
+            Assert.Equal(2, sink.Count_For(slot_big, K3D_Slot_Kind.Hit));
+            Assert.Equal(1, sink.Count_For(slot_1, K3D_Slot_Kind.Hit));
+            Assert.Equal(1, sink.Count_For(slot_2, K3D_Slot_Kind.Hit));
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 碰撞即毁——true 的组在结算后当场销毁并触发销毁时槽位；false 的组继续存活。
+        /// </summary>
+        [Fact]
+        public void Tick_Should_Destroy_On_Collide_Destroy()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Type bomb = Make_Ball_Group("test.bomb", 1000, 3, false, 0, 2, true);
+            K3D_Group_Type wall = Make_Ball_Group("test.wall", 1000, 3, false, 0, 2, false);
+            K3D_Group_Unit unit = New_Unit(core, Packs(bomb, wall), sink);
+            Start_Core(core, unit);
+            int slot_bomb = 0;
+            int slot_wall = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.bomb", 0, 0, "", "dead.bomb", "", out slot_bomb));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.wall", 0, 0, "", "", "", out slot_wall));
+            Push_Frames(core, 1);
+            Assert.False(unit.Has_Group(slot_bomb));
+            Assert.True(unit.Has_Group(slot_wall));
+            Assert.Equal(1, unit.Get_Group_Count());
+            Assert.Single(sink.Requests);
+            Assert.Equal(K3D_Slot_Kind.Dead, sink.Get_Request(0).Slot);
+            Assert.Equal(slot_bomb, sink.Get_Request(0).Group_Slot);
+            Assert.Equal("dead.bomb", sink.Get_Request(0).Key);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 活跃帧区间——双方都在各自区间内才判定碰撞；区间外帧不结算。
+        /// </summary>
+        [Fact]
+        public void Tick_Should_Respect_Active_Frame_Window()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Type sweep = Make_Ball_Group("test.sweep", 1000, 3, false, 1, 1, false);
+            K3D_Group_Type target = Make_Ball_Group("test.target", 1000, 3, false, 0, 2, false);
+            K3D_Group_Unit unit = New_Unit(core, Packs(sweep, target), sink);
+            Start_Core(core, unit);
+            int slot_sweep = 0;
+            int slot_target = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.sweep", 0, 0, "", "", "hit.sweep", out slot_sweep));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.target", 0, 0, "", "", "hit.target", out slot_target));
+            Push_Frames(core, 1);
+            Assert.Empty(sink.Requests);
+            Push_Frames(core, 1);
+            Assert.Equal(2, sink.Requests.Count);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 组对台账上限——13 组两两相叠共 78 对，只结算 64 对（128 次槽位请求），其余对出声并拒结算。
+        /// </summary>
+        [Fact]
+        public void Tick_Should_Report_Pair_Ledger_Full()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false)), sink);
+            Start_Core(core, unit);
+            for (int i = 0; i < 13; i = i + 1)
+            {
+                int slot = 0;
+                Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.key", out slot));
+            }
+            Push_Frames(core, 1);
+            Assert.Equal(K3D_Blocks.Pair_Capacity * 2, sink.Count);
+            KRT_Log log = (KRT_Log)core.Log;
+            int count;
+            string pulled = log.Pull_Logs(out count);
+            Assert.Contains("碰撞结算被拒 ｜ 原因=组对台账已满", pulled);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 世界原点写面——移动组原点可拉开 / 重新重合；空槽与越界写入报 false 且出声。
+        /// </summary>
+        [Fact]
+        public void Set_Group_Origin_Should_Move_Group()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false)), sink);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.a", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.b", out slot_b));
+            Assert.True(unit.Set_Group_Origin(slot_b, 5000, 0, 0));
+            Assert.Equal(5000, unit.Get_Group_Origin(slot_b).X);
+            Push_Frames(core, 1);
+            Assert.Empty(sink.Requests);
+            Assert.True(unit.Set_Group_Origin(slot_b, 1500, 0, 0));
+            Push_Frames(core, 1);
+            Assert.Equal(2, sink.Requests.Count);
+            Assert.False(unit.Set_Group_Origin(3, 0, 0, 0));
+            Assert.False(unit.Set_Group_Origin(9999, 0, 0, 0));
+            Assert.False(unit.Set_Group_Origin(0, 0, 0, 0));
+            KRT_Log log = (KRT_Log)core.Log;
+            int count;
+            string pulled = log.Pull_Logs(out count);
+            Assert.Contains("写世界原点被拒 ｜ 原因=槽位为空", pulled);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 无接收方——带 Key 的槽位触发一律出声（不静默丢弃）；Key 为空的槽位不触发也不出声。
+        /// </summary>
+        [Fact]
+        public void Slot_Without_Sink_Should_Log()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false)), null);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "born.key", "", "", out slot));
+            KRT_Log log = (KRT_Log)core.Log;
+            int count;
+            string pulled = log.Pull_Logs(out count);
+            Assert.Contains("槽位触发无接收方", pulled);
+            int slot_quiet = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "", out slot_quiet));
+            string after = log.Pull_Logs(out count);
+            Assert.DoesNotContain("槽位触发无接收方", after);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 服务保持内敛——View 与 Info 空串、不接指令、不接事件委托。
+        /// </summary>
+        [Fact]
+        public void Service_Should_Stay_Internal()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(), null);
+            Assert.Equal(string.Empty, unit.Get_View());
+            Assert.Equal(string.Empty, unit.Get_Unit_Info());
+            Assert.Empty(unit.Get_Command_Codes());
+            Assert.Null(unit.Get_Command_Delegate(1));
+            Assert.False(unit.Has_Group(0));
+            Assert.False(unit.Has_Group(K3D_Blocks.Slot_Capacity + 1));
+            Assert.Equal(0, unit.Get_Group_Frame(1));
+            Assert.Equal(0, unit.Get_Group_Origin(1).X);
+            Assert.Equal(K3D_Destroy_Result.Destroy_Not_Found, unit.Destroy_Group(0));
+            Assert.Equal(K3D_Destroy_Result.Destroy_Not_Found, unit.Destroy_Group(1));
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 装配期校验——包表 / 包 / 组类型的非法结构一律抛异常拒装。
+        /// </summary>
+        [Fact]
+        public void Invalid_Pack_Structure_Should_Be_Rejected()
+        {
+            Assert.Throws<ArgumentNullException>(() => new K3D_Group_Unit(null!));
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Unit(new K3D_Pack[1]));
+            K3D_Pack pack_a = Make_Pack(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false));
+            K3D_Pack pack_dup = Make_Pack(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false));
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Unit(new K3D_Pack[2] { pack_a, pack_dup }));
+            Assert.Throws<ArgumentException>(() => Make_Pack(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false), Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Make_Ball_Group("test.body", 1000, 0, false, 0, 0, false));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Make_Ball_Group("test.body", 1000, 3, false, 0, 3, false));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Make_Ball_Group("test.body", 1000, 3, false, 2, 1, false));
+            long[] bad_radius = new long[1] { -1 };
+            long[] zero_positions = new long[9];
+            Assert.Throws<ArgumentOutOfRangeException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, bad_radius, zero_positions, Array.Empty<K3D_Capsule_Def>()));
+            long[] good_radius = new long[1] { 1000 };
+            long[] short_positions = new long[8];
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, good_radius, short_positions, Array.Empty<K3D_Capsule_Def>()));
+            long[] two_radii = new long[2] { 1000, 500 };
+            long[] two_ball_positions = new long[18];
+            K3D_Capsule_Def[] bad_capsule_index = new K3D_Capsule_Def[1];
+            bad_capsule_index[0] = new K3D_Capsule_Def(0, 2);
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, two_radii, two_ball_positions, bad_capsule_index));
+            K3D_Capsule_Def[] bad_capsule_radius = new K3D_Capsule_Def[1];
+            bad_capsule_radius[0] = new K3D_Capsule_Def(0, 1);
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, two_radii, two_ball_positions, bad_capsule_radius));
+        }
+
+        /// <summary>
+        /// 测试包表——单个包"pack.a"装给定组类型。
+        /// </summary>
+        /// <param name="groups">组类型集。</param>
+        /// <returns>包表。</returns>
+        private static K3D_Pack[] Packs(params K3D_Group_Type[] groups)
+        {
+            K3D_Pack[] packs = new K3D_Pack[1];
+            packs[0] = new K3D_Pack("pack.a", groups);
+            return packs;
+        }
+
+        /// <summary>
+        /// 构造单包——"pack.a" 装给定组类型。
+        /// </summary>
+        /// <param name="groups">组类型集。</param>
+        /// <returns>包。</returns>
+        private static K3D_Pack Make_Pack(params K3D_Group_Type[] groups)
+        {
+            return new K3D_Pack("pack.a", groups);
+        }
+
+        /// <summary>
+        /// 构造单球组类型——球位于局部原点、全帧不动、无胶囊关系。
+        /// </summary>
+        /// <param name="key">组键。</param>
+        /// <param name="radius">球半径（千分位定点）。</param>
+        /// <param name="frame_count">帧数。</param>
+        /// <param name="loop">循环标志。</param>
+        /// <param name="active_start">活跃帧起点。</param>
+        /// <param name="active_end">活跃帧终点。</param>
+        /// <param name="collide_destroy">碰撞即毁标志。</param>
+        /// <returns>组类型。</returns>
+        private static K3D_Group_Type Make_Ball_Group(
+            string key,
+            long radius,
+            int frame_count,
+            bool loop,
+            int active_start,
+            int active_end,
+            bool collide_destroy)
+        {
+            long[] radii = new long[1] { radius };
+            long[] positions = new long[frame_count * 3];
+            return new K3D_Group_Type(key, "body", false, collide_destroy, frame_count, loop, active_start, active_end, radii, positions, Array.Empty<K3D_Capsule_Def>());
+        }
+
+        /// <summary>
+        /// 建一个已装配未启动的内核——首态类型已登记。
+        /// </summary>
+        /// <returns>内核实例。</returns>
+        private static K_Core New_Core()
+        {
+            return Test_Core_Factory.New_Core(
+                false,
+                Core_Start.New_Game("seed_k3d", Probe_State.Key),
+                Register_Types);
+        }
+
+        /// <summary>
+        /// 建一个已绑数据区与内核入口的 3D 判定组服务——块按规格开辟。
+        /// </summary>
+        /// <param name="core">内核入口。</param>
+        /// <param name="packs">包表。</param>
+        /// <param name="sink">槽位接收方；null 表示不绑定。</param>
+        /// <returns>3D 判定组服务实例。</returns>
+        private static K3D_Group_Unit New_Unit(K_Core core, K3D_Pack[] packs, K3D_Slot_Sink? sink)
+        {
+            K3D_Block_Spec[] specs = K3D_Group_Unit.Get_Block_Spec();
+            for (int i = 0; i < specs.Length; i = i + 1)
+            {
+                if (specs[i].Is_String == true)
+                {
+                    core.Data.Add_Block_Str(specs[i].Block_Id, specs[i].Length, specs[i].Note);
+                }
+                else if (specs[i].Is_Long == true)
+                {
+                    core.Data.Add_Block_Long(specs[i].Block_Id, specs[i].Length, specs[i].Note);
+                }
+                else
+                {
+                    core.Data.Add_Block_Int(specs[i].Block_Id, specs[i].Length, specs[i].Note);
+                }
+            }
+            K3D_Group_Unit unit = new K3D_Group_Unit(packs);
+            unit.Bind_Data(core.Data);
+            unit.Bind_Core(core);
+            if (sink != null)
+            {
+                unit.Bind_Sink(sink);
+            }
+            return unit;
+        }
+
+        /// <summary>
+        /// 把服务注册进内核并启动。
+        /// </summary>
+        /// <param name="core">内核入口。</param>
+        /// <param name="unit">3D 判定组服务。</param>
+        private static void Start_Core(K_Core core, K3D_Group_Unit unit)
+        {
+            Assert.NotNull(core.Create_For_Test(unit));
+            Assert.Equal(Core_Start_Result.Start_OK, core.Start());
+        }
+
+        /// <summary>
+        /// 推 n 帧空帧并等待排空。
+        /// </summary>
+        /// <param name="core">内核入口。</param>
+        /// <param name="count">帧数。</param>
+        private static void Push_Frames(K_Core core, int count)
+        {
+            Frame_Row[] rows = new Frame_Row[count];
+            Assert.Equal(Push_Result.Push_Accepted, core.Push_Frames(rows));
+            Assert.True(Wait_For_Drain(core, 3000));
+        }
+
+        /// <summary>
+        /// 登记本测试用到的单元类型。
+        /// </summary>
+        /// <param name="session">会话（注册表所在）。</param>
+        private static void Register_Types(KRT_Session session)
+        {
+            session.Register_State(Probe_State.Key, (I_Core core) => new Probe_State());
+        }
+
+        /// <summary>
+        /// 等待池排空——待执行数归零且已有帧执行过。
+        /// </summary>
+        /// <param name="core">内核实例。</param>
+        /// <param name="timeout_ms">超时毫秒。</param>
+        /// <returns>排空返回 true。</returns>
+        private static bool Wait_For_Drain(K_Core core, int timeout_ms)
+        {
+            int waited = 0;
+            while (waited < timeout_ms)
+            {
+                if (core.Pending_Count == 0 && core.Frame_Index >= 0)
+                {
+                    Thread.Sleep(20);
+                    if (core.Pending_Count == 0)
+                    {
+                        return true;
+                    }
+                }
+                Thread.Sleep(10);
+                waited = waited + 10;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 槽位接收方替身——按序捕获全部槽位请求。
+        /// </summary>
+        private sealed class Capture_Sink : K3D_Slot_Sink
+        {
+            /// <summary>
+            /// 捕获的请求序列。
+            /// </summary>
+            private readonly List<K3D_Slot_Request> _requests;
+
+            /// <summary>
+            /// 构造空替身。
+            /// </summary>
+            public Capture_Sink()
+            {
+                _requests = new List<K3D_Slot_Request>();
+            }
+
+            /// <summary>
+            /// 捕获的请求数。
+            /// </summary>
+            public int Count
+            {
+                get
+                {
+                    return _requests.Count;
+                }
+            }
+
+            /// <summary>
+            /// 全部捕获请求（按发生顺序）。
+            /// </summary>
+            public IReadOnlyList<K3D_Slot_Request> Requests
+            {
+                get
+                {
+                    return _requests;
+                }
+            }
+
+            /// <summary>
+            /// 取第 i 条捕获请求——越界返回默认值。
+            /// </summary>
+            /// <param name="index">序号。</param>
+            /// <returns>槽位请求。</returns>
+            public K3D_Slot_Request Get_Request(int index)
+            {
+                return _requests[index];
+            }
+
+            /// <summary>
+            /// 统计某组槽某类槽位的请求数。
+            /// </summary>
+            /// <param name="slot">组槽号。</param>
+            /// <param name="kind">槽位类别。</param>
+            /// <returns>命中条数。</returns>
+            public int Count_For(int slot, K3D_Slot_Kind kind)
+            {
+                int count = 0;
+                for (int i = 0; i < _requests.Count; i = i + 1)
+                {
+                    if (_requests[i].Group_Slot == slot && _requests[i].Slot == kind)
+                    {
+                        count = count + 1;
+                    }
+                }
+                return count;
+            }
+
+            /// <summary>
+            /// 接收槽位请求——只记账。
+            /// </summary>
+            /// <param name="request">槽位请求。</param>
+            public void On_Slot(K3D_Slot_Request request)
+            {
+                _requests.Add(request);
+            }
+        }
+
+        /// <summary>
+        /// 首态替身——不换人。
+        /// </summary>
+        private sealed class Probe_State : I_State_Unit
+        {
+            /// <summary>
+            /// 单元类型键。
+            /// </summary>
+            public const string Key = "test.k3d_state";
+
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            private int _unit_id;
+
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            private int _type_id;
+
+            /// <summary>
+            /// 单元类型键。
+            /// </summary>
+            public string Unit_Key
+            {
+                get
+                {
+                    return Key;
+                }
+            }
+
+            /// <summary>
+            /// 单元名。
+            /// </summary>
+            public string Unit_Name
+            {
+                get
+                {
+                    return "Probe_K3D_State";
+                }
+            }
+
+            /// <summary>
+            /// 实例号。
+            /// </summary>
+            public int Unit_ID
+            {
+                get
+                {
+                    return _unit_id;
+                }
+            }
+
+            /// <summary>
+            /// 类型号。
+            /// </summary>
+            public int Type_ID
+            {
+                get
+                {
+                    return _type_id;
+                }
+            }
+
+            /// <summary>
+            /// 写入实例身份。
+            /// </summary>
+            /// <param name="unit_id">实例号。</param>
+            /// <param name="type_id">类型号。</param>
+            public void Init_ID(int unit_id, int type_id)
+            {
+                _unit_id = unit_id;
+                _type_id = type_id;
+            }
+
+            /// <summary>
+            /// 无指令。
+            /// </summary>
+            /// <returns>空清单。</returns>
+            public IReadOnlyList<int> Get_Command_Codes()
+            {
+                return Array.Empty<int>();
+            }
+
+            /// <summary>
+            /// 无委托。
+            /// </summary>
+            /// <param name="op">指令码。</param>
+            /// <returns>恒为 null。</returns>
+            public Unit_Command_Delegate? Get_Command_Delegate(int op)
+            {
+                return null;
+            }
+
+            /// <summary>
+            /// 空转。
+            /// </summary>
+            /// <param name="span">本帧入参。</param>
+            public void Tick(Frame_Span span)
+            {
+            }
+
+            /// <summary>
+            /// 信息串。
+            /// </summary>
+            /// <returns>空串。</returns>
+            public string Get_Unit_Info()
+            {
+                return string.Empty;
+            }
+
+            /// <summary>
+            /// 画面片段。
+            /// </summary>
+            /// <returns>空串。</returns>
+            public string Get_View()
+            {
+                return string.Empty;
+            }
+        }
+    }
+}

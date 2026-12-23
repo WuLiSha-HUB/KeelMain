@@ -52,7 +52,7 @@
 | 段 | 模块 | 状态 |
 |:--|:--|:--|
 | `1000–1099` | **TG 演示**（TestGame 选单） | ✅ 已分配（1000–1006 · 1009–1010 已用；1007 / 1008 退役） |
-| `4000–4099` | **Collision3D**（3D 判定） | 📝 已分配（K139 · 块 ID 落码时登记） |
+| `4000–4099` | **Collision3D**（3D 判定） | ✅ 已分配（4000–4013 在用 · K141） |
 | `5000–5099` | **StateMachine**（状态机） | ✅ 已分配（5000–5003 在用 · K140） |
 | `6000–6099` | **EventDispatch**（事件派发） | 📝 已分配（K139 · 块 ID 落码时登记） |
 | （其余） | —— | 未分配 |
@@ -131,3 +131,31 @@
 > 说明：本段归属**系统模块**，常量单点在模块侧 `Keel_Main/Keel_Main/Systems/StateMachine/KST_Fsm_Blocks.cs`，本表为登记副本。
 > `Slot_State` 每槽当前状态号（`0` = 空槽）；`Slot_State_Frame` 每槽入态后驻留帧计数；`Slot_Machine` 每槽模板序号（模板表下标 +1，`0` = 无）；`Used_Count` 活跃槽数（免全表扫）。槽容量 4096，满则硬拒绝分配（`Create_Slot_Full`）。
 > 块由**装配层**按 `KST_Fsm_Service.Get_Block_Spec()` 开辟，内容随整区打包进快照。
+
+### 系统模块 Collision3D（4000–4099）
+
+| 段 | 模块 | 状态 |
+|:--|:--|:--|
+| `4000–4099` | **Collision3D**（3D 判定组服务） | ✅ 已分配（4000–4013 在用 · K141） |
+
+| ID | 名字 | 类型 | 长度 | 状态 |
+|:--:|:--|:--|:--:|:--|
+| 4000 | `Slot_Flags` | int | 4096 | ✅ 已落（K141） |
+| 4001 | `Slot_Pack` | int | 4096 | ✅ 已落（K141） |
+| 4002 | `Slot_Type` | int | 4096 | ✅ 已落（K141） |
+| 4003 | `Slot_Frame` | int | 4096 | ✅ 已落（K141） |
+| 4004 | `Slot_Camp` | int | 4096 | ✅ 已落（K141） |
+| 4005 | `Slot_Owner` | int | 4096 | ✅ 已落（K141） |
+| 4006 | `Slot_Origin` | long | 12288（4096 × 3） | ✅ 已落（K141） |
+| 4007 | `Slot_Key_Born` | string | 4096 | ✅ 已落（K141） |
+| 4008 | `Slot_Key_Dead` | string | 4096 | ✅ 已落（K141） |
+| 4009 | `Slot_Key_Hit` | string | 4096 | ✅ 已落（K141） |
+| 4010 | `Used_Count` | int | 1 | ✅ 已落（K141） |
+| 4011 | `Pair_A` | int | 64 | ✅ 已落（K141） |
+| 4012 | `Pair_B` | int | 64 | ✅ 已落（K141） |
+| 4013 | `Pair_Count` | int | 1 | ✅ 已落（K141） |
+
+> 说明：本段归属**系统模块**，常量单点在模块侧 `Keel_Main/Keel_Main/Systems/Collision3D/K3D_Blocks.cs`，本表为登记副本。
+> `Slot_Flags` bit0 = 活跃；`Slot_Pack` / `Slot_Type` 每槽包序号与组类型序号（下标 + 1，`0` = 无）；`Slot_Frame` 每槽当前帧游标（0 起）；`Slot_Camp` 阵营（运行时隶属，不参与过滤）；`Slot_Owner` 归属实体 `Entity_ID`（`0` = 无）；`Slot_Origin` 每槽世界原点（X / Y / Z 千分位定点，第一期仅平移）；`Slot_Key_Born` / `Slot_Key_Dead` / `Slot_Key_Hit` 三槽位 Key（创建组实体时注入，空 = 不响应）；`Used_Count` 活跃槽数（免全表扫）；`Pair_A` / `Pair_B` / `Pair_Count` 已结算组对台账（上限 64 对 · 槽销毁即压缩剔除涉及条目）。
+> 槽容量 4096，取号现扫最小空号（同 Entity 先例 · 空闲集合不落盘）；组对台账满 64 对后再现新对出声并拒结算（不重复触发）。
+> 块由**装配层**按 `K3D_Group_Unit.Get_Block_Spec()` 开辟，内容随整区打包进快照。

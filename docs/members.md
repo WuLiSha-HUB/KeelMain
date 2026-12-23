@@ -47,7 +47,7 @@ Keel_Main/Keel_Main/
 |:--|:--|:--|:--|:--|
 | **SpaceMap**（空间地图） | `Systems/SpaceMap/` | `KSM_` | 随 `Keel_Main` | 🟢 已落（K39–K45） |
 | **Entity**（实体服务） | `Systems/Entity/` | `KE_` | 随 `Keel_Main` | 🟢 已落（K51） |
-| **Collision3D**（3D 判定） | `Systems/Collision3D/` | `K3D_` | 随 `Keel_Main` | 📝 骨架（K139 定名 · 未写码） |
+| **Collision3D**（3D 判定） | `Systems/Collision3D/` | `K3D_` | 随 `Keel_Main` | 🟢 已落（K141） |
 | **StateMachine**（状态机） | `Systems/StateMachine/` | `KST_` | 随 `Keel_Main` | 🟢 已落（K140） |
 | **EventDispatch**（事件派发） | `Systems/EventDispatch/` | `KEV_` | 随 `Keel_Main` | 📝 骨架（K139 定名 · 未写码） |
 
@@ -67,6 +67,11 @@ Keel_Main/Keel_Main/
 > 数据面：槽池住数据区块 `5000`–`5003`（随整区打包）；机器模板表是静态配置，住系统字段、不进快照。
 > 消费面：不依赖实体服务，槽号独立（`1..4096`），2D / 3D 通用；不响应指令。
 > 设计文档 → `docs/members/state-machine.md`。
+
+> **Collision3D**：3D 判定组服务——组类型静态表（球集 + 胶囊关系 + 逐帧轨迹）· 组槽位池 · 组 × 组 窄相位碰撞结算 · 三槽位（生成时 / 销毁时 / 碰撞时）触发。
+> 数据面：槽池与已结算组对台账住数据区块 `4000`–`4013`（随整区打包）；包表是静态配置，住系统字段、不进快照。
+> 消费面：不依赖实体服务，槽号独立（`1..4096`）；不响应指令；槽位接收方（`K3D_Slot_Sink`）由装配层注入（事件派发模块后续实现）。
+> 设计文档 → `docs/members/3d-collision.md`。
 
 ---
 
