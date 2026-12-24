@@ -2085,15 +2085,15 @@ namespace Keel_Editor
             On_Debug_Layers_Changed();
         }
         /// <summary>
-        /// 地形刷一笔——笔提交回调的唯一消费方：计数与留痕，并转地图编辑控制器落地（K114 · K124）。
+        /// 地形刷一笔——笔提交回调的唯一消费方：计数与留痕，并转地图编辑控制器落地（K114 · K124）；中心按当前属性层解释。
         /// </summary>
-        /// <param name="grid_x">格 X。</param>
-        /// <param name="grid_y">格 Y。</param>
-        private void On_Stroke_Committed(int grid_x, int grid_y)
+        /// <param name="sample_x">采样中心 X（按当前属性层解释：子格 / 格 / 顶点）。</param>
+        /// <param name="sample_y">采样中心 Y（按当前属性层解释：子格 / 格 / 顶点）。</param>
+        private void On_Stroke_Committed(int sample_x, int sample_y)
         {
             _stroke_committed_count = _stroke_committed_count + 1;
-            GD.Print("地形刷 笔 ｜ (" + grid_x + "," + grid_y + ")");
-            _map_edit.On_Stroke(grid_x, grid_y);
+            GD.Print("地形刷 笔 ｜ 中心 (" + sample_x + "," + sample_y + ")");
+            _map_edit.On_Stroke(sample_x, sample_y);
         }
         /// <summary>渲染开关变更——界面是唯一入口，视口只认这里转过去的最终状态（命令行初态与切模式默认走同一出口）；非地形总开关同开同关装饰物实例 + 半径 + 高度 + 点击盒（K137）。</summary>
         private void On_Debug_Layers_Changed()
@@ -2118,7 +2118,7 @@ namespace Keel_Editor
             return "关";
         }
         /// <summary>
-        /// 读对照层实际提交的材质色——从节点 Multimesh 的网格材质取，读的是真提交数据。
+        /// 读对照层实际提交的材质色——从节点 Multimesh 的网格材质取，读的是真提交数据；着色器材质（地形网格）取其 `line_color` 参数。
         /// </summary>
         /// <param name="node_name">世界节点名（EDG_World 子节点）。</param>
         /// <returns>反照率色；链路缺失时返回全零（会被判据判红）。</returns>
@@ -2153,6 +2153,16 @@ namespace Keel_Editor
                     return new Color(0.0f, 0.0f, 0.0f, 0.0f);
                 }
                 return material.AlbedoColor;
+            }
+            ShaderMaterial? shader_material = shape.SurfaceGetMaterial(0) as ShaderMaterial;
+            if (shader_material != null)
+            {
+                Variant line_color = shader_material.GetShaderParameter("line_color");
+                if (line_color.VariantType == Variant.Type.Color)
+                {
+                    return line_color.AsColor();
+                }
+                return new Color(0.0f, 0.0f, 0.0f, 0.0f);
             }
             StandardMaterial3D? surface_material = shape.SurfaceGetMaterial(0) as StandardMaterial3D;
             if (surface_material == null)
@@ -2749,14 +2759,14 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
-        /// 冒烟·笔刷浮层段——受控入口给格集合 → 高亮格数 == 采样集 · 越界格拒绝 · 清空归零（K112）。
+        /// 冒烟·笔刷浮层段——受控入口给三层采样集 → 高亮数 == 采样数 · 越界样本拒绝 · 清空归零（K112 · 三层同形）。
         /// </summary>
         /// <param name="detail">失败明细累加。</param>
         /// <returns>全通过返回 true。</returns>
         private bool Run_Smoke_Brush_Overlay(ref string detail)
         {
             bool pass = true;
-            if (_brush_overlay.Get_Cell_Count() != 0)
+            if (_brush_overlay.Get_Sample_Count() != 0)
             {
                 pass = false;
                 detail = detail + " ｜ 浮层初态非空";
@@ -2768,33 +2778,87 @@ namespace Keel_Editor
                 return false;
             }
             int size_x = map.Size_X;
-            int total = size_x * map.Size_Y;
-            int cell_a = (size_x / 2) + (map.Size_Y / 2) * size_x;
+            int size_y = map.Size_Y;
+
+            // [段1] 地形层——整格口径
+            int total = size_x * size_y;
+            int cell_a = (size_x / 2) + (size_y / 2) * size_x;
             int cell_b = cell_a + 1;
-            _brush_overlay.Set_Cells(new int[] { cell_a, cell_b });
-            if (_brush_overlay.Get_Cell_Count() != 2)
+            _brush_overlay.Set_Samples(ED_Map_Layer.Terrain, new int[] { cell_a, cell_b });
+            if (_brush_overlay.Get_Sample_Count() != 2 || _brush_overlay.Get_Layer() != ED_Map_Layer.Terrain)
             {
                 pass = false;
-                detail = detail + " ｜ 高亮格数不符 " + _brush_overlay.Get_Cell_Count();
+                detail = detail + " ｜ 地形层高亮数不符 " + _brush_overlay.Get_Sample_Count();
             }
             if (_brush_overlay.Mesh == null)
             {
                 pass = false;
-                detail = detail + " ｜ 高亮集未出网格";
+                detail = detail + " ｜ 地形层高亮集未出网格";
             }
-            _brush_overlay.Set_Cells(new int[] { cell_a, -1, total + 5 });
-            if (_brush_overlay.Get_Cell_Count() != 1)
+            _brush_overlay.Set_Samples(ED_Map_Layer.Terrain, new int[] { cell_a, -1, total + 5 });
+            if (_brush_overlay.Get_Sample_Count() != 1)
             {
                 pass = false;
-                detail = detail + " ｜ 越界格未被拒 " + _brush_overlay.Get_Cell_Count();
+                detail = detail + " ｜ 地形层越界格未被拒 " + _brush_overlay.Get_Sample_Count();
             }
             _brush_overlay.Clear_Cells();
-            if (_brush_overlay.Get_Cell_Count() != 0 || _brush_overlay.Mesh != null)
+            if (_brush_overlay.Get_Sample_Count() != 0 || _brush_overlay.Mesh != null)
             {
                 pass = false;
                 detail = detail + " ｜ 清空未归零";
             }
-            GD.Print("editor_smoke_brush_overlay ｜ 高亮 2 → 越界拒 1 → 清空 0 ｜ " + (pass == true ? "PASS" : "FAIL") + detail);
+
+            // [段2] 通行层——子格口径（总点数 = Size_X×4 × Size_Y×4）
+            int sub_w = size_x * I_Map.Sub_Per_Cell;
+            int sub_total = sub_w * (size_y * I_Map.Sub_Per_Cell);
+            int sub_a = sub_w + 1;
+            _brush_overlay.Set_Samples(ED_Map_Layer.Pass, new int[] { sub_a, sub_a + 1 });
+            if (_brush_overlay.Get_Sample_Count() != 2 || _brush_overlay.Get_Layer() != ED_Map_Layer.Pass)
+            {
+                pass = false;
+                detail = detail + " ｜ 通行层高亮数不符 " + _brush_overlay.Get_Sample_Count();
+            }
+            if (_brush_overlay.Mesh == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 通行层高亮集未出网格";
+            }
+            _brush_overlay.Set_Samples(ED_Map_Layer.Pass, new int[] { sub_a, sub_total + 1 });
+            if (_brush_overlay.Get_Sample_Count() != 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 通行层越界子格未被拒 " + _brush_overlay.Get_Sample_Count();
+            }
+            _brush_overlay.Clear_Cells();
+
+            // [段3] 高度层——顶点口径（总点数 = (Size_X+1) × (Size_Y+1)）
+            int vertex_w = size_x + 1;
+            int vertex_total = vertex_w * (size_y + 1);
+            int vertex_a = vertex_w + 1;
+            _brush_overlay.Set_Samples(ED_Map_Layer.Height, new int[] { vertex_a, vertex_a + 1 });
+            if (_brush_overlay.Get_Sample_Count() != 2 || _brush_overlay.Get_Layer() != ED_Map_Layer.Height)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度层高亮数不符 " + _brush_overlay.Get_Sample_Count();
+            }
+            if (_brush_overlay.Mesh == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度层高亮集未出网格";
+            }
+            _brush_overlay.Set_Samples(ED_Map_Layer.Height, new int[] { vertex_a, vertex_total + 3 });
+            if (_brush_overlay.Get_Sample_Count() != 1)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度层越界顶点未被拒 " + _brush_overlay.Get_Sample_Count();
+            }
+            _brush_overlay.Clear_Cells();
+            if (_brush_overlay.Get_Sample_Count() != 0 || _brush_overlay.Mesh != null)
+            {
+                pass = false;
+                detail = detail + " ｜ 清空未归零（末段）";
+            }
+            GD.Print("editor_smoke_brush_overlay ｜ 三层 高亮 2 → 越界拒 1 → 清空 0 ｜ " + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }
         /// <summary>
@@ -2839,10 +2903,10 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 左键按下未成笔";
             }
-            if (_brush_overlay.Get_Cell_Count() != 1)
+            if (_brush_overlay.Get_Sample_Count() != 1)
             {
                 pass = false;
-                detail = detail + " ｜ 按下后高亮格数非 1 ｜ " + _brush_overlay.Get_Cell_Count();
+                detail = detail + " ｜ 按下后高亮格数非 1 ｜ " + _brush_overlay.Get_Sample_Count();
             }
             brush_handler.On_Mouse_Move(a);
             brush_handler.On_Mouse_Move(b);
@@ -2878,7 +2942,7 @@ namespace Keel_Editor
             }
             _map_edit.Set_Enabled(true);
             On_Mode_Selected("entity_change");
-            if (_brush_overlay.Get_Cell_Count() != 0)
+            if (_brush_overlay.Get_Sample_Count() != 0)
             {
                 pass = false;
                 detail = detail + " ｜ 失活未清高亮";
@@ -3113,10 +3177,10 @@ namespace Keel_Editor
             // [段2] hover → 浮层格集 == 采样集（圆2）
             brush.On_Mouse_Move(center_screen);
             int[] expect_circle = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, ED_Map_Brush_Type.Circle_2, center_x, center_y, map.Size_X, map.Size_Y);
-            if (Same_Points(_brush_overlay.Get_Cells(), expect_circle) == false)
+            if (Same_Points(_brush_overlay.Get_Samples(), expect_circle) == false)
             {
                 pass = false;
-                detail = detail + " ｜ 圆2预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Cell_Count() + " / 期望 " + expect_circle.Length;
+                detail = detail + " ｜ 圆2预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Sample_Count() + " / 期望 " + expect_circle.Length;
             }
             else
             {
@@ -3127,10 +3191,10 @@ namespace Keel_Editor
             rect_3_5_button.EmitSignal(BaseButton.SignalName.Pressed);
             int[] expect_rect = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, ED_Map_Brush_Type.Rect_3_5, center_x, center_y, map.Size_X, map.Size_Y);
             brush.On_Mouse_Move(center_screen);
-            if (Same_Points(_brush_overlay.Get_Cells(), expect_rect) == false)
+            if (Same_Points(_brush_overlay.Get_Samples(), expect_rect) == false)
             {
                 pass = false;
-                detail = detail + " ｜ 矩形3×5预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Cell_Count() + " / 期望 " + expect_rect.Length;
+                detail = detail + " ｜ 矩形3×5预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Sample_Count() + " / 期望 " + expect_rect.Length;
             }
             else
             {
@@ -3146,10 +3210,10 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 贴边负例不成立（图内命中未缩水）";
             }
-            else if (Same_Points(_brush_overlay.Get_Cells(), expect_corner) == false)
+            else if (Same_Points(_brush_overlay.Get_Samples(), expect_corner) == false)
             {
                 pass = false;
-                detail = detail + " ｜ 贴边预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Cell_Count() + " / 期望 " + expect_corner.Length;
+                detail = detail + " ｜ 贴边预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Sample_Count() + " / 期望 " + expect_corner.Length;
             }
             else
             {
@@ -3160,7 +3224,7 @@ namespace Keel_Editor
             point_button.EmitSignal(BaseButton.SignalName.Pressed);
             brush.On_Mouse_Move(center_screen);
             int[] expect_point = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, ED_Map_Brush_Type.Point, center_x, center_y, map.Size_X, map.Size_Y);
-            if (Same_Points(_brush_overlay.Get_Cells(), expect_point) == false)
+            if (Same_Points(_brush_overlay.Get_Samples(), expect_point) == false)
             {
                 pass = false;
                 detail = detail + " ｜ 切回单点后预览未回单格";
@@ -3170,8 +3234,61 @@ namespace Keel_Editor
                 preview_matches = preview_matches + 1;
             }
 
+            // [段6] 通行层——hover 采样中心按子格，预览集 == 采样集（三层同形接入）
+            prop.Set_Layer(ED_Map_Layer.Pass);
+            prop.Set_Brush_Type(ED_Map_Brush_Type.Circle_2);
+            brush.On_Mouse_Move(center_screen);
+            int sub_sample_x = 0;
+            int sub_sample_y = 0;
+            if (_world.Pick_Sample_At(center_screen, ED_Map_Layer.Pass, out sub_sample_x, out sub_sample_y) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 通行层 hover 拾取未命中";
+            }
+            else
+            {
+                int[] expect_pass = ED_Map_Brush.Get_Points(ED_Map_Layer.Pass, ED_Map_Brush_Type.Circle_2, sub_sample_x, sub_sample_y, map.Size_X, map.Size_Y);
+                if (_brush_overlay.Get_Layer() != ED_Map_Layer.Pass || Same_Points(_brush_overlay.Get_Samples(), expect_pass) == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 通行层预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Sample_Count() + " / 期望 " + expect_pass.Length;
+                }
+                else
+                {
+                    preview_matches = preview_matches + 1;
+                }
+            }
+
+            // [段7] 高度层——hover 采样中心按最近顶点，预览集 == 采样集
+            prop.Set_Layer(ED_Map_Layer.Height);
+            prop.Set_Brush_Type(ED_Map_Brush_Type.Circle_1);
+            brush.On_Mouse_Move(center_screen);
+            int vertex_sample_x = 0;
+            int vertex_sample_y = 0;
+            if (_world.Pick_Sample_At(center_screen, ED_Map_Layer.Height, out vertex_sample_x, out vertex_sample_y) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度层 hover 拾取未命中";
+            }
+            else
+            {
+                int[] expect_height = ED_Map_Brush.Get_Points(ED_Map_Layer.Height, ED_Map_Brush_Type.Circle_1, vertex_sample_x, vertex_sample_y, map.Size_X, map.Size_Y);
+                if (_brush_overlay.Get_Layer() != ED_Map_Layer.Height || Same_Points(_brush_overlay.Get_Samples(), expect_height) == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 高度层预览集与采样集不符 ｜ 浮层 " + _brush_overlay.Get_Sample_Count() + " / 期望 " + expect_height.Length;
+                }
+                else
+                {
+                    preview_matches = preview_matches + 1;
+                }
+            }
+            prop.Set_Layer(ED_Map_Layer.Terrain);
+            prop.Set_Brush_Type(ED_Map_Brush_Type.Point);
+            brush.On_Mouse_Move(center_screen);
+
             On_Mode_Selected("entity_change");
-            GD.Print("editor_smoke_brush_preview ｜ 钮 16 ｜ 预览集一致 " + preview_matches + "/4 ｜ "
+            GD.Print("editor_smoke_brush_preview ｜ 钮 16 ｜ 预览集一致 " + preview_matches + "/6 ｜ "
                 + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }
@@ -3197,8 +3314,8 @@ namespace Keel_Editor
             return true;
         }
         /// <summary>
-        /// 冒烟·笔刷落盘段（K124 / K128）——一笔 → 地形写面 → 落盘 → 重装 → 视口重建；
-        /// 编辑态关 · 非地形层 · 图外三面拒绝且不落盘；N 笔 → 落盘 N 次；笔刷类型一击 → 采样集全写。
+        /// 冒烟·笔刷落盘段（K124 / K128）——一笔 → 三层写面 → 落盘 → 重装 → 视口重建；
+        /// 编辑态关 · 图外两面拒绝且不落盘；N 笔 → 落盘 N 次；笔刷类型一击 → 采样集全写；三层（pass / terrain / height）各自写面 + 邻槽位不动 + 重装读回。
         /// 跑在临时副本上（仓库 Data/ 不写入）。
         /// </summary>
         /// <param name="detail">失败明细累加。</param>
@@ -3254,23 +3371,46 @@ namespace Keel_Editor
             }
             copy_edit.Set_Enabled(true);
 
-            // [段2] 非地形层 → 拒绝不落盘
+            // [段2] 通行层一笔 → 子格写面 + 落盘 + 重装读回 + 邻子格不动（三层同形接入）
             copy_prop.Set_Layer(ED_Map_Layer.Pass);
-            copy_edit.On_Stroke(center_x, center_y);
-            if (copy_edit.Get_Save_Count() != 0 || copy_model.Get_Terrain(center_x, center_y) != before)
+            int sub_w = copy_model.Size_X * I_Map.Sub_Per_Cell;
+            int sub_center_x = sub_w / 2;
+            int sub_center_y = (copy_model.Size_Y * I_Map.Sub_Per_Cell) / 2;
+            Pass_Level sub_before = copy_workspace.Runtime.Map.Get_Pass_Level(sub_center_x, sub_center_y);
+            Pass_Level sub_neighbor_before = copy_workspace.Runtime.Map.Get_Pass_Level(sub_center_x + 1, sub_center_y);
+            int sub_value = 2;
+            if (sub_before == Pass_Level.Block_Fly)
+            {
+                sub_value = 3;
+            }
+            copy_prop.Set_Value(sub_value);
+            copy_edit.On_Stroke(sub_center_x, sub_center_y);
+            if (copy_edit.Get_Save_Count() != 1 || copy_model.Get_Pass_Level(sub_center_x, sub_center_y) != (Pass_Level)sub_value)
             {
                 pass = false;
-                detail = detail + " ｜ 非地形层笔刷未被拒";
+                detail = detail + " ｜ 通行层一笔未落盘或模型值不符 ｜ " + copy_edit.Get_Last_Message();
             }
-            else
+            if (copy_model.Get_Pass_Level(sub_center_x + 1, sub_center_y) != sub_neighbor_before)
             {
-                rejected = rejected + 1;
+                pass = false;
+                detail = detail + " ｜ 邻子格通行被改";
+            }
+            if (io.Read_Bytes(copy_map_path).LongLength != file_size_before)
+            {
+                pass = false;
+                detail = detail + " ｜ 通行层写盘后文件长度变化";
+            }
+            ED_Workspace pass_reloaded = ED_Workspace.Load_From(copy_dir);
+            if (pass_reloaded.Loaded == false || pass_reloaded.Runtime.Map.Get_Pass_Level(sub_center_x, sub_center_y) != (Pass_Level)sub_value)
+            {
+                pass = false;
+                detail = detail + " ｜ 通行层落盘后重装读回不符";
             }
             copy_prop.Set_Layer(ED_Map_Layer.Terrain);
 
             // [段3] 图外 → 写面拒绝不落盘
             copy_edit.On_Stroke(-1, 0);
-            if (copy_edit.Get_Save_Count() != 0)
+            if (copy_edit.Get_Save_Count() != 1)
             {
                 pass = false;
                 detail = detail + " ｜ 图外笔刷仍落盘";
@@ -3288,7 +3428,7 @@ namespace Keel_Editor
             }
             copy_prop.Set_Value(value);
             copy_edit.On_Stroke(center_x, center_y);
-            if (copy_edit.Get_Save_Count() != 1 || copy_model.Get_Terrain(center_x, center_y) != value)
+            if (copy_edit.Get_Save_Count() != 2 || copy_model.Get_Terrain(center_x, center_y) != value)
             {
                 pass = false;
                 detail = detail + " ｜ 一笔未落盘或模型值不符 ｜ " + copy_edit.Get_Last_Message();
@@ -3324,7 +3464,7 @@ namespace Keel_Editor
             // [段5] 连续 N 笔 → 落盘 N 次（一次一笔）
             copy_edit.On_Stroke(center_x + 2, center_y);
             copy_edit.On_Stroke(center_x + 4, center_y);
-            if (copy_edit.Get_Save_Count() != 3)
+            if (copy_edit.Get_Save_Count() != 4)
             {
                 pass = false;
                 detail = detail + " ｜ 落盘次数与笔数不符 ｜ " + copy_edit.Get_Save_Count();
@@ -3341,7 +3481,7 @@ namespace Keel_Editor
             int shape_x = center_x + 2;
             int[] shape_points = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, ED_Map_Brush_Type.Circle_2, shape_x, center_y, copy_model.Size_X, copy_model.Size_Y);
             copy_edit.On_Stroke(shape_x, center_y);
-            if (copy_edit.Get_Save_Count() != 4)
+            if (copy_edit.Get_Save_Count() != 5)
             {
                 pass = false;
                 detail = detail + " ｜ 笔刷形状一笔落盘次数不符 ｜ " + copy_edit.Get_Save_Count();
@@ -3392,12 +3532,46 @@ namespace Keel_Editor
             }
             copy_prop.Set_Brush_Type(ED_Map_Brush_Type.Point);
 
+            // [段7] 高度层一笔 → 顶点写面 + 落盘 + 重装读回 + 邻顶点不动（三层同形接入）
+            copy_prop.Set_Layer(ED_Map_Layer.Height);
+            int vertex_w = copy_model.Size_X + 1;
+            int vertex_center_x = vertex_w / 2;
+            int vertex_center_y = copy_model.Size_Y / 2;
+            int vertex_before = copy_model.Get_Vertex_Height(vertex_center_x, vertex_center_y);
+            int vertex_neighbor_before = copy_model.Get_Vertex_Height(vertex_center_x + 1, vertex_center_y);
+            int height_value = 1250;
+            if (vertex_before == 1250)
+            {
+                height_value = 1500;
+            }
+            copy_prop.Set_Value(height_value);
+            copy_edit.On_Stroke(vertex_center_x, vertex_center_y);
+            if (copy_edit.Get_Save_Count() != 6 || copy_model.Get_Vertex_Height(vertex_center_x, vertex_center_y) != height_value)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度层一笔未落盘或模型值不符 ｜ " + copy_edit.Get_Last_Message();
+            }
+            if (copy_model.Get_Vertex_Height(vertex_center_x + 1, vertex_center_y) != vertex_neighbor_before)
+            {
+                pass = false;
+                detail = detail + " ｜ 邻顶点高度被改";
+            }
+            ED_Workspace height_reloaded = ED_Workspace.Load_From(copy_dir);
+            if (height_reloaded.Loaded == false || height_reloaded.Runtime.Map.Get_Vertex_Height(vertex_center_x, vertex_center_y) != height_value)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度层落盘后重装读回不符";
+            }
+            copy_prop.Set_Layer(ED_Map_Layer.Terrain);
+
+            _world.Rebuild_Map(live.Runtime.Map, ED_Map_Layer.Pass);
+            _world.Rebuild_Map(live.Runtime.Map, ED_Map_Layer.Height);
             _world.Rebuild_Map(live.Runtime.Map, ED_Map_Layer.Terrain);
             if (io.Directory_Exists(copy_dir) == true)
             {
                 io.Delete_Directory(copy_dir);
             }
-            GD.Print("editor_smoke_brush_apply ｜ 落盘 4 ｜ 拒绝 " + rejected + " ｜ 往返一致 ｜ 形状 13 ｜ "
+            GD.Print("editor_smoke_brush_apply ｜ 落盘 6 ｜ 拒绝 " + rejected + " ｜ 三层往返一致 ｜ 形状 13 ｜ "
                 + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }

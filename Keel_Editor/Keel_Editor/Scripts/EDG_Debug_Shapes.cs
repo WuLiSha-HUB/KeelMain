@@ -1,4 +1,7 @@
-﻿using Godot;
+﻿using System;
+using System.Collections.Generic;
+using Godot;
+using Keel_Editor_Core;
 using Keel_Main;
 
 namespace Keel_Editor
@@ -192,69 +195,209 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 笔刷预览格面——按格集合逐格贴地铺半透明淡绿面（四角取顶点高度，与阻挡格面同一口径）+ 亮绿边框。
-        /// 本期只接格单位（terrain 层）；通行子格 / 高度顶点走同形入口（另开 Build_*），浮层同一层。
+        /// 笔刷预览面——按层采样集贴地绘制：terrain 整格面 · pass 子格面 + 所属大格 4×4 分割线（5 竖 5 横 · 含外框）· height 顶点圆形标记（16 边圆盘）。
+        /// 贴地口径与阻挡格面一致：高度取格四顶点双线性插值乘可视放大。
+        /// 表面：0 = 填充（height 层为顶点圆盘 · 动态闪色材质）· 1 = 亮边（Lines · 仅 terrain / pass）。
         /// </summary>
         /// <param name="map">地图契约。</param>
-        /// <param name="cells">行主序扁平格索引（gy × Size_X + gx）；越界条目跳过。</param>
+        /// <param name="layer">属性层（决定索引口径与采样面大小）。</param>
+        /// <param name="samples">行主序扁平采样点索引（pass sy×Size_X×4+sx · terrain gy×Size_X+gx · height vy×(Size_X+1)+vx）；越界条目跳过。</param>
         /// <param name="fixed_per_unit">世界单位到引擎单位的换算。</param>
         /// <param name="height_scale">高度可视放大系数。</param>
         /// <returns>网格（表面 0 = 半透明填充 · 表面 1 = 亮边）。</returns>
-        public static ArrayMesh Build_Brush_Cells_Mesh(I_Map map, int[] cells, float fixed_per_unit, float height_scale)
+        public static ArrayMesh Build_Brush_Samples_Mesh(I_Map map, ED_Map_Layer layer, int[] samples, float fixed_per_unit, float height_scale)
         {
             int size_x = map.Size_X;
             int size_y = map.Size_Y;
+            int sub = I_Map.Sub_Per_Cell;
             float cell = (float)map.Cell_Size / fixed_per_unit;
             float half_x = (float)size_x * cell * 0.5f;
             float half_y = (float)size_y * cell * 0.5f;
-            int total = size_x * size_y;
-            int valid_count = 0;
-            for (int i = 0; i < cells.Length; i = i + 1)
+            int grid_w;
+            int grid_h;
+            if (layer == ED_Map_Layer.Pass)
             {
-                if (cells[i] >= 0 && cells[i] < total)
-                {
-                    valid_count = valid_count + 1;
-                }
+                grid_w = size_x * sub;
+                grid_h = size_y * sub;
             }
-            Vector3[] fill = new Vector3[valid_count * 6];
-            Vector3[] edge = new Vector3[valid_count * 8];
-            int fill_cursor = 0;
-            int edge_cursor = 0;
-            for (int i = 0; i < cells.Length; i = i + 1)
+            else if (layer == ED_Map_Layer.Height)
             {
-                int index = cells[i];
+                grid_w = size_x + 1;
+                grid_h = size_y + 1;
+            }
+            else if (layer == ED_Map_Layer.Terrain)
+            {
+                grid_w = size_x;
+                grid_h = size_y;
+            }
+            else
+            {
+                return new ArrayMesh();
+            }
+            int total = grid_w * grid_h;
+            List<Vector3> fill = new List<Vector3>();
+            List<Vector3> edge = new List<Vector3>();
+            List<int> big_cells = new List<int>();
+            float vertex_half = cell / (float)sub * 0.5f;
+            for (int i = 0; i < samples.Length; i = i + 1)
+            {
+                int index = samples[i];
                 if (index < 0 || index >= total)
                 {
                     continue;
                 }
-                int gx = index % size_x;
-                int gy = index / size_x;
-                Vector3 p00 = Brush_Corner(map, gx, gy, 0, 0, cell, half_x, half_y, fixed_per_unit, height_scale);
-                Vector3 p10 = Brush_Corner(map, gx, gy, 1, 0, cell, half_x, half_y, fixed_per_unit, height_scale);
-                Vector3 p01 = Brush_Corner(map, gx, gy, 0, 1, cell, half_x, half_y, fixed_per_unit, height_scale);
-                Vector3 p11 = Brush_Corner(map, gx, gy, 1, 1, cell, half_x, half_y, fixed_per_unit, height_scale);
-                Append_Quad(fill, ref fill_cursor, p00, p10, p01, p11);
-                Add_Pick_Segment(edge, ref edge_cursor, p00, p10);
-                Add_Pick_Segment(edge, ref edge_cursor, p10, p11);
-                Add_Pick_Segment(edge, ref edge_cursor, p11, p01);
-                Add_Pick_Segment(edge, ref edge_cursor, p01, p00);
+                if (layer == ED_Map_Layer.Pass)
+                {
+                    int sx = index % grid_w;
+                    int sy = index / grid_w;
+                    int gx = sx / sub;
+                    int gy = sy / sub;
+                    int ix = sx % sub;
+                    int iy = sy % sub;
+                    Vector3 p00 = Sub_Corner(map, gx, gy, ix, iy, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                    Vector3 p10 = Sub_Corner(map, gx, gy, ix + 1, iy, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                    Vector3 p01 = Sub_Corner(map, gx, gy, ix, iy + 1, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                    Vector3 p11 = Sub_Corner(map, gx, gy, ix + 1, iy + 1, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                    Append_Quad(fill, p00, p10, p01, p11);
+                    Append_Edge_Quad(edge, p00, p10, p01, p11);
+                    Add_Big_Cell(big_cells, gy * size_x + gx);
+                }
+                else if (layer == ED_Map_Layer.Height)
+                {
+                    int vx = index % grid_w;
+                    int vy = index / grid_w;
+                    float center_x = (float)vx * cell - half_x;
+                    float center_z = (float)vy * cell - half_y;
+                    Vector3 center = Height_Point_Corner(map, center_x, center_z, cell, half_x, half_y, fixed_per_unit, height_scale);
+                    for (int s = 0; s < Marker_Segments; s = s + 1)
+                    {
+                        float angle_a = 6.2831853f * (float)s / (float)Marker_Segments;
+                        float angle_b = 6.2831853f * (float)(s + 1) / (float)Marker_Segments;
+                        Vector3 a = Height_Point_Corner(map, center_x + (float)Math.Cos(angle_a) * vertex_half, center_z + (float)Math.Sin(angle_a) * vertex_half, cell, half_x, half_y, fixed_per_unit, height_scale);
+                        Vector3 b = Height_Point_Corner(map, center_x + (float)Math.Cos(angle_b) * vertex_half, center_z + (float)Math.Sin(angle_b) * vertex_half, cell, half_x, half_y, fixed_per_unit, height_scale);
+                        fill.Add(center);
+                        fill.Add(a);
+                        fill.Add(b);
+                    }
+                }
+                else
+                {
+                    int gx = index % size_x;
+                    int gy = index / size_x;
+                    Vector3 p00 = Brush_Corner(map, gx, gy, 0, 0, cell, half_x, half_y, fixed_per_unit, height_scale);
+                    Vector3 p10 = Brush_Corner(map, gx, gy, 1, 0, cell, half_x, half_y, fixed_per_unit, height_scale);
+                    Vector3 p01 = Brush_Corner(map, gx, gy, 0, 1, cell, half_x, half_y, fixed_per_unit, height_scale);
+                    Vector3 p11 = Brush_Corner(map, gx, gy, 1, 1, cell, half_x, half_y, fixed_per_unit, height_scale);
+                    Append_Quad(fill, p00, p10, p01, p11);
+                    Append_Edge_Quad(edge, p00, p10, p01, p11);
+                }
+            }
+            if (layer == ED_Map_Layer.Pass)
+            {
+                for (int b = 0; b < big_cells.Count; b = b + 1)
+                {
+                    int big = big_cells[b];
+                    int gx = big % size_x;
+                    int gy = big / size_x;
+                    for (int i = 0; i <= sub; i = i + 1)
+                    {
+                        for (int j = 0; j < sub; j = j + 1)
+                        {
+                            Vector3 a = Sub_Corner(map, gx, gy, i, j, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                            Vector3 c = Sub_Corner(map, gx, gy, i, j + 1, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                            edge.Add(a);
+                            edge.Add(c);
+                        }
+                    }
+                    for (int j = 0; j <= sub; j = j + 1)
+                    {
+                        for (int i = 0; i < sub; i = i + 1)
+                        {
+                            Vector3 a = Sub_Corner(map, gx, gy, i, j, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                            Vector3 c = Sub_Corner(map, gx, gy, i + 1, j, sub, cell, half_x, half_y, fixed_per_unit, height_scale);
+                            edge.Add(a);
+                            edge.Add(c);
+                        }
+                    }
+                }
             }
             ArrayMesh mesh = new ArrayMesh();
-            if (valid_count == 0)
+            if (fill.Count == 0)
             {
                 return mesh;
             }
             Godot.Collections.Array fill_arrays = new Godot.Collections.Array();
             fill_arrays.Resize((int)Mesh.ArrayType.Max);
-            fill_arrays[(int)Mesh.ArrayType.Vertex] = fill;
+            fill_arrays[(int)Mesh.ArrayType.Vertex] = fill.ToArray();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, fill_arrays);
+            if (layer == ED_Map_Layer.Height)
+            {
+                mesh.SurfaceSetMaterial(0, Build_Brush_Material(EDG_Colors.Debug_Pick, 1.0f));
+                return mesh;
+            }
             mesh.SurfaceSetMaterial(0, Build_Brush_Material(EDG_Colors.Brush_Hover, Brush_Fill_Alpha));
             Godot.Collections.Array edge_arrays = new Godot.Collections.Array();
             edge_arrays.Resize((int)Mesh.ArrayType.Max);
-            edge_arrays[(int)Mesh.ArrayType.Vertex] = edge;
+            edge_arrays[(int)Mesh.ArrayType.Vertex] = edge.ToArray();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, edge_arrays);
             mesh.SurfaceSetMaterial(1, Build_Brush_Material(EDG_Colors.Brush_Hover, Brush_Edge_Alpha));
             return mesh;
+        }
+        /// <summary>
+        /// 笔刷预览标记圆边数——顶点小圆按 16 段多边形绘制。
+        /// </summary>
+        private const int Marker_Segments = 16;
+        /// <summary>
+        /// 追加一张四边形面（列表版）——两张三角形，顶点序与数组版同向。
+        /// </summary>
+        /// <param name="vertices">顶点列表。</param>
+        /// <param name="p00">左下角。</param>
+        /// <param name="p10">右下角。</param>
+        /// <param name="p01">左上角。</param>
+        /// <param name="p11">右上角。</param>
+        private static void Append_Quad(List<Vector3> vertices, Vector3 p00, Vector3 p10, Vector3 p01, Vector3 p11)
+        {
+            vertices.Add(p00);
+            vertices.Add(p10);
+            vertices.Add(p11);
+            vertices.Add(p00);
+            vertices.Add(p11);
+            vertices.Add(p01);
+        }
+        /// <summary>
+        /// 追加一圈四边线——四条线段首尾相连。
+        /// </summary>
+        /// <param name="edge">线段顶点列表。</param>
+        /// <param name="p00">左下角。</param>
+        /// <param name="p10">右下角。</param>
+        /// <param name="p01">左上角。</param>
+        /// <param name="p11">右上角。</param>
+        private static void Append_Edge_Quad(List<Vector3> edge, Vector3 p00, Vector3 p10, Vector3 p01, Vector3 p11)
+        {
+            edge.Add(p00);
+            edge.Add(p10);
+            edge.Add(p10);
+            edge.Add(p11);
+            edge.Add(p11);
+            edge.Add(p01);
+            edge.Add(p01);
+            edge.Add(p00);
+        }
+        /// <summary>
+        /// 登记所属大格——采样点所属的格下标（gy × Size_X + gx），已登记则跳过（去重）。
+        /// </summary>
+        /// <param name="cells">大格下标列表。</param>
+        /// <param name="cell_index">大格下标。</param>
+        private static void Add_Big_Cell(List<int> cells, int cell_index)
+        {
+            for (int i = 0; i < cells.Count; i = i + 1)
+            {
+                if (cells[i] == cell_index)
+                {
+                    return;
+                }
+            }
+            cells.Add(cell_index);
         }
 
         /// <summary>
@@ -288,6 +431,57 @@ namespace Keel_Editor
             float world_z = ((float)gy + (float)dy) * cell - half_y;
             float world_y = height / fixed_per_unit * height_scale;
             return new Vector3(world_x, world_y, world_z);
+        }
+        /// <summary>
+        /// 任意世界坐标处的贴地角点——高度取格四顶点双线性插值乘可视放大（与地面可视高度同口径）。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="world_x">世界 X（引擎单位）。</param>
+        /// <param name="world_z">世界 Z（引擎单位）。</param>
+        /// <param name="cell">格宽（引擎单位）。</param>
+        /// <param name="half_x">横向半宽（引擎单位）。</param>
+        /// <param name="half_y">纵向半宽（引擎单位）。</param>
+        /// <param name="fixed_per_unit">世界单位到引擎单位的换算。</param>
+        /// <param name="height_scale">高度可视放大系数。</param>
+        /// <returns>世界坐标。</returns>
+        private static Vector3 Height_Point_Corner(I_Map map, float world_x, float world_z, float cell, float half_x, float half_y, float fixed_per_unit, float height_scale)
+        {
+            float fx = (world_x + half_x) / cell;
+            float fz = (world_z + half_y) / cell;
+            int x0 = (int)Math.Floor(fx);
+            int z0 = (int)Math.Floor(fz);
+            float tx = fx - (float)x0;
+            float tz = fz - (float)z0;
+            int sx0 = Clamp_Index(x0, map.Size_X);
+            int sz0 = Clamp_Index(z0, map.Size_Y);
+            int sx1 = Clamp_Index(x0 + 1, map.Size_X);
+            int sz1 = Clamp_Index(z0 + 1, map.Size_Y);
+            float h00 = (float)map.Get_Vertex_Height(sx0, sz0);
+            float h10 = (float)map.Get_Vertex_Height(sx1, sz0);
+            float h01 = (float)map.Get_Vertex_Height(sx0, sz1);
+            float h11 = (float)map.Get_Vertex_Height(sx1, sz1);
+            float top = h00 + (h10 - h00) * tx;
+            float bottom = h01 + (h11 - h01) * tx;
+            float height = top + (bottom - top) * tz;
+            return new Vector3(world_x, height / fixed_per_unit * height_scale, world_z);
+        }
+        /// <summary>
+        /// 顶点下标钳制——越界采样贴边取值。
+        /// </summary>
+        /// <param name="value">下标。</param>
+        /// <param name="max">上界（含）。</param>
+        /// <returns>钳制后的下标。</returns>
+        private static int Clamp_Index(int value, int max)
+        {
+            if (value < 0)
+            {
+                return 0;
+            }
+            if (value > max)
+            {
+                return max;
+            }
+            return value;
         }
 
         /// <summary>

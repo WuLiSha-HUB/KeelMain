@@ -108,7 +108,7 @@ EDG_Debug_Shapes / 同类：按 (类别, radius, height) 生成几何
 
 开关：命令行 `--editor-debug` + 运行期热键；默认关闭。五层同出口——`EDG_View_Toggle_Bar` 五勾选（阻挡格 / 半径 / 高度 / 点击盒 / 地形网格），逐层独立可关。
 
-**地形网格线画法：** 逻辑格顶点 `(Size_X + 1) × (Size_Y + 1)` 沿 X / Z 两向逐段相连，`PrimitiveType.Lines`，顶点高度取 `I_Map.Get_Vertex_Height` 并按 `Height_Visual_Scale` 放大——与逻辑格 1:1，不聚合显示格（`EDG_Terrain_Grid`）。
+**地形网格线画法：** 逻辑格顶点 `(Size_X + 1) × (Size_Y + 1)` 沿 X / Z 两向逐段相连，`PrimitiveType.Lines`，顶点高度取 `I_Map.Get_Vertex_Height` 并按 `Height_Visual_Scale` 放大——与逻辑格 1:1，不聚合显示格（`EDG_Terrain_Grid`）。**线宽 2px（屏幕空间恒定）**——Lines 原生只有 1px，由 `EDG_Terrain_Grid` 内置的线宽着色器按屏幕空间法向逐顶点扩宽（UV / UV2 带另一端位移与侧向符号）；其余 debug 层与笔刷浮层保持 1px。
 
 **阻挡格面画法：** 按子格（碰撞格，4×4）贴面——通行等级非自由的子格各贴一张双三角面（子格四角高度取格四角顶点高度的双线性插值），整格 16 子格全阻挡的格合并为一张格面（双面半透明，`EDG_Debug_Shapes.Build_Block_Face_Mesh`）；不抬升、不按薄片。判据 = 与事实逻辑的空间关系完全一致（子格级）。
 

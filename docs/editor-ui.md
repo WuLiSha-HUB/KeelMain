@@ -216,11 +216,11 @@
 
 | 手势 | 行为 |
 |:--|:--|
-| 左键单击 | 一笔 = 按当前笔刷类型取采样集（`ED_Map_Brush.Get_Points`）逐点写地形 → 一次落盘（K128） |
+| 左键单击 | 一笔 = 按当前属性层与笔刷类型取采样集（`ED_Map_Brush.Get_Points`）逐点走该层原子写面（通行子格 / 地形格 / 高度顶点）→ 一次落盘（K128） |
 | 左键拖拽 | **不成笔**（K128 莎裁：不做拖拽连续 · 拖拽只刷新 hover 预览） |
 | 相机手势 | 右键平移 · Ctrl+右键旋转 · 中键拖拽缩放 · 滚轮缩放（全模式统一，见上） |
 
-- hover：**贴地格面高亮**（`EDG_View_Brush_Overlay`）——高亮集 = 当前笔刷类型（`EDG_Mode_Prop_Brush` 16 钮）在该层的采样集（`ED_Map_Brush.Get_Points` 同一次求值 · K127）——预览集 == 采样集；半透明淡绿填充 + 亮绿边框，四角取顶点高度贴地；本期只接 `terrain` 格单位，通行子格 / 高度顶点同形入口后接（非地形层仍单格高亮）
+- hover：**贴地采样面高亮**（`EDG_View_Brush_Overlay`）——高亮集 = 当前笔刷类型（`EDG_Mode_Prop_Brush` 16 钮）在该层的采样集（`ED_Map_Brush.Get_Points` 同一次求值 · K127）——预览集 == 采样集；**三层同形接入**：`terrain` 整格面（半透明淡绿填充 + 亮绿边框）· `pass` 子格面 + **所属大格 4×4 分割线**（5 竖 5 横含外框）· `height` 顶点**圆形标记**（16 边圆盘 · 半径半子格）**黄红闪烁**——与点击盒预选同频同色（`Hover_Blink_Period` 0.25 s 半周期 · `Debug_Pick` ↔ `Debug_Pick_Hover`）；角点取格四顶点双线性插值高度贴地；落笔中心按层：格 / 子格 / 最近顶点（`EDG_World.Pick_Sample_At`）
 - 刷后回显：视图重建（地形色 / 高度位移 / 阻挡格 debug），不另立绘制
 - 落盘粒度：**一次单击一次落盘**
 - 视口输入按模式键分派：`EDG_View_Input_Router` 按 `Input_Key` 取左键处理器（`EDG_View_Input_Entity_Change` / `EDG_View_Input_Rts` / 地形刷处理器）——未登记的 `Input_Key` 出声且不挂处理器

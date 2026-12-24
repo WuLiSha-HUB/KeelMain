@@ -9,7 +9,7 @@ namespace Keel_Editor
     /// 地图编辑控制器——地形刷一笔的落地出口：按当前笔刷类型取采样集（`ED_Map_Brush.Get_Points`）→ 逐点走原子写面 → 落盘 → 重装 → 视口重建
     /// （口径 → docs/editor.md §14.6 · K124 / K128）。
     /// 落盘粒度 = 一笔一次写盘——CLI 每笔之后从盘上读到的都是最新态。
-    /// 本轮只接地形层（通行 / 高度层的采样点求值后续接入），其余层落笔出声拒绝。
+    /// 三层同形接入：通行子格 · 地形格 · 高度顶点——中心按当前属性层解释（口径 → docs/editor.md §14.2）。
     /// </summary>
     public sealed class EDG_Map_Edit_Ctrl
     {
@@ -133,39 +133,60 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 一笔落地——按当前笔刷类型取采样集（`ED_Map_Brush.Get_Points`）→ 逐点写地形 → 落盘 → 重装 → 视口地图面重建（K128）。
-        /// 拒绝面：编辑态关 · 非地形层 · 中心图外（采样集为空）——一律出声且不落盘。
+        /// 一笔落地——按当前属性层与笔刷类型取采样集（`ED_Map_Brush.Get_Points`）→ 逐点走该层原子写面 → 落盘 → 重装 → 视口地图面重建（K128）。
+        /// 三层同形：pass 子格 `Set_Pass_Level` · terrain 格 `Set_Terrain` · height 顶点 `Set_Vertex_Height`。
+        /// 拒绝面：编辑态关 · 中心图外（采样集为空）· 写面全拒——一律出声且不落盘。
         /// </summary>
-        /// <param name="grid_x">格 X（采样中心）。</param>
-        /// <param name="grid_y">格 Y（采样中心）。</param>
-        public void On_Stroke(int grid_x, int grid_y)
+        /// <param name="center_x">采样中心 X（按当前属性层解释：子格 / 格 / 顶点）。</param>
+        /// <param name="center_y">采样中心 Y（按当前属性层解释：子格 / 格 / 顶点）。</param>
+        public void On_Stroke(int center_x, int center_y)
         {
             if (_enabled == false)
             {
-                _last_message = "笔刷拒绝 ｜ 编辑态未开启 ｜ 格 (" + grid_x + "," + grid_y + ")";
+                _last_message = "笔刷拒绝 ｜ 编辑态未开启 ｜ 中心 (" + center_x + "," + center_y + ")";
                 return;
             }
             ED_Map_Layer layer = _prop.Get_Layer();
-            if (layer != ED_Map_Layer.Terrain)
-            {
-                _last_message = "笔刷拒绝 ｜ 属性层「" + _prop.Get_Layer_Key(layer) + "」采样未接入（本轮仅地形层）";
-                return;
-            }
             int value = _prop.Get_Value();
-            int[] points = ED_Map_Brush.Get_Points(ED_Map_Layer.Terrain, _prop.Get_Brush_Type(), grid_x, grid_y, _model.Size_X, _model.Size_Y);
+            int size_x = _model.Size_X;
+            int size_y = _model.Size_Y;
+            int[] points = ED_Map_Brush.Get_Points(layer, _prop.Get_Brush_Type(), center_x, center_y, size_x, size_y);
             if (points.Length == 0)
             {
-                _last_message = "笔刷拒绝 ｜ 中心 (" + grid_x + "," + grid_y + ") 图外或笔刷类型无效";
+                _last_message = "笔刷拒绝 ｜ 中心 (" + center_x + "," + center_y + ") 图外或笔刷类型无效";
                 return;
             }
             int written = 0;
             for (int i = 0; i < points.Length; i = i + 1)
             {
-                int cell_x = points[i] % _model.Size_X;
-                int cell_y = points[i] / _model.Size_X;
-                if (_model.Set_Terrain(cell_x, cell_y, value) == ED_Map_Edit_Result.Edit_OK)
+                if (layer == ED_Map_Layer.Pass)
                 {
-                    written = written + 1;
+                    int sub_w = size_x * I_Map.Sub_Per_Cell;
+                    int sub_x = points[i] % sub_w;
+                    int sub_y = points[i] / sub_w;
+                    if (_model.Set_Pass_Level(sub_x, sub_y, (Pass_Level)value) == ED_Map_Edit_Result.Edit_OK)
+                    {
+                        written = written + 1;
+                    }
+                }
+                else if (layer == ED_Map_Layer.Height)
+                {
+                    int vertex_w = size_x + 1;
+                    int vertex_x = points[i] % vertex_w;
+                    int vertex_y = points[i] / vertex_w;
+                    if (_model.Set_Vertex_Height(vertex_x, vertex_y, value) == ED_Map_Edit_Result.Edit_OK)
+                    {
+                        written = written + 1;
+                    }
+                }
+                else
+                {
+                    int cell_x = points[i] % size_x;
+                    int cell_y = points[i] / size_x;
+                    if (_model.Set_Terrain(cell_x, cell_y, value) == ED_Map_Edit_Result.Edit_OK)
+                    {
+                        written = written + 1;
+                    }
                 }
             }
             if (written == 0)
@@ -191,7 +212,16 @@ namespace Keel_Editor
                 return;
             }
             _world.Rebuild_Map(_workspace.Runtime.Map, layer);
-            _last_message = "笔刷已落盘 ｜ 地形 ｜ 中心 (" + grid_x + "," + grid_y + ") ｜ 点 " + written + " ｜ 值 " + value + " ｜ " + summary;
+            string layer_label = "地形";
+            if (layer == ED_Map_Layer.Pass)
+            {
+                layer_label = "通行";
+            }
+            else if (layer == ED_Map_Layer.Height)
+            {
+                layer_label = "高度";
+            }
+            _last_message = "笔刷已落盘 ｜ " + layer_label + " ｜ 中心 (" + center_x + "," + center_y + ") ｜ 点 " + written + " ｜ 值 " + value + " ｜ " + summary;
         }
     }
 }

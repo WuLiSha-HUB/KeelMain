@@ -517,6 +517,15 @@ namespace Keel_Editor
         private void Build_Terrain_Grid(I_Map map)
         {
             _terrain_grid.Mesh = EDG_Terrain_Grid.Build_Mesh(map, Fixed_Per_Unit, Height_Visual_Scale);
+            Mesh? grid_mesh = _terrain_grid.Mesh;
+            if (grid_mesh != null)
+            {
+                ShaderMaterial? grid_material = grid_mesh.SurfaceGetMaterial(0) as ShaderMaterial;
+                if (grid_material != null)
+                {
+                    grid_material.SetShaderParameter("viewport_size", GetViewport().GetVisibleRect().Size);
+                }
+            }
             _terrain_grid_segments = map.Size_X * (map.Size_Y + 1) + map.Size_Y * (map.Size_X + 1);
             GD.Print("地形网格 ｜ 逻辑格 " + map.Size_X + "×" + map.Size_Y + " ｜ 线段 " + _terrain_grid_segments);
         }
@@ -1218,6 +1227,48 @@ namespace Keel_Editor
             }
             grid_x = result.Grid_X;
             grid_y = result.Grid_Y;
+            return true;
+        }
+        /// <summary>
+        /// 屏幕点取当前层的采样中心——Pass 回子格下标 · Terrain 回格下标 · Height 回最近顶点下标（采样点口径 → docs/editor.md §14.2）。
+        /// 未命中不出声（点在空处是常态）。
+        /// </summary>
+        /// <param name="screen_position">屏幕坐标（像素）。</param>
+        /// <param name="layer">属性层（决定采样点阵单位：子格 / 格 / 顶点）。</param>
+        /// <param name="sample_x">输出——采样点 X 下标（按层解释）。</param>
+        /// <param name="sample_y">输出——采样点 Y 下标（按层解释）。</param>
+        /// <returns>命中返回 true。</returns>
+        public bool Pick_Sample_At(Vector2 screen_position, ED_Map_Layer layer, out int sample_x, out int sample_y)
+        {
+            sample_x = 0;
+            sample_y = 0;
+            EDG_Pick_Result result = Pick_From_Screen(screen_position);
+            if (result.Hit == false)
+            {
+                return false;
+            }
+            if (layer == ED_Map_Layer.Pass)
+            {
+                sample_x = result.Sub_X;
+                sample_y = result.Sub_Y;
+                return true;
+            }
+            if (layer == ED_Map_Layer.Height)
+            {
+                I_Map? map = _map;
+                if (map == null)
+                {
+                    return false;
+                }
+                float cell = (float)map.Cell_Size / Fixed_Per_Unit;
+                float local_x = (result.World_Position.X + _half_x) / cell;
+                float local_y = (result.World_Position.Z + _half_y) / cell;
+                sample_x = Clamp_Vertex(Floor_To_Int(local_x + 0.5f), map.Size_X);
+                sample_y = Clamp_Vertex(Floor_To_Int(local_y + 0.5f), map.Size_Y);
+                return true;
+            }
+            sample_x = result.Grid_X;
+            sample_y = result.Grid_Y;
             return true;
         }
         /// <summary>
