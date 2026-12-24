@@ -90,7 +90,7 @@ void fragment()
                 {
                     float world_x = (float)vx * cell - half_x;
                     float world_z = (float)vy * cell - half_y;
-                    float world_y = (float)map.Get_Vertex_Height(vx, vy) / fixed_per_unit * height_scale;
+                    float world_y = (float)map.Get_Vertex_Height(vx, vy) / fixed_per_unit * height_scale + EDG_Debug_Shapes.Debug_Lift;
                     grid[vy * vertex_x + vx] = new Vector3(world_x, world_y, world_z);
                 }
             }

@@ -16,8 +16,8 @@
 [ext_resource type="Script" uid="uid://d4ews2oxlbpwr" path="res://Scripts/EDG_Page_Mode.cs" id="16_page_mode"]
 [ext_resource type="Script" uid="uid://b4vfmrvlop0w5" path="res://Scripts/EDG_Right_Tabs.cs" id="17_right_tabs"]
 [ext_resource type="Script" uid="uid://bgmsrb0j1oirt" path="res://Scripts/EDG_View_Box_Overlay.cs" id="18_box_overlay"]
-[ext_resource type="Script" path="res://Scripts/EDG_View_Input_Router.cs" id="19_input_router"]
-[ext_resource type="Script" path="res://Scripts/EDG_View_Brush_Overlay.cs" id="20_brush_overlay"]
+[ext_resource type="Script" uid="uid://b5jysbvwi48xt" path="res://Scripts/EDG_View_Input_Router.cs" id="19_input_router"]
+[ext_resource type="Script" uid="uid://beyijq7bggrfh" path="res://Scripts/EDG_View_Brush_Overlay.cs" id="20_brush_overlay"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_top_bar"]
 content_margin_left = 10.0
@@ -62,6 +62,8 @@ fov = 60.0
 script = ExtResource("12_camera")
 
 [node name="EDG_World_Terrain_Grid" type="MeshInstance3D" parent="EDG_World" unique_id=2026121811]
+
+[node name="EDG_World_Terrain_Surface" type="MeshInstance3D" parent="EDG_World" unique_id=2026122401]
 
 [node name="EDG_World_Decos" type="MultiMeshInstance3D" parent="EDG_World" unique_id=159599047]
 
@@ -564,7 +566,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "阻挡格"
 
-[node name="EDG_Debug_Non_Terrain" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=2026122101]
+[node name="EDG_Debug_Non_Terrain" type="CheckBox" parent="EDG_Frame/EDG_Frame_View/EDG_View_Toggle_Bar" unique_id=394406197]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "非地形"

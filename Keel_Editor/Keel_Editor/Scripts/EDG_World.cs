@@ -58,6 +58,12 @@ namespace Keel_Editor
         /// 地形网格线节点——逻辑格顶点正交连线（第五层 debug 对照）。
         /// </summary>
         private MeshInstance3D _terrain_grid = null!;
+
+        /// <summary>
+        /// 地形贴图面节点——按角形图集铺的地形贴图（K106）。
+        /// </summary>
+        private MeshInstance3D _terrain_surface = null!;
+
         /// <summary>
         /// 装饰物实例网格节点——一个 MultiMesh 承载全部占位柱，靠 transform 表达位置、朝向与尺寸。
         /// </summary>
@@ -134,6 +140,21 @@ namespace Keel_Editor
         /// 地形网格线段数——冒烟据此断言网格层有内容。
         /// </summary>
         private int _terrain_grid_segments;
+
+        /// <summary>
+        /// 地形贴图面面片总数（底 + 叠）——冒烟据此断言贴图面有内容。
+        /// </summary>
+        private int _terrain_quad_count;
+
+        /// <summary>
+        /// 地形贴图面 surface 数（底层不透明 + 叠层透明各占一 · 每层最多两个）——冒烟断言读。
+        /// </summary>
+        private int _terrain_surface_count;
+
+        /// <summary>
+        /// 缺贴图的地形层数——缺层跳过且出声，冒烟据此断言贴图齐备。
+        /// </summary>
+        private int _terrain_texture_absent_count;
         /// <summary>
         /// 每个实例槽位的类型号——高亮按类型号筛选。
         /// </summary>
@@ -232,6 +253,7 @@ namespace Keel_Editor
         {
             _camera = GetNode<Camera3D>("EDG_World_Camera");
             _terrain_grid = GetNode<MeshInstance3D>("EDG_World_Terrain_Grid");
+            _terrain_surface = GetNode<MeshInstance3D>("EDG_World_Terrain_Surface");
             _decos = GetNode<MultiMeshInstance3D>("EDG_World_Decos");
             _blocks = GetNode<MeshInstance3D>("EDG_World_Blocks");
             _radii = GetNode<MultiMeshInstance3D>("EDG_World_Radii");
@@ -277,6 +299,7 @@ namespace Keel_Editor
             _hover_instances = Array.Empty<int>();
             _brush_overlay.Clear_Cells();
             Build_Terrain_Grid(map);
+            Build_Terrain_Surface(map);
             Build_Decos(model);
             Build_Debug(model);
             GD.Print("视口已配置 ｜ 格 " + map.Size_X + "×" + map.Size_Y
@@ -285,7 +308,7 @@ namespace Keel_Editor
         }
         /// <summary>
         /// 只重建地图面——按改动层重建对应几何，数据取新装入的地图契约（K124 笔刷落盘后的视图回显）：
-        /// 地形层当前无几何（地形色未接）只换契约 · 通行层重建阻挡格 · 高度层重建地形网格。
+        /// 地形层重建贴图面 · 通行层重建阻挡格 · 高度层重建地形网格。
         /// 只重放被重建层的可见态；不清选中 / 高亮 / 预选。
         /// </summary>
         /// <param name="map">新装入的地图契约。</param>
@@ -307,6 +330,10 @@ namespace Keel_Editor
             {
                 Build_Terrain_Grid(map);
                 _terrain_grid.Visible = _terrain_grid_on;
+            }
+            else if (layer == ED_Map_Layer.Terrain)
+            {
+                Build_Terrain_Surface(map);
             }
             GD.Print("视口地图重建 ｜ 层 " + layer + " ｜ 格 " + map.Size_X + "×" + map.Size_Y);
         }
@@ -716,7 +743,7 @@ namespace Keel_Editor
                 float center_z = (float)probe.Y / Fixed_Per_Unit - _half_y;
                 float ground_y = (float)probe.Z / Fixed_Per_Unit * Height_Visual_Scale;
                 Basis basis = Basis.Identity.Scaled(new Vector3(engine_radius * scale, 1.0f, engine_radius * scale));
-                Vector3 origin = new Vector3(center_x, ground_y + EDG_Debug_Shapes.Radius_Lift, center_z);
+                Vector3 origin = new Vector3(center_x, ground_y + EDG_Debug_Shapes.Debug_Lift + EDG_Debug_Shapes.Radius_Lift, center_z);
                 mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
                 placed = placed + 1;
             }
@@ -768,7 +795,7 @@ namespace Keel_Editor
                 float center_z = (float)probe.Y / Fixed_Per_Unit - _half_y;
                 float ground_y = (float)probe.Z / Fixed_Per_Unit * Height_Visual_Scale;
                 Basis basis = Basis.Identity.Scaled(new Vector3(EDG_Debug_Shapes.Pole_Radius, engine_height * scale, EDG_Debug_Shapes.Pole_Radius));
-                Vector3 origin = new Vector3(center_x, ground_y + engine_height * scale * 0.5f, center_z);
+                Vector3 origin = new Vector3(center_x, ground_y + EDG_Debug_Shapes.Debug_Lift + engine_height * scale * 0.5f, center_z);
                 mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
                 placed = placed + 1;
             }
@@ -1527,6 +1554,68 @@ namespace Keel_Editor
         public int Get_Instance_Count()
         {
             return _deco_placed;
+        }
+
+        /// <summary>
+        /// 配地形贴图面——按 docs/art-asset-spec.md §八 的角形图集规则由地图地形层重建（K106）；
+        /// 缺贴图的地形层跳过并逐条出声。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        private void Build_Terrain_Surface(I_Map map)
+        {
+            int quad_count = 0;
+            _terrain_surface.Mesh = EDG_Terrain_Surface.Build_Mesh(map, Fixed_Per_Unit, Height_Visual_Scale, out quad_count);
+            _terrain_quad_count = quad_count;
+            Mesh? built = _terrain_surface.Mesh;
+            _terrain_surface_count = 0;
+            if (built != null)
+            {
+                _terrain_surface_count = built.GetSurfaceCount();
+            }
+            int absent = 0;
+            for (int terrain_id = 1; terrain_id <= map.Terrain_Count; terrain_id = terrain_id + 1)
+            {
+                string terrain_key = map.Get_Terrain_Key(terrain_id);
+                if (string.IsNullOrEmpty(terrain_key) == true)
+                {
+                    continue;
+                }
+                string path = EDG_Terrain_Surface.Get_Texture_Path(terrain_key);
+                if (ResourceLoader.Exists(path) == false)
+                {
+                    absent = absent + 1;
+                    GD.PushWarning("地形贴图缺失 ｜ " + terrain_key + " ｜ " + path);
+                }
+            }
+            _terrain_texture_absent_count = absent;
+            GD.Print("地形贴图 ｜ 层 " + _terrain_surface_count + " ｜ 面片 " + _terrain_quad_count + " ｜ 缺贴图 " + _terrain_texture_absent_count);
+        }
+
+        /// <summary>
+        /// 地形贴图面面片总数（底 + 叠）——冒烟断言读。
+        /// </summary>
+        /// <returns>面片数。</returns>
+        public int Get_Terrain_Quad_Count()
+        {
+            return _terrain_quad_count;
+        }
+
+        /// <summary>
+        /// 地形贴图面 surface 数（底层不透明 + 叠层透明各占一 · 每层最多两个）——冒烟断言读。
+        /// </summary>
+        /// <returns>层数。</returns>
+        public int Get_Terrain_Surface_Count()
+        {
+            return _terrain_surface_count;
+        }
+
+        /// <summary>
+        /// 缺贴图的地形层数——冒烟断言读。
+        /// </summary>
+        /// <returns>缺贴图层数。</returns>
+        public int Get_Terrain_Texture_Absent_Count()
+        {
+            return _terrain_texture_absent_count;
         }
     }
 }

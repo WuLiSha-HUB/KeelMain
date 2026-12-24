@@ -680,6 +680,13 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 渲染分组段未通过";
             }
+            bool seg_terrain_surface = Run_Smoke_Terrain_Surface(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "地形贴图", seg_terrain_surface);
+            if (seg_terrain_surface == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形贴图段未通过";
+            }
             bool seg_frame = Run_Smoke_Frame(ref detail);
             Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "五区", seg_frame);
             if (seg_frame == false)
@@ -3668,6 +3675,215 @@ namespace Keel_Editor
                 detail = detail + " ｜ 回实体编辑未重置全不勾";
             }
             GD.Print("editor_smoke_render_groups ｜ 实体编辑 0 ｜ RTS 0 ｜ 地形刷 2 ｜ 非地形四层同开同关 ｜ "
+                + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·地形贴图段——角形图集贴图面：面片数与地图地形层的独立期望一致 · 曲面数 = 底层 + 叠层各自期望 · 缺贴图 0 ·
+        /// 节点可见且网格包围盒与地图世界同宽（逻辑格 1:1）（K106）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Terrain_Surface(ref string detail)
+        {
+            bool pass = true;
+            I_Map? map = _world.Map;
+            if (map == null)
+            {
+                detail = detail + " ｜ 地图为空";
+                return false;
+            }
+            int size_x = map.Size_X;
+            int size_y = map.Size_Y;
+            int corner_w = size_x + 1;
+            int corner_h = size_y + 1;
+            int[] corner = new int[corner_w * corner_h];
+            for (int vy = 0; vy < corner_h; vy = vy + 1)
+            {
+                for (int vx = 0; vx < corner_w; vx = vx + 1)
+                {
+                    int best = -1;
+                    for (int dy = -1; dy <= 0; dy = dy + 1)
+                    {
+                        for (int dx = -1; dx <= 0; dx = dx + 1)
+                        {
+                            int cx = vx + dx;
+                            int cy = vy + dy;
+                            if (cx < 0 || cx >= size_x || cy < 0 || cy >= size_y)
+                            {
+                                continue;
+                            }
+                            int terrain_id = map.Get_Terrain(cx, cy);
+                            if (terrain_id <= 0)
+                            {
+                                continue;
+                            }
+                            int atlas = map.Get_Terrain_Atlas(terrain_id);
+                            if (atlas > best)
+                            {
+                                best = atlas;
+                            }
+                        }
+                    }
+                    corner[vy * corner_w + vx] = best;
+                }
+            }
+            int expected_quads = 0;
+            bool[] base_seen = new bool[16];
+            bool[] overlay_seen = new bool[16];
+            for (int gy = 0; gy < size_y; gy = gy + 1)
+            {
+                for (int gx = 0; gx < size_x; gx = gx + 1)
+                {
+                    int c0 = corner[gy * corner_w + gx];
+                    int c1 = corner[gy * corner_w + gx + 1];
+                    int c2 = corner[(gy + 1) * corner_w + gx];
+                    int c3 = corner[(gy + 1) * corner_w + gx + 1];
+                    int lowest = int.MaxValue;
+                    if (c0 >= 0 && c0 < lowest)
+                    {
+                        lowest = c0;
+                    }
+                    if (c1 >= 0 && c1 < lowest)
+                    {
+                        lowest = c1;
+                    }
+                    if (c2 >= 0 && c2 < lowest)
+                    {
+                        lowest = c2;
+                    }
+                    if (c3 >= 0 && c3 < lowest)
+                    {
+                        lowest = c3;
+                    }
+                    if (lowest == int.MaxValue)
+                    {
+                        continue;
+                    }
+                    expected_quads = expected_quads + 1;
+                    base_seen[lowest] = true;
+                    for (int corner_index = 0; corner_index < 4; corner_index = corner_index + 1)
+                    {
+                        int layer = c0;
+                        if (corner_index == 1)
+                        {
+                            layer = c1;
+                        }
+                        else if (corner_index == 2)
+                        {
+                            layer = c2;
+                        }
+                        else if (corner_index == 3)
+                        {
+                            layer = c3;
+                        }
+                        if (layer <= lowest)
+                        {
+                            continue;
+                        }
+                        bool seen = false;
+                        for (int earlier = 0; earlier < corner_index; earlier = earlier + 1)
+                        {
+                            int other = c0;
+                            if (earlier == 1)
+                            {
+                                other = c1;
+                            }
+                            else if (earlier == 2)
+                            {
+                                other = c2;
+                            }
+                            else if (earlier == 3)
+                            {
+                                other = c3;
+                            }
+                            if (other == layer)
+                            {
+                                seen = true;
+                                break;
+                            }
+                        }
+                        if (seen == true)
+                        {
+                            continue;
+                        }
+                        int mask = 0;
+                        if (c0 >= layer)
+                        {
+                            mask = mask + 1;
+                        }
+                        if (c1 >= layer)
+                        {
+                            mask = mask + 2;
+                        }
+                        if (c2 >= layer)
+                        {
+                            mask = mask + 4;
+                        }
+                        if (c3 >= layer)
+                        {
+                            mask = mask + 8;
+                        }
+                        if (mask != 0)
+                        {
+                            expected_quads = expected_quads + 1;
+                            overlay_seen[layer] = true;
+                        }
+                    }
+                }
+            }
+            if (_world.Get_Terrain_Quad_Count() != expected_quads)
+            {
+                pass = false;
+                detail = detail + " ｜ 面片数不符 期望 " + expected_quads + " 实得 " + _world.Get_Terrain_Quad_Count();
+            }
+            int expected_surfaces = 0;
+            for (int seen_layer = 0; seen_layer < 16; seen_layer = seen_layer + 1)
+            {
+                if (base_seen[seen_layer] == true)
+                {
+                    expected_surfaces = expected_surfaces + 1;
+                }
+                if (overlay_seen[seen_layer] == true)
+                {
+                    expected_surfaces = expected_surfaces + 1;
+                }
+            }
+            if (_world.Get_Terrain_Surface_Count() != expected_surfaces)
+            {
+                pass = false;
+                detail = detail + " ｜ 曲面数不符 期望 " + expected_surfaces + " 实得 " + _world.Get_Terrain_Surface_Count();
+            }
+            if (_world.Get_Terrain_Texture_Absent_Count() != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 缺贴图 " + _world.Get_Terrain_Texture_Absent_Count();
+            }
+            MeshInstance3D surface = _world.GetNode<MeshInstance3D>("EDG_World_Terrain_Surface");
+            if (surface.Visible == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 贴图面节点不可见";
+            }
+            if (surface.Mesh == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 贴图面网格为空";
+            }
+            else
+            {
+                Aabb box = surface.Mesh.GetAabb();
+                float world_x = (float)map.Size_X * (float)map.Cell_Size / EDG_World.Fixed_Per_Unit;
+                float world_y = (float)map.Size_Y * (float)map.Cell_Size / EDG_World.Fixed_Per_Unit;
+                if (Mathf.IsEqualApprox(box.Size.X, world_x) == false || Mathf.IsEqualApprox(box.Size.Z, world_y) == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 贴图面包围盒与地图不同宽 ｜ " + box.Size.X.ToString("0.###") + "×" + box.Size.Z.ToString("0.###")
+                        + " vs " + world_x.ToString("0.###") + "×" + world_y.ToString("0.###");
+                }
+            }
+            GD.Print("editor_smoke_terrain_surface ｜ 面片 " + _world.Get_Terrain_Quad_Count() + " ｜ 层 " + _world.Get_Terrain_Surface_Count()
+                + " ｜ 缺贴图 " + _world.Get_Terrain_Texture_Absent_Count() + " ｜ "
                 + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }

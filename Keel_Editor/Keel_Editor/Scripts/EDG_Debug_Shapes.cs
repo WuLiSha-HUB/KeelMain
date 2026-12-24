@@ -16,6 +16,12 @@ namespace Keel_Editor
     public static class EDG_Debug_Shapes
     {
         /// <summary>
+        /// debug 层离地抬升（引擎单位）——debug 内容贴地生成会与地形贴图面共面打架；
+        /// 除点击盒层外统一从地面上方 0.1 m 生成（地形网格 / 阻挡格 / 半径 / 高度 / 笔刷浮层）。
+        /// </summary>
+        public const float Debug_Lift = 0.1f;
+
+        /// <summary>
         /// 薄片厚度（引擎单位）——阻挡格与半径盘共用。
         /// </summary>
         public const float Slice_Thickness = 0.02f;
@@ -170,7 +176,7 @@ namespace Keel_Editor
             float height = top + (bottom - top) * ty;
             float world_x = ((float)gx + tx) * cell - half_x;
             float world_z = ((float)gy + ty) * cell - half_y;
-            float world_y = height / fixed_per_unit * height_scale;
+            float world_y = height / fixed_per_unit * height_scale + Debug_Lift;
             return new Vector3(world_x, world_y, world_z);
         }
 
@@ -429,7 +435,7 @@ namespace Keel_Editor
             float height = (float)map.Get_Vertex_Height(gx + dx, gy + dy);
             float world_x = ((float)gx + (float)dx) * cell - half_x;
             float world_z = ((float)gy + (float)dy) * cell - half_y;
-            float world_y = height / fixed_per_unit * height_scale;
+            float world_y = height / fixed_per_unit * height_scale + Debug_Lift;
             return new Vector3(world_x, world_y, world_z);
         }
         /// <summary>
@@ -463,7 +469,7 @@ namespace Keel_Editor
             float top = h00 + (h10 - h00) * tx;
             float bottom = h01 + (h11 - h01) * tx;
             float height = top + (bottom - top) * tz;
-            return new Vector3(world_x, height / fixed_per_unit * height_scale, world_z);
+            return new Vector3(world_x, height / fixed_per_unit * height_scale + Debug_Lift, world_z);
         }
         /// <summary>
         /// 顶点下标钳制——越界采样贴边取值。
