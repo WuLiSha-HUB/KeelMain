@@ -3,7 +3,7 @@
 > 定位：**3D 资产交付口径**——资产文件里该有什么、不该有什么。外观由渲染模块按本规范**计算**得到，不由资产携带。
 > 边界：几何 / 锚点 / 朝向 / 尺寸 → `asset-spec.md`；渲染模块（材质 · 光照 · 粒子）的内部设计 → 项目档案侧 `design-render.md`；实体类型与参数 → `entity-set.md`；摆放实例 → `map-file.md` §三。
 > 原则：**资产只交静态事实**。几何、surface 划分、槽名、基线色、挂接点、动作组——不随游戏状态变；质感、金属反射、火烧、潮湿、下雨——全部运行时按状态计算。
-> 状态：定稿（2026-12-10 莎裁 · 2026-12-22 补地形贴图切片与占位批次模型规格）。一期只产几何 + surface 划分 + 基线色；骨骼 / 挂接点 / 动作组**定义待产**。
+> 状态：定稿（2026-12-10 莎裁 · 2026-12-22 补地形贴图切片与占位批次模型规格 · 2026-12-24 补 `.glb` 资源路径与 palette 落点 / 默认色号）。一期只产几何 + surface 划分 + 基线色；骨骼 / 挂接点 / 动作组**定义待产**。
 
 ---
 
@@ -62,6 +62,7 @@
 - material 名即槽名——**禁止**导出器默认名（`Material.001` 一类）；件内 material ≤ 3
 - 一期不做：贴图 / UV / 骨骼 / 动作 / LOD
 - `baseColorFactor` 留中性灰——颜色由 palette 默认色号兜底（§五）
+- surface 计数按 material 名计——Godot 导入的 glTF 按部件拆成多个 `MeshInstance3D`（每部件 1 surface）；编辑器消费时按 material 名合并（2026-12-24 实测：tree_pine 25 部件 → 2 surface · rock_big 1 → 1 · bush 5 → 1）
 
 ## 四、材质类（surface 槽名白名单）
 
@@ -90,20 +91,33 @@
 
 **palette 是颜色的唯一真相。** 资产里的基线色、shader 的取色都从它派生，任何一处手填色值都算违规。
 
+**落点与形态（2026-12-24 定）：** `Keel_Editor/Keel_Editor/Assets/palette.txt`（`res://Assets/palette.txt`）——消费方唯一 = 编辑器（`TG_View` 冻结不消费）。文本格式按 `design-persist.md` 全局规范（`#Keel` 版本头 + `#Palette` 段 + `Count` 自证 · 条目 `号:键|r|g|b` · ID 升序 · 无注释行 · UTF-8 无 BOM · LF）：
+
 ```
-# 号段：1xxx = 材质类默认色 · 2xxx = 具体资产外观色 · 3xxx 起自定
-1001|flesh_default|245,208,180
-1002|hair_black|32,28,26
-1005|metal_iron|168,170,175
-2001|iron_rusted|122,88,64
+#Keel
+Protocol:1.4
+Kind:Palette
+#Palette
+Count:10
+1001:flesh_default|245|208|180
+1002:hair_black|32|28|26
+1003:cloth_default|96|110|136
+1004:leather_default|122|88|64
+1005:metal_iron|168|170|175
+1006:wood_default|110|78|52
+1007:foliage_default|58|106|54
+1008:stone_default|128|128|130
+1009:glass_default|190|215|230
+1010:emissive_default|255|196|92
 ```
 
 | 项 | 规则 |
 |:--|:--|
 | 值语义 | sRGB（0–255 整数）；写入 GLB `baseColorFactor` 时按 glTF 语义转 linear |
-| 引用方式 | surface 带 `palette_id`（可空 = 用材质类默认） |
-| 号段 | 1xxx 默认 / 2xxx 资产外观 / 3xxx 起自定，**永不重用** |
+| 引用方式 | surface 带 `palette_id`（可空 = 用材质类默认）；编辑器当前按槽名默认色号匹配（`palette_id` 自动提取留批量生产阶段） |
+| 号段 | 1xxx 默认 / 2xxx 资产外观 / 3xxx 起自定，**永不重用**（现只登记 1xxx 十条） |
 | 变更 | 改色 = 改 palette 一行；不重产资产（除非基线色随之变） |
+| 未登记 | 槽名不在 §四 白名单 / 色号不在 palette → 保持中性灰 + 出声 |
 
 ## 六、噪声图池
 

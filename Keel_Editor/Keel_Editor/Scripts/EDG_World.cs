@@ -65,13 +65,9 @@ namespace Keel_Editor
         private MeshInstance3D _terrain_surface = null!;
 
         /// <summary>
-        /// 装饰物实例网格节点——一个 MultiMesh 承载全部占位柱，靠 transform 表达位置、朝向与尺寸。
+        /// 装饰物实例网格节点——承载占位柱；已加载资产的 MultiMesh 节点挂在它下面（同开同关）。
         /// </summary>
         private MultiMeshInstance3D _decos = null!;
-        /// <summary>
-        /// 已提交给节点的装饰物网格——高亮改动直接写它的实例颜色。
-        /// </summary>
-        private MultiMesh? _deco_mesh;
         /// <summary>
         /// 阻挡格对照层节点——Mesh 承载全部阻挡格面（逻辑格逐格贴四角高度）。
         /// </summary>
@@ -175,6 +171,26 @@ namespace Keel_Editor
         /// 每个渲染槽对应的模型实例序号——渲染会跳过尺寸非法的实例，槽序与实例序号因此必须分开记账。
         /// </summary>
         private int[] _slot_instance = Array.Empty<int>();
+        /// <summary>
+        /// 每个渲染槽所属的 MultiMesh 下标（<see cref="_deco_meshes"/> 的下标；0 = 占位网格）。
+        /// </summary>
+        private int[] _deco_mesh_of_slot = Array.Empty<int>();
+        /// <summary>
+        /// 每个渲染槽在该 MultiMesh 内的实例下标。
+        /// </summary>
+        private int[] _deco_slot_in_mesh = Array.Empty<int>();
+        /// <summary>
+        /// 装饰物已提交的 MultiMesh 列表——第 0 个是占位柱，其后每个已加载资产一个。
+        /// </summary>
+        private readonly List<MultiMesh> _deco_meshes = new List<MultiMesh>();
+        /// <summary>
+        /// 资产合并网格缓存——资源路径 → 合并网格（跨重建复用；加载失败的路径不缓存）。
+        /// </summary>
+        private readonly Dictionary<string, ArrayMesh> _deco_asset_mesh_cache = new Dictionary<string, ArrayMesh>(StringComparer.Ordinal);
+        /// <summary>
+        /// 已挂到 <see cref="_decos"/> 下的资产模型节点——重建时整批释放。
+        /// </summary>
+        private readonly List<MultiMeshInstance3D> _deco_asset_nodes = new List<MultiMeshInstance3D>();
         /// <summary>
         /// 实例点击盒表——与 debug 点击盒线框同源同参（`pick_shape` / `pick_radius` / `pick_height`）；
         /// `Unit_Id` 段装「模型实例序号 + 1」，0 留给未命中（与 `KGV_Pick_Query` 的哨兵一致）。
@@ -564,11 +580,19 @@ namespace Keel_Editor
         /// <param name="model">编辑模型——实例与类型参数的唯一读源。</param>
         private void Build_Decos(ED_Edit_Model model)
         {
+            Release_Deco_Asset_Nodes();
             int count = model.Instance_Count;
+
+            // [段1] 逐实例定走法——路径空走占位、加载失败记缺失、命中走模型
+            string[] paths = new string[count];
+            bool[] use_model = new bool[count];
             Dictionary<string, int> missing_counts = new Dictionary<string, int>(StringComparer.Ordinal);
             Dictionary<string, string> missing_paths = new Dictionary<string, string>(StringComparer.Ordinal);
+            Dictionary<string, int> model_counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            int placeholder_count = 0;
             for (int i = 0; i < count; i = i + 1)
             {
+                paths[i] = string.Empty;
                 Instance_Row? probe = model.Get_Instance(i);
                 if (probe == null)
                 {
@@ -576,33 +600,97 @@ namespace Keel_Editor
                 }
                 string asset_key = Get_Asset_Key_Of(model, probe.Type_Id);
                 string asset_path = Get_Asset_Path_Of(model, probe.Type_Id);
-                if (asset_key.Length == 0 || asset_path.Length == 0)
+                paths[i] = asset_path;
+                if (asset_path.Length == 0)
                 {
+                    placeholder_count = placeholder_count + 1;
                     continue;
                 }
-                if (missing_paths.ContainsKey(asset_key) == true)
+                if (Load_Deco_Asset_Mesh(asset_path) == null)
                 {
+                    if (missing_counts.ContainsKey(asset_key) == false)
+                    {
+                        missing_paths[asset_key] = asset_path;
+                        missing_counts[asset_key] = 0;
+                    }
                     missing_counts[asset_key] = missing_counts[asset_key] + 1;
+                    placeholder_count = placeholder_count + 1;
                     continue;
                 }
-                missing_paths[asset_key] = asset_path;
-                missing_counts[asset_key] = 1;
+                use_model[i] = true;
+                if (model_counts.ContainsKey(asset_path) == false)
+                {
+                    model_counts[asset_path] = 0;
+                }
+                model_counts[asset_path] = model_counts[asset_path] + 1;
             }
-            MultiMesh mesh = new MultiMesh();
-            mesh.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
-            mesh.UseColors = true;
-            mesh.InstanceCount = count;
-            mesh.Mesh = EDG_Placeholder.Build_Deco_Mesh();
-            mesh.CustomAabb = Build_Bounds();
+
+            // [段2] 建网格——占位一个 MultiMesh，每个资产各一个（节点挂在装饰物节点下）
+            _deco_meshes.Clear();
+            _deco_asset_nodes.Clear();
+            MultiMesh placeholder_mesh = Build_Deco_MultiMesh(placeholder_count, EDG_Placeholder.Build_Deco_Mesh());
+            _deco_meshes.Add(placeholder_mesh);
+            _decos.Multimesh = placeholder_mesh;
+            Dictionary<string, int> mesh_of_path = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, int> pair in model_counts)
+            {
+                ArrayMesh? asset_mesh = Load_Deco_Asset_Mesh(pair.Key);
+                if (asset_mesh == null)
+                {
+                    continue;
+                }
+                MultiMesh mesh = Build_Deco_MultiMesh(pair.Value, asset_mesh);
+                mesh_of_path[pair.Key] = _deco_meshes.Count;
+                _deco_meshes.Add(mesh);
+                MultiMeshInstance3D node = new MultiMeshInstance3D();
+                node.Name = "EDG_World_Deco_Asset_" + _deco_meshes.Count;
+                node.Multimesh = mesh;
+                _decos.AddChild(node);
+                _deco_asset_nodes.Add(node);
+            }
+
+            // [段3] 摆实例——模型按脚底锚点落地；占位柱按类型参数缩放并抬半高
             _deco_type_ids = new int[count];
             _deco_colors = new Color[count];
             _slot_instance = new int[count];
+            _deco_mesh_of_slot = new int[count];
+            _deco_slot_in_mesh = new int[count];
             int placed = 0;
+            int placeholder_slot = 0;
+            Dictionary<string, int> next_slot_of_path = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < count; i = i + 1)
             {
                 Instance_Row? probe = model.Get_Instance(i);
                 if (probe == null)
                 {
+                    continue;
+                }
+                float scale = (float)probe.Scale / 1000.0f;
+                float center_x = (float)probe.X / Fixed_Per_Unit - _half_x;
+                float center_z = (float)probe.Y / Fixed_Per_Unit - _half_y;
+                float ground_y = (float)probe.Z / Fixed_Per_Unit * Height_Visual_Scale;
+                Basis basis = Basis.Identity;
+                basis = basis.Rotated(Vector3.Up, (float)probe.Yaw / 1000.0f);
+                bool model_render = use_model[i] == true && mesh_of_path.ContainsKey(paths[i]) == true;
+                if (model_render == true)
+                {
+                    int mesh_index = mesh_of_path[paths[i]];
+                    MultiMesh asset_mesh = _deco_meshes[mesh_index];
+                    int local_slot = 0;
+                    if (next_slot_of_path.TryGetValue(paths[i], out local_slot) == false)
+                    {
+                        local_slot = 0;
+                    }
+                    next_slot_of_path[paths[i]] = local_slot + 1;
+                    basis = basis.Scaled(new Vector3(scale, scale, scale));
+                    asset_mesh.SetInstanceTransform(local_slot, new Transform3D(basis, new Vector3(center_x, ground_y, center_z)));
+                    asset_mesh.SetInstanceColor(local_slot, Colors.White);
+                    _deco_type_ids[placed] = probe.Type_Id;
+                    _deco_colors[placed] = Colors.White;
+                    _deco_mesh_of_slot[placed] = mesh_index;
+                    _deco_slot_in_mesh[placed] = local_slot;
+                    _slot_instance[placed] = i;
+                    placed = placed + 1;
                     continue;
                 }
                 long radius = Get_Type_Long(model, probe.Type_Id, "radius");
@@ -616,33 +704,174 @@ namespace Keel_Editor
                         + " ｜ radius=" + radius + " ｜ height=" + height);
                     continue;
                 }
-                float scale = (float)probe.Scale / 1000.0f;
-                float center_x = (float)probe.X / Fixed_Per_Unit - _half_x;
-                float center_z = (float)probe.Y / Fixed_Per_Unit - _half_y;
-                float ground_y = (float)probe.Z / Fixed_Per_Unit * Height_Visual_Scale;
-                Basis basis = Basis.Identity;
-                basis = basis.Rotated(Vector3.Up, (float)probe.Yaw / 1000.0f);
                 basis = basis.Scaled(new Vector3(engine_radius * scale, engine_height * scale, engine_radius * scale));
                 Vector3 origin = new Vector3(center_x, ground_y + engine_height * scale * 0.5f, center_z);
                 Color color = EDG_Placeholder.Deco_Color(tint);
-                mesh.SetInstanceTransform(placed, new Transform3D(basis, origin));
-                mesh.SetInstanceColor(placed, color);
+                placeholder_mesh.SetInstanceTransform(placeholder_slot, new Transform3D(basis, origin));
+                placeholder_mesh.SetInstanceColor(placeholder_slot, color);
                 _deco_type_ids[placed] = probe.Type_Id;
                 _deco_colors[placed] = color;
+                _deco_mesh_of_slot[placed] = 0;
+                _deco_slot_in_mesh[placed] = placeholder_slot;
                 _slot_instance[placed] = i;
+                placeholder_slot = placeholder_slot + 1;
                 placed = placed + 1;
             }
-            mesh.VisibleInstanceCount = placed;
-            _deco_mesh = mesh;
+            placeholder_mesh.VisibleInstanceCount = placeholder_slot;
             _deco_placed = placed;
-            _decos.Multimesh = mesh;
             Apply_Deco_Colors();
-            GD.Print("装饰物渲染 ｜ 实例 " + placed + "/" + count + " ｜ 全占位 ｜ 缺失键 " + missing_counts.Count);
+            GD.Print("装饰物渲染 ｜ 实例 " + placed + "/" + count + " ｜ 模型 " + (placed - placeholder_slot)
+                + " ｜ 占位 " + placeholder_slot + " ｜ 缺失键 " + missing_counts.Count);
             foreach (KeyValuePair<string, int> pair in missing_counts)
             {
                 GD.PushWarning("缺失资产 ｜ " + pair.Key + " ｜ " + missing_paths[pair.Key] + " ｜ 实例 " + pair.Value);
                 EDG_Log.Add(EDG_Log.Level_Warn, "缺失资产 ｜ " + pair.Key + " ｜ " + missing_paths[pair.Key] + " ｜ 实例 " + pair.Value);
             }
+        }
+        /// <summary>
+        /// 释放上一次重建挂上的资产模型节点——先摘出树再释放，避免与新建节点同帧叠画。
+        /// </summary>
+        private void Release_Deco_Asset_Nodes()
+        {
+            for (int i = 0; i < _deco_asset_nodes.Count; i = i + 1)
+            {
+                MultiMeshInstance3D node = _deco_asset_nodes[i];
+                if (IsInstanceValid(node) == false)
+                {
+                    continue;
+                }
+                Node? parent = node.GetParent();
+                if (parent != null)
+                {
+                    parent.RemoveChild(node);
+                }
+                node.QueueFree();
+            }
+            _deco_asset_nodes.Clear();
+        }
+        /// <summary>
+        /// 建一个装饰物 MultiMesh——Transform3D 格式 · 逐实例色 · 世界包围盒剔除。
+        /// </summary>
+        /// <param name="count">实例数。</param>
+        /// <param name="mesh">网格。</param>
+        /// <returns>已配好格式的 MultiMesh。</returns>
+        private MultiMesh Build_Deco_MultiMesh(int count, Mesh mesh)
+        {
+            MultiMesh result = new MultiMesh();
+            result.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
+            result.UseColors = true;
+            result.InstanceCount = count;
+            result.Mesh = mesh;
+            result.CustomAabb = Build_Bounds();
+            return result;
+        }
+        /// <summary>
+        /// 取资产合并网格——读 PackedScene 实例化后把全部 MeshInstance3D 的 surface 按 material 名合并（节点变换烘进顶点），失败返回 null。
+        /// 结果按资源路径缓存，跨重建复用；材质开顶点色，逐实例色（高亮 / 选中）才生效。
+        /// </summary>
+        /// <param name="path">资源路径（res://）；.glb 的资源路径即 .glb 本身。</param>
+        /// <returns>合并网格；不存在 / 加载失败 / 无网格返回 null。</returns>
+        private ArrayMesh? Load_Deco_Asset_Mesh(string path)
+        {
+            ArrayMesh? cached = null;
+            if (_deco_asset_mesh_cache.TryGetValue(path, out cached) == true)
+            {
+                return cached;
+            }
+            if (ResourceLoader.Exists(path) == false)
+            {
+                return null;
+            }
+            PackedScene? scene = ResourceLoader.Load<PackedScene>(path);
+            if (scene == null)
+            {
+                return null;
+            }
+            Node? root = scene.Instantiate();
+            if (root == null)
+            {
+                return null;
+            }
+            SortedDictionary<string, SurfaceTool> tools = new SortedDictionary<string, SurfaceTool>(StringComparer.Ordinal);
+            SortedDictionary<string, Material> materials = new SortedDictionary<string, Material>(StringComparer.Ordinal);
+            Collect_Deco_Surfaces(root, Transform3D.Identity, tools, materials);
+            root.Free();
+            ArrayMesh merged = new ArrayMesh();
+            foreach (KeyValuePair<string, SurfaceTool> pair in tools)
+            {
+                pair.Value.SetMaterial(materials[pair.Key]);
+                pair.Value.Commit(merged);
+            }
+            if (merged.GetSurfaceCount() == 0)
+            {
+                return null;
+            }
+            _deco_asset_mesh_cache[path] = merged;
+            return merged;
+        }
+        /// <summary>
+        /// 递归收集场景全部网格的 surface——按 material 名（槽名）分块，累乘节点变换；材质副本开顶点色。
+        /// </summary>
+        /// <param name="node">当前节点。</param>
+        /// <param name="parent_transform">父级累乘变换。</param>
+        /// <param name="tools">按槽名分块的 SurfaceTool 表（累积）。</param>
+        /// <param name="materials">按槽名分块的材质表（累积）。</param>
+        private static void Collect_Deco_Surfaces(Node node, Transform3D parent_transform,
+            SortedDictionary<string, SurfaceTool> tools, SortedDictionary<string, Material> materials)
+        {
+            Transform3D local = parent_transform;
+            Node3D? node3d = node as Node3D;
+            if (node3d != null)
+            {
+                local = parent_transform * node3d.Transform;
+            }
+            MeshInstance3D? mesh_node = node as MeshInstance3D;
+            if (mesh_node != null && mesh_node.Mesh != null)
+            {
+                Mesh mesh = mesh_node.Mesh;
+                for (int surface = 0; surface < mesh.GetSurfaceCount(); surface = surface + 1)
+                {
+                    Material? material = mesh.SurfaceGetMaterial(surface);
+                    string slot = string.Empty;
+                    if (material != null)
+                    {
+                        slot = material.ResourceName;
+                    }
+                    SurfaceTool? tool = null;
+                    if (tools.TryGetValue(slot, out tool) == false)
+                    {
+                        tool = new SurfaceTool();
+                        tool.Begin(Mesh.PrimitiveType.Triangles);
+                        tools.Add(slot, tool);
+                        materials.Add(slot, Make_Deco_Material(material));
+                    }
+                    tool.AppendFrom(mesh, surface, local);
+                }
+            }
+            foreach (Node child in node.GetChildren())
+            {
+                Collect_Deco_Surfaces(child, local, tools, materials);
+            }
+        }
+        /// <summary>
+        /// 资产材质副本——开顶点色作反照率，逐实例色（高亮 / 选中）叠加才生效；原材质为 null 时给默认材质。
+        /// </summary>
+        /// <param name="source">导入材质。</param>
+        /// <returns>可施加实例色的材质。</returns>
+        private static Material Make_Deco_Material(Material? source)
+        {
+            StandardMaterial3D? standard = source as StandardMaterial3D;
+            StandardMaterial3D result;
+            if (standard != null)
+            {
+                result = (StandardMaterial3D)standard.Duplicate();
+            }
+            else
+            {
+                result = new StandardMaterial3D();
+            }
+            result.VertexColorUseAsAlbedo = true;
+            return result;
         }
         /// <summary>
         /// 构建三层 debug 对照几何——按地图通行等级图与类型参数装配，默认全部隐藏。
@@ -1206,24 +1435,31 @@ namespace Keel_Editor
         /// </summary>
         private void Apply_Deco_Colors()
         {
-            MultiMesh? mesh = _deco_mesh;
-            if (mesh == null)
+            if (_deco_meshes.Count == 0)
             {
                 return;
             }
             for (int i = 0; i < _deco_placed; i = i + 1)
             {
+                Color color = _deco_colors[i];
                 if (_slot_instance.Length > i && Contains_Selected(_slot_instance[i]) == true)
                 {
-                    mesh.SetInstanceColor(i, EDG_Colors.Selected);
-                    continue;
+                    color = EDG_Colors.Selected;
                 }
-                if (_highlight_type != 0 && _deco_type_ids[i] == _highlight_type)
+                else if (_highlight_type != 0 && _deco_type_ids[i] == _highlight_type)
                 {
-                    mesh.SetInstanceColor(i, EDG_Colors.Highlight);
+                    color = EDG_Colors.Highlight;
+                }
+                if (_deco_mesh_of_slot.Length <= i || _deco_slot_in_mesh.Length <= i)
+                {
                     continue;
                 }
-                mesh.SetInstanceColor(i, _deco_colors[i]);
+                int mesh_index = _deco_mesh_of_slot[i];
+                if (mesh_index < 0 || mesh_index >= _deco_meshes.Count)
+                {
+                    continue;
+                }
+                _deco_meshes[mesh_index].SetInstanceColor(_deco_slot_in_mesh[i], color);
             }
         }
         /// <summary>
