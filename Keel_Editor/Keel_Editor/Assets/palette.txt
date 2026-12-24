@@ -1,0 +1,15 @@
+#Keel
+Protocol:1.4
+Kind:Palette
+#Palette
+Count:10
+1001:flesh_default|245|208|180
+1002:hair_black|32|28|26
+1003:cloth_default|96|110|136
+1004:leather_default|122|88|64
+1005:metal_iron|168|170|175
+1006:wood_default|110|78|52
+1007:foliage_default|58|106|54
+1008:stone_default|128|128|130
+1009:glass_default|190|215|230
+1010:emissive_default|255|196|92

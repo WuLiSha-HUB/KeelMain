@@ -1,5 +1,7 @@
-﻿using Godot;
+﻿using System.Collections.Generic;
+using Godot;
 using Keel_Editor_Core;
+using Keel_Godot;
 using Keel_Main;
 using Type_Row = Keel_Editor_Core.ED_Edit_Model.Type_Row;
 using Instance_Row = Keel_Editor_Core.ED_Edit_Model.Instance_Row;
@@ -686,6 +688,20 @@ namespace Keel_Editor
             {
                 pass = false;
                 detail = detail + " ｜ 地形贴图段未通过";
+            }
+            bool seg_palette = Run_Smoke_Palette(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "色号表", seg_palette);
+            if (seg_palette == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 色号表段未通过";
+            }
+            bool seg_deco_color = Run_Smoke_Deco_Color(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "装饰物上色", seg_deco_color);
+            if (seg_deco_color == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 装饰物上色段未通过";
             }
             bool seg_frame = Run_Smoke_Frame(ref detail);
             Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "五区", seg_frame);
@@ -3888,6 +3904,305 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
+        /// 冒烟·色号表段——载入 res://Assets/palette.txt：色号 10 条可读（含两条定点取值核对）· 10 槽名逐个命中且色号升序 ·
+        /// 未登记槽名回中性灰（K153）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Palette(ref string detail)
+        {
+            bool pass = true;
+            string error = string.Empty;
+            KGV_Palette? palette = KGV_Palette.Load(EDG_World.Palette_Path, out error);
+            if (palette == null)
+            {
+                detail = detail + " ｜ 载入失败 ｜ " + error;
+                GD.Print("editor_smoke_palette ｜ 色号 0 ｜ 槽名 0 ｜ 未登记灰 0 ｜ FAIL" + detail);
+                return false;
+            }
+            int color_count = palette.Color_Count;
+            if (color_count != 10)
+            {
+                pass = false;
+                detail = detail + " ｜ 色号数不符 期望 10 实得 " + color_count;
+            }
+            int readable = 0;
+            for (int palette_id = 1001; palette_id <= 1010; palette_id = palette_id + 1)
+            {
+                Color color;
+                if (palette.Try_Get_Color(palette_id, out color) == true)
+                {
+                    readable = readable + 1;
+                    continue;
+                }
+                pass = false;
+                detail = detail + " ｜ 色号不可读 " + palette_id;
+            }
+            Color first;
+            if (palette.Try_Get_Color(1001, out first) == true)
+            {
+                if (first.IsEqualApprox(new Color(245.0f / 255.0f, 208.0f / 255.0f, 180.0f / 255.0f)) == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 1001 色值不符";
+                }
+            }
+            Color last;
+            if (palette.Try_Get_Color(1010, out last) == true)
+            {
+                if (last.IsEqualApprox(new Color(255.0f / 255.0f, 196.0f / 255.0f, 92.0f / 255.0f)) == false)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 1010 色值不符";
+                }
+            }
+            string[] slots = new string[] { "flesh", "hair", "cloth", "leather", "metal", "wood", "foliage", "stone", "glass", "emissive" };
+            int slot_hit = 0;
+            for (int i = 0; i < slots.Length; i = i + 1)
+            {
+                int palette_id = 0;
+                if (palette.Try_Get_Slot_Id(slots[i], out palette_id) == true && palette_id == 1001 + i)
+                {
+                    slot_hit = slot_hit + 1;
+                    continue;
+                }
+                pass = false;
+                detail = detail + " ｜ 槽名未命中 " + slots[i];
+            }
+            int neutral = 0;
+            Color unknown = palette.Get_Slot_Color("__unregistered__");
+            if (unknown.IsEqualApprox(KGV_Palette.Neutral_Color) == true)
+            {
+                neutral = 1;
+            }
+            else
+            {
+                pass = false;
+                detail = detail + " ｜ 未登记槽名未回中性灰";
+            }
+            string verdict = "FAIL";
+            if (pass == true)
+            {
+                verdict = "PASS";
+            }
+            GD.Print("editor_smoke_palette ｜ 色号 " + readable + " ｜ 槽名 " + slot_hit + " ｜ 未登记灰 " + neutral + " ｜ " + verdict + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·装饰物上色段——按 (资产, 槽) 拆 MultiMesh（K154 · A 方案）：每槽组单 surface 网格 · 逐实例色 == 色号表槽默认色 ·
+        /// 组内实例数 == MultiMesh 实例数 · 类型高亮后每组高亮实例数 ∈ {0, N}（N = 命中实例数）且其余实例仍 == 槽基色 · 取消后全回槽基色。
+        /// headless 下 RenderingServer 为 dummy——实例色回读恒黑：色读三检跳过并在摘要行标「色读 跳(headless)」，
+        /// 色读由真机探针窗口跑同一段覆盖（不静默）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Deco_Color(ref string detail)
+        {
+            bool pass = true;
+            string error = string.Empty;
+            KGV_Palette? palette = KGV_Palette.Load(EDG_World.Palette_Path, out error);
+            if (palette == null)
+            {
+                detail = detail + " ｜ 色号表载入失败 ｜ " + error;
+                GD.Print("editor_smoke_deco_color ｜ 组 0 ｜ 槽 0 ｜ 实例 0 ｜ 高亮 0 ｜ 色读 — ｜ FAIL" + detail);
+                return false;
+            }
+            bool color_read = string.Equals(DisplayServer.GetName(), "headless", System.StringComparison.Ordinal) == false;
+            Node decos = _world.GetNode<Node3D>("EDG_World_Decos");
+            List<MultiMesh> meshes = new List<MultiMesh>();
+            List<string> slots = new List<string>();
+            List<Color> expected_colors = new List<Color>();
+            int surface_bad = 0;
+            int count_bad = 0;
+            int base_bad = 0;
+            for (int child_index = 0; child_index < decos.GetChildCount(); child_index = child_index + 1)
+            {
+                MultiMeshInstance3D? group_node = decos.GetChild(child_index) as MultiMeshInstance3D;
+                if (group_node == null || group_node.Multimesh == null)
+                {
+                    continue;
+                }
+                MultiMesh mesh = group_node.Multimesh;
+                Mesh? group_mesh = mesh.Mesh;
+                string slot = string.Empty;
+                if (group_mesh != null && group_mesh.GetSurfaceCount() == 1)
+                {
+                    Material? material = group_mesh.SurfaceGetMaterial(0);
+                    if (material != null)
+                    {
+                        slot = material.ResourceName;
+                    }
+                }
+                else
+                {
+                    surface_bad = surface_bad + 1;
+                }
+                if (mesh.VisibleInstanceCount != mesh.InstanceCount || mesh.VisibleInstanceCount <= 0)
+                {
+                    count_bad = count_bad + 1;
+                }
+                Color expected = palette.Get_Slot_Color(slot);
+                if (color_read == true)
+                {
+                    for (int i = 0; i < mesh.VisibleInstanceCount; i = i + 1)
+                    {
+                        Color actual = mesh.GetInstanceColor(i);
+                        if (actual.IsEqualApprox(expected) == false)
+                        {
+                            base_bad = base_bad + 1;
+                            if (base_bad == 1)
+                            {
+                                detail = detail + " ｜ 首差 槽=" + slot + " 期望=" + expected + " 实得=" + actual;
+                            }
+                        }
+                    }
+                }
+                meshes.Add(mesh);
+                slots.Add(slot);
+                expected_colors.Add(expected);
+            }
+            int group_count = meshes.Count;
+            List<string> slot_kinds = new List<string>();
+            for (int g = 0; g < group_count; g = g + 1)
+            {
+                if (slot_kinds.Contains(slots[g]) == false)
+                {
+                    slot_kinds.Add(slots[g]);
+                }
+            }
+            if (group_count == 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 无槽组节点";
+            }
+            if (surface_bad != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 非单 surface 槽组 " + surface_bad;
+            }
+            if (count_bad != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 槽组实例数不符 " + count_bad;
+            }
+            if (base_bad != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 槽基色不符 " + base_bad;
+            }
+            if (slot_kinds.Count != 3)
+            {
+                pass = false;
+                detail = detail + " ｜ 槽种数不符 期望 3 实得 " + slot_kinds.Count;
+            }
+            int rendered = _world.Get_Instance_Count();
+            if (rendered != _model.Instance_Count)
+            {
+                pass = false;
+                detail = detail + " ｜ 渲染数不符 " + rendered + "/" + _model.Instance_Count;
+            }
+            int highlight_type = 0;
+            for (int i = 0; i < _model.Instance_Count; i = i + 1)
+            {
+                Instance_Row? probe = _model.Get_Instance(i);
+                if (probe == null)
+                {
+                    continue;
+                }
+                if (Count_Instances(probe.Type_Id) > 0)
+                {
+                    highlight_type = probe.Type_Id;
+                    break;
+                }
+            }
+            int highlight_total = 0;
+            if (highlight_type == 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 无可用高亮类型";
+            }
+            else
+            {
+                highlight_total = _world.Set_Highlight_Type(highlight_type);
+                if (highlight_total <= 0)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 高亮实例数为 0";
+                }
+                if (color_read == true)
+                {
+                    int group_bad = 0;
+                    int rest_bad = 0;
+                    for (int g = 0; g < group_count; g = g + 1)
+                    {
+                        MultiMesh mesh = meshes[g];
+                        int in_group = 0;
+                        for (int i = 0; i < mesh.VisibleInstanceCount; i = i + 1)
+                        {
+                            Color color = mesh.GetInstanceColor(i);
+                            if (color.IsEqualApprox(EDG_Colors.Highlight) == true)
+                            {
+                                in_group = in_group + 1;
+                                continue;
+                            }
+                            if (color.IsEqualApprox(expected_colors[g]) == false)
+                            {
+                                rest_bad = rest_bad + 1;
+                            }
+                        }
+                        if (in_group != 0 && in_group != highlight_total)
+                        {
+                            group_bad = group_bad + 1;
+                        }
+                    }
+                    if (group_bad != 0)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 高亮数不等于命中数 " + group_bad;
+                    }
+                    if (rest_bad != 0)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 高亮外实例色被改 " + rest_bad;
+                    }
+                }
+                _world.Set_Highlight_Type(0);
+                if (color_read == true)
+                {
+                    int restore_bad = 0;
+                    for (int g = 0; g < group_count; g = g + 1)
+                    {
+                        MultiMesh mesh = meshes[g];
+                        for (int i = 0; i < mesh.VisibleInstanceCount; i = i + 1)
+                        {
+                            if (mesh.GetInstanceColor(i).IsEqualApprox(expected_colors[g]) == false)
+                            {
+                                restore_bad = restore_bad + 1;
+                            }
+                        }
+                    }
+                    if (restore_bad != 0)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 取消高亮未复原 " + restore_bad;
+                    }
+                }
+            }
+            string color_text = "色读 跳(headless)";
+            if (color_read == true)
+            {
+                color_text = "色读 实";
+            }
+            string verdict = "FAIL";
+            if (pass == true)
+            {
+                verdict = "PASS";
+            }
+            GD.Print("editor_smoke_deco_color ｜ 组 " + group_count + " ｜ 槽 " + slot_kinds.Count + " ｜ 实例 " + rendered
+                + " ｜ 高亮 " + highlight_total + " ｜ " + color_text + " ｜ " + verdict + detail);
+            return pass;
+        }
+        /// <summary>
         /// 实例序号数组是否含指定实例——冒烟断言小工具。
         /// </summary>
         /// <param name="list">实例序号数组。</param>
@@ -4192,7 +4507,8 @@ namespace Keel_Editor
         }
         /// <summary>
         /// 真机探针（`--editor-probe`）——headless 恒假的物理属性只在真机判：
-        /// `is_embedded == false` · 窗口 id ≥ 1 · 弹出左上角 = 鼠标点（K105 · 分层判据第三层）。
+        /// `is_embedded == false` · 窗口 id ≥ 1 · 弹出左上角 = 鼠标点（K105 · 分层判据第三层）；
+        /// 并跑 <see cref="Run_Smoke_Deco_Color"/> 补真机色读（headless 为 dummy 后端读不到实例色 · K154）。
         /// </summary>
         private void Run_Probe()
         {
@@ -4265,6 +4581,10 @@ namespace Keel_Editor
                     detail = detail + " ｜ 弹出位置非鼠标点 (" + got.X + "," + got.Y + ")/(" + expect_x + "," + expect_y + ")";
                 }
                 _windows.Close_Window(key);
+            }
+            if (Run_Smoke_Deco_Color(ref detail) == false)
+            {
+                pass = false;
             }
             string verdict = "FAIL";
             if (pass == true)
