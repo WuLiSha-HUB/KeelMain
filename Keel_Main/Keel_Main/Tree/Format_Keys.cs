@@ -97,7 +97,7 @@
         public const string Title_Frame = "Frame";
 
         /// <summary>
-        /// 标题名：整区包头部段。
+        /// 标题名：包段——整区包头部（快照 / Get_Pack）与 3D 判定烘焙包头（Kind:Collision_Pack）共用。
         /// </summary>
         public const string Title_Pack = "Pack";
 
@@ -428,5 +428,20 @@
         /// 键名：下一个可用类型号（实体数据集头段 · 删除不复用）。
         /// </summary>
         public const string Next_Type_Id_Key = "Next_Type_Id";
+
+        /// <summary>
+        /// 载体种类：3D 判定烘焙包（文本头 + 二进制体 · design-3d.md §五 5.7）。
+        /// </summary>
+        public const string Kind_Collision_Pack = "Collision_Pack";
+
+        /// <summary>
+        /// 标题名：3D 判定烘焙包的组表段（每行一个组类型头段）。
+        /// </summary>
+        public const string Title_Groups = "Groups";
+
+        /// <summary>
+        /// 键名：组类型数（烘焙包 `#Groups` 段 · 全集自证）。
+        /// </summary>
+        public const string Count_Key = "Count";
     }
 }

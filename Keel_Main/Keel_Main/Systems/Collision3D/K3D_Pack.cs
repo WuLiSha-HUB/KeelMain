@@ -4,7 +4,7 @@ namespace Keel_Main
 {
     /// <summary>
     /// 包——一份 clip 一个独立包：组类型集合，按 Key 索引；装配期注入、只读、不进快照（静态层）。
-    /// 外部烘焙生成，格式另行定案（不在本模块）。
+    /// 外部烘焙生成；文件格式 → ccbp:Project/Keel/design-3d.md §五 5.7（K146 定案）· 读取器 K3D_Pack_Reader。
     /// </summary>
     public sealed class K3D_Pack
     {

@@ -30,6 +30,7 @@
 - 胶囊 = 两同径球 + 关系（几何派生：半径 R 的球沿 A→B 扫掠体；轴向每帧由两端点算，不存方位角）
 - 组 = 判定互动单位（机制只判 组 × 组）
 - 结算粒度：组 × 组 一次存在期只结算一次（已结算组对台账 · 上限 64 对）；碰撞时槽位双方各触发一次；大型 Boss 吃多判 = 多组
+- 落盘：烘焙包格式（`Kind:Collision_Pack` · 文本头 + 二进制体）→ `ccbp:Project/Keel/design-3d.md` §五 5.7（K146 定案）；读取器 `K3D_Pack_Reader`（静态 · 已落 · 2026-12-24）
 
 ## 三、契约面
 
@@ -39,6 +40,8 @@
 | `K3D_Group_Type` | 组类型静态定义（形状集 + 逐帧轨迹 + 生命周期参数） |
 | `K3D_Capsule_Def` | 胶囊关系（`Ball_A` / `Ball_B` · readonly struct） |
 | `K3D_Pack` | 包——包键 + 组类型集合（装配期注入 · 不进快照） |
+| `K3D_Pack_Reader` | 烘焙包读取器（`static Read(byte[] data, out K3D_Pack? pack, out string error)` → `K3D_Pack_Read_Result` · 格式解析唯一实现） |
+| `K3D_Pack_Read_Result` | 读取结果（`Read_OK` / `Read_Fail_Protocol` / `Read_Fail_Kind` / `Read_Fail_Header` / `Read_Fail_Groups` / `Read_Fail_Group_Key` / `Read_Fail_Length` / `Read_Fail_Value` / `Read_Fail_Semantic`） |
 | `K3D_Slot_Kind` | 槽位枚举（`Born` / `Dead` / `Hit`） |
 | `K3D_Slot_Request` | 槽位触发请求（`Slot` / `Group_Slot` / `Other_Slot` / `Key` · readonly struct） |
 | `K3D_Slot_Sink` | 槽位接收方接口（`On_Slot(K3D_Slot_Request)` · 装配层注入） |
@@ -124,3 +127,4 @@
 | 2 | 宽相位是否上——第一期全对（O(N²)）；上宽相位时另定（不影响契约面） |
 | 3 | 世界变换旋转（姿态）——第一期仅平移；后续加旋转需定点三角函数查表（`design-3d.md` §三） |
 | 4 | 体积碰撞响应（位置修正 / 动量传递）——第一期只留 `Volume_Collide` 字段 |
+| 5 | ~~烘焙包读取器 `K3D_Pack_Reader` 落码~~ → 已落（2026-12-24）→ `ccbp:Project/Keel/design-3d.md` §五 5.7 |
