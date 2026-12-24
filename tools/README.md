@@ -6,6 +6,7 @@
 | `run-editor-smoke.ps1` | 编辑器双入口冒烟（CLI + Godot 两条路径逐条断言，全绿退 0） |
 | `run-editor-e2-check.ps1` | 编辑器 E2 验收判据实跑（K81——往返 / 坏包不落盘 / 整除 / check 全绿） |
 | `run-editor-e4-check.ps1` | 编辑器 E4 地形编辑验收判据实跑（K125 阶段 2 `map-set` · K130 阶段 3 `map-brush` 采样边界 + 负例） |
+| `run-asset-import.ps1` | 资产导入（Godot `--import`）+ `Assets/Props` 下 GLB 导入产物核对（K151） |
 
 ## publish-console.ps1
 
@@ -39,3 +40,12 @@ pwsh tools/run-editor-e4-check.ps1 -Configuration Debug
 E4 地形编辑阶段 2 判据实跑（K125）——先 `dotnet build Keel_Editor.sln`，再在系统临时目录的副本上跑 CLI `map-set` 的六条判据（往返一致 · 邻槽位不动 · 文件长度不变 · 采样集确定性 · 越界拒绝出声计数 · 一次调用一次落盘），并断言退出码（0 / 1 / 2）与回执数字（拒绝 / 钳制）。仓库 `Data/` 只读不写入；工作副本 `$env:TEMP\keel_e4_<时间戳>` 跑完保留。全绿退 0、任一红退 1。GUI 面一笔落盘由 `run-editor-smoke.ps1` 的 `editor_smoke_brush_apply` 段承担（同一写面）。
 阶段 3（K130）在 `stage3` 新副本上跑 CLI `map-brush` 的采样边界 + 负例（采样同集 13 点逐点对照 · 确定性 · 贴角出界跳过 6 点 · 三层最大下标合法边界 · 拒绝面五项 · 比对器内建负例），摘要行 `editor_e4_stage3`。
 负例转红实跑（本轮记录）：`ED_Map_Brush.Get_Points` 圆形判 `>` 改 `>=` → 4 条 FAIL + exit 1 → 复原后全绿。
+
+## run-asset-import.ps1
+
+```powershell
+pwsh tools/run-asset-import.ps1 -GodotConsole "C:\...\Godot_v4.7.2-stable_mono_win64_console.exe"
+$env:GODOT_CONSOLE = "C:\...\..._console.exe"; pwsh tools/run-asset-import.ps1
+```
+
+资产导入（K151）——`godot --headless --path Keel_Editor/Keel_Editor --import`（GLB / 贴图 → `Keel_Editor/Keel_Editor/.godot/imported/`；`.import` 入库、导入产物不入库），再逐件核对 `Assets/Props` 下每件 `.glb` 的 `.import` 所指产物存在。摘要行 `asset_import ｜ 模型 N ｜ 产物 N ｜ 退出码 X ｜ PASS/FAIL`；全绿退 0、任一红退 1。换机 / 清 `.godot` 后跑一次即可复现导入态。

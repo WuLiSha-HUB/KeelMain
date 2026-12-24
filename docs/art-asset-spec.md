@@ -46,7 +46,7 @@
 
 ### 占位批次规格（2026-12-22 定）
 
-交付源文件 = **glTF 2.0 二进制 `.glb`**（Y 上 · 米制）；Godot 导入后场景落 `#Assets` 的 `.tscn` 资源路径。锚点 / 朝向 / 尺寸来源 → `asset-spec.md` §三。
+交付源文件 = **glTF 2.0 二进制 `.glb`**（Y 上 · 米制）；Godot 导入后**资源路径就是 `.glb` 本身**（不生成同名 `.tscn`）——`#Assets` 登记 `res://Assets/Props/<名>.glb`。导入命令 `godot --headless --path Keel_Editor/Keel_Editor --import`（入口 `tools/run-asset-import.ps1`）；导入产物 `.godot/imported/*.scn` 由 `.import` 映射、不入库；material 名（槽名）导入后原样保留（2026-12-24 实测：`wood` / `foliage` / `stone`）。锚点 / 朝向 / 尺寸来源 → `asset-spec.md` §三。
 
 | 资产键 | 尺寸 宽 × 高（米） | 三角面上限 | surface（material 名） |
 |:--|:--|:--:|:--|

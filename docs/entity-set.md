@@ -48,8 +48,8 @@ Kind:Entity_Set
 #EntitySet
 Name:base
 #Assets
-1:tree_pine_mesh|res://Assets/Props/tree_pine.tscn|150000|600000
-2:rock_big_mesh||100000|120000
+1:tree_pine_mesh|res://Assets/Props/tree_pine.glb
+2:rock_big_mesh|res://Assets/Props/rock_big.glb
 #Types
 1:tree_pine|breakable|1
 2:pine_ornament|deco|1
@@ -64,7 +64,7 @@ Name:base
 |:--|:--|:--|
 | `#Keel` | `Protocol` / `Kind` | 协议只校 MAJOR；`Kind` 固定 `Entity_Set` |
 | `#EntitySet` | `Name:<包名>` · `Next_Type_Id:<号>` | `Name` 仅标识，多包叠加时不参与合并；`Next_Type_Id` = 下一个可用类型号（水位，规则见 §三-2） |
-| `#Assets` | `<资产号>:<资产键>\|<资源路径>` | **跨类共享，唯一真相**；资源路径留空 = 占位虚影。**尺寸归类型参数**（同一资产可被不同类以不同尺寸使用） |
+| `#Assets` | `<资产号>:<资产键>\|<资源路径>` | **跨类共享，唯一真相**；资源路径写资产源文件本身（`.glb`——Godot 导入后的资源路径就是源文件路径，不生成同名 `.tscn`）；留空 = 占位虚影。**尺寸归类型参数**（同一资产可被不同类以不同尺寸使用） |
 | `#Types` | `<类型号>:<类型键>\|<类别>\|<资产号>` | 资产号 `0` = 无资产 |
 | `#Params` | `<类型号>:<参数号>\|<参数键>\|<类型字符>\|<值>` | **每行一个参数**——便于 diff 与工作台编辑 |
 
