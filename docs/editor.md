@@ -94,11 +94,11 @@ Keel/
 | `entity-set.md` §八 十三条校验 | ✓ | ✓ |
 | 列类型 / 资产 / 统计 / 指纹 | ✓ | ✓ |
 | 标准格式导出（实体数据集全文，可回装） | ✓ | —— |
-| 地形 / 装饰物渲染（单位占位 → E3） | ✗ | ✓ |
+| 地形 / 装饰物渲染（单位占位 → E3） | 地形 ✓（K99 `map-render`）· 装饰物 ✗ | ✓ |
 | 格点拾取 · 镜头 · 类型面板 | ✗ | ✓ |
 | debug 几何可视化 | ✗（出参数不出画面） | ✓ |
 
-**CLI 十命令：**
+**CLI 十一命令：**
 
 | 命令 | 作用 | 退出码 |
 |:--|:--|:--|
@@ -112,6 +112,7 @@ Keel/
 | `move` | 移动实例 `move <序号> <x> <y> <z> [目录]`——只写装饰物 | 同上 |
 | `map-set` | 地图原子笔 `map-set <层> <x> <y> <值> [目录]`——层取 `pass`（子格，0..3）· `terrain`（格，0..Terrain_Count）· `height`（格点，千分位定点）；经 `ED_Map_Writer` 落盘 + 重装回读；回执给 层 / 点 / 值 / 拒绝数 / 钳制数 + 保存摘要 | 0 成功 · 拒绝或落盘失败 1 · 参数错 2 |
 | `map-brush` | 地图笔刷落笔 `map-brush <层> <笔刷类型> <x> <y> <值> [目录]`——层同上 · 笔刷类型取 `ED_Map_Brush.Get_Type_Key` 的 16 键（`point` · `circle_1..8` · `rect_3_3..7_7`）；采样集走与 GUI 同一个 `ED_Map_Brush.Get_Points` → 逐点走该层原子写面 → 落盘；回执给 层 / 笔刷 / 中心 / 点数 / 值 / 拒绝数 / 钳制数 + 保存摘要 | 0 成功 · 写入 0 点或落盘失败 1 · 参数错 2 |
+| `map-render` | CLI 地形渲染（K99）`map-render <焦点X> <焦点Y> <距离> <偏航> <俯仰> <宽> <高> <输出路径> [debug] [数据目录]`——相机四参取 `ED_Camera_State` 口径（千分位定点 int · 先钳制）→ 地形 PNG（只画地形）；可选字面量 `debug` = 叠加 debug 五层线框（地形网格 / 阻挡格 / 半径 / 高度 / 点击盒）；纯 CPU（零 Godot） | 0 成功 · 1 未就绪 / 渲染或写盘失败 · 2 参数错 |
 
 > **编辑命令的落盘语义：** `place` / `remove` / `move` 是**单步即落盘**（进程短命、无跨命令内存态）；三者只影响实例表，故只重写装饰物——实体数据集不动，天然规避中间态。`save` 是唯一会同时重写两份的入口，它带备份与回滚。`map-set` 只写地图一份，一次调用 = 一次落盘（阶段 2 · K125）；`map-brush` 同此（阶段 3 · K129）——把一笔的采样集逐点写入后落盘一次。
 
@@ -445,3 +446,52 @@ E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2
 | 视口输入分派 | `EDG_View_Input_Router` | GUI（已确认 2026-12-21；处理器件 `EDG_View_Input_Handler` / `_Entity_Change` / `_Rts` → `editor-ui.md` §十） |
 | CLI 命令 | `map-set` · `map-brush` · `map-op` | Cli（`map-set` 已确认 2026-12-22 · K125：`map-set <层> <x> <y> <值> [数据目录]`，层键取 `ED_Map_Prop.Get_Layer_Key` 的 `pass` / `terrain` / `height` · `map-brush` 已确认 2026-12-22 · K129：`map-brush <层> <笔刷类型> <x> <y> <值> [数据目录]`，类型键取 `ED_Map_Brush.Get_Type_Key` 的 16 键，退出码 0 / 1 / 2 · `map-op` 待阶段 4） |
 | 行为接口（K131） | `ED_Map_Op`（`Get_Type` / `Get_Key` / `Apply(ED_Map_Edit_Model, ED_Map_Op_Args)` → `ED_Map_Edit_Result`）· `ED_Map_Op_Type`（`Flatten` / `Cliff` / `Line`）· `ED_Map_Point`（`X` / `Y`）· `ED_Map_Op_Args`（`Layer` / `Brush_Type` / `Center_X` / `Center_Y` / `Value` / `Path`）· `ED_Map_Op_Registry`（`Get_Type_Key` / `Get(key)`）· 行为键 `flatten` · `cliff` · `line` · 测试 `ED_Map_Op_Tests` | Core（已确认 2026-12-22 · K131） |
+
+---
+
+## 十五、CLI 地形渲染（K99 · 2026-12-25）
+
+> 用途：给写地图的 agent 做快速验证——相机参数 → 地形 PNG（只画地形）；可选 `debug` 叠加全部 debug 线框。
+> 边界：纯计算面（Core 零 Godot · CPU 光栅）· 不动内核 · 渲染只在 Core + CLI，GUI 渲染面不接入。
+
+### 15.1 命令与参数
+
+| 项 | 口径 |
+|:--|:--|
+| 命令 | `map-render <焦点X> <焦点Y> <距离> <偏航> <俯仰> <宽> <高> <输出路径> [debug] [数据目录]` |
+| 相机五参 | `ED_Camera_State` 同口径（千分位定点 int · 先 `Clamp`）· 垂直 FOV 固定 75°（Godot Camera3D 缺省） |
+| debug 开关 | 末位可选字面量 `debug`——出现 = 叠加 debug 五层线框；不出现 = 纯地形画面 |
+| 退出码 | 0 成功 · 1 未就绪 / 渲染失败 / 写盘失败 · 2 参数错 |
+| 回执 | 一行摘要：尺寸 / 相机 / debug 开关 / 输出路径 / 字节数 |
+
+### 15.2 渲染口径（与 GUI 同坐标面）
+
+| 项 | 值 | 来源 |
+|:--|:--|:--|
+| 世界单位 | 1 格 = 1 m · 地图中心 = 原点 · 高度 × `Height_Visual_Scale` 2 | 同 `EDG_World` |
+| 地形色 | 每地形图集（4 × 4 · 512²）满铺片（mask = 15）的平均不透明色 | 同 `art-asset-spec.md` §八 图集 · `ED_Terrain_Color` |
+| 高度可辨 | 明度系数 = 0.70 + 0.50 × (h − h_min)/(h_max − h_min)（现扫全图高度域 · Gouraud 插值） | 新定 |
+| 背景 | 无地形处 alpha = 0（透明） | 新定 |
+| 逐格 | 每格两三角形（p00,p10,p11 / p00,p11,p01）· 1/z 深度缓冲 | —— |
+| debug 五层 | 地形网格（黄 · 抬 0.1 m）· 阻挡格（紫 · α 0.55 · 整格全阻挡合并）· 半径盘（蓝 · α 0.55）· 高度柱（米黄 · α 0.55 · 1 px 线）· 点击盒（红）——几何 / 常量同 `EDG_Debug_Shapes`；逐实例层只对 deco 实例；装饰物实例不画 | 同 GUI debug |
+| PNG | 8 bit RGBA · 无隔行 · 过滤 0 · zlib（BCL `ZLibStream`）· `ED_Png_Writer` / `ED_Png_Reader` | 新定 |
+
+### 15.3 命名（已确认 2026-12-25）
+
+| 面 | 名 | 归属 |
+|:--|:--|:--|
+| CLI 命令 | `map-render` | Cli |
+| 渲染器 | `ED_Map_Renderer`（`Render(map, entity_set?, deco_set?, camera, width, height, debug, assets_dir, io, out rgba, out error)` → `ED_Render_Result`） | Core |
+| 结果码 | `ED_Render_Result`（`Render_OK` / `Render_Rejected` / `Render_Write_Failed`） | Core |
+| PNG 写 / 读 | `ED_Png_Writer`（`Encode` / `Write`）· `ED_Png_Reader`（`Read`） | Core |
+| 地形基色 | `ED_Terrain_Color`（`Build` / `Try_Get` / `Missing_Count`） | Core |
+| debug 色 | `ED_Render_Colors`（`Block` / `Terrain_Grid` / `Radius` / `Height` / `Pick`） | Core |
+| 图集定位 | `ED_Data_Locator.Find_Terrain_Assets_Dir(io)` | Core |
+
+### 15.4 判据（`ED_Map_Renderer_Tests` · `ED_Png_Tests`）
+
+- PNG 往返：`ED_Png_Writer.Encode` → `ED_Png_Reader.Read` 宽高 / 像素逐字节一致；非法尺寸即拒
+- 地形色可辨：左半 grass 右半 rock 两种地形色像素同时出现；平地不透明像素 = 地形色 × 0.70
+- 高度可辨：平地明色种数 1 · 斜坡（0..200000）> 1
+- debug：开 debug 出现紫色阻挡格像素且与关 debug 有差异
+- 透明背景：无地形处 alpha 0

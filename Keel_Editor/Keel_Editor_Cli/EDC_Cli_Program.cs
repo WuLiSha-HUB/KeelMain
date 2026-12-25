@@ -26,6 +26,7 @@ namespace Keel_Editor_Cli
                 Console.WriteLine("      move <实例序号> <x> <y> <z> [数据目录]");
                 Console.WriteLine("      map-set <层> <x> <y> <值> [数据目录]（层取 pass | terrain | height）");
                 Console.WriteLine("      map-brush <层> <笔刷类型> <x> <y> <值> [数据目录]（层同上 · 类型 point / circle_1..8 / rect_3_3..7_7）");
+                Console.WriteLine("      map-render <焦点X> <焦点Y> <距离> <偏航> <俯仰> <宽> <高> <输出路径> [debug] [数据目录]");
                 return 0;
             }
             string command = args[0];
@@ -69,6 +70,10 @@ namespace Keel_Editor_Cli
             {
                 return Run_Map_Brush(args);
             }
+            if (string.Equals(command, "map-render", StringComparison.Ordinal) == true)
+            {
+                return Run_Map_Render(args);
+            }
             if (string.Equals(command, "migrate-deco", StringComparison.Ordinal) == true)
             {
                 return Run_Migrate(args);
@@ -77,6 +82,103 @@ namespace Keel_Editor_Cli
             return 2;
         }
 
+        /// <summary>
+        /// CLI 地形渲染（K99）——相机四参 → 地形 PNG（只画地形 · debug 开则叠加 debug 五层线框）。
+        /// 参数：map-render &lt;焦点X&gt; &lt;焦点Y&gt; &lt;距离&gt; &lt;偏航&gt; &lt;俯仰&gt; &lt;宽&gt; &lt;高&gt; &lt;输出路径&gt; [debug] [数据目录]。
+        /// </summary>
+        /// <param name="args">命令与参数。</param>
+        /// <returns>退出码——0 成功；1 未就绪 / 渲染失败 / 写盘失败；2 参数错。</returns>
+        private static int Run_Map_Render(string[] args)
+        {
+            if (args.Length < 9)
+            {
+                Console.Error.WriteLine("参数不足 ｜ map-render <焦点X> <焦点Y> <距离> <偏航> <俯仰> <宽> <高> <输出路径> [debug] [数据目录]");
+                return 2;
+            }
+            int focus_x = 0;
+            int focus_y = 0;
+            int distance = 0;
+            int yaw = 0;
+            int pitch = 0;
+            int width = 0;
+            int height = 0;
+            if (Try_Parse_Int(args[1], out focus_x) == false || Try_Parse_Int(args[2], out focus_y) == false
+                || Try_Parse_Int(args[3], out distance) == false || Try_Parse_Int(args[4], out yaw) == false
+                || Try_Parse_Int(args[5], out pitch) == false || Try_Parse_Int(args[6], out width) == false
+                || Try_Parse_Int(args[7], out height) == false)
+            {
+                Console.Error.WriteLine("参数须为整数 ｜ map-render <焦点X> <焦点Y> <距离> <偏航> <俯仰> <宽> <高> <输出路径> [debug] [数据目录]");
+                return 2;
+            }
+            string output_path = args[8];
+            bool debug = false;
+            string? data_dir = null;
+            int cursor = 9;
+            if (cursor < args.Length && string.Equals(args[cursor], "debug", StringComparison.Ordinal) == true)
+            {
+                debug = true;
+                cursor = cursor + 1;
+            }
+            if (cursor < args.Length)
+            {
+                data_dir = args[cursor];
+                cursor = cursor + 1;
+            }
+            if (cursor < args.Length)
+            {
+                Console.Error.WriteLine("参数过多 ｜ 多余 " + (args.Length - cursor)
+                    + " 项 ｜ map-render <焦点X> <焦点Y> <距离> <偏航> <俯仰> <宽> <高> <输出路径> [debug] [数据目录]");
+                return 2;
+            }
+            ED_Workspace workspace = Load_Workspace(data_dir);
+            if (workspace.Loaded == false)
+            {
+                Console.Error.WriteLine("地图渲染失败 ｜ 数据未就绪 ｜ " + workspace.Last_Error);
+                return 1;
+            }
+            ED_Camera_State camera = new ED_Camera_State();
+            camera.Focus_X = focus_x;
+            camera.Focus_Y = focus_y;
+            camera.Distance = distance;
+            camera.Yaw = yaw;
+            camera.Pitch = pitch;
+            ED_Camera_State.Clamp(ref camera);
+            KRT_File_IO io = new KRT_File_IO();
+            string? assets_dir = ED_Data_Locator.Find_Terrain_Assets_Dir(io);
+            string assets = string.Empty;
+            if (assets_dir != null)
+            {
+                assets = assets_dir;
+            }
+            byte[] rgba = new byte[0];
+            string error = string.Empty;
+            ED_Render_Result result = ED_Map_Renderer.Render(workspace.Runtime.Map, workspace.Runtime.Entity_Set,
+                workspace.Runtime.Deco_Set, camera, width, height, debug, assets, io, out rgba, out error);
+            if (result != ED_Render_Result.Render_OK)
+            {
+                Console.Error.WriteLine("地图渲染失败 ｜ " + error);
+                return 1;
+            }
+            if (error.Length > 0)
+            {
+                Console.Error.WriteLine("地图渲染告警 ｜ " + error);
+            }
+            if (ED_Png_Writer.Write(output_path, width, height, rgba, io, out error) == false)
+            {
+                Console.Error.WriteLine("地图渲染写盘失败 ｜ " + error);
+                return 1;
+            }
+            string debug_text = "关";
+            if (debug == true)
+            {
+                debug_text = "五层";
+            }
+            Console.WriteLine("map_render ｜ 尺寸 " + width + "×" + height
+                + " ｜ 焦点 " + camera.Focus_X + "," + camera.Focus_Y
+                + " ｜ 距离 " + camera.Distance + " ｜ 偏航 " + camera.Yaw + " ｜ 俯仰 " + camera.Pitch
+                + " ｜ debug " + debug_text + " ｜ 输出 " + output_path + " ｜ RGBA " + rgba.LongLength + " B");
+            return 0;
+        }
         /// <summary>
         /// 迁移 deco 类型表到统一实体数据集——覆盖写两个文件（一次性操作）。
         /// </summary>

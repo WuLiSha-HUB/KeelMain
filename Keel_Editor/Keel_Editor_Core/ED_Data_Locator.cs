@@ -122,5 +122,31 @@ namespace Keel_Editor_Core
             }
             return null;
         }
+
+        /// <summary>
+        /// 查找地形图集目录——仓库根的 `Keel_Editor/Keel_Editor/Assets/Terrain`（CLI 地形渲染 K99 读地形色用）。
+        /// 以数据目录为锚（数据目录的同级即仓库根）。
+        /// </summary>
+        /// <param name="io">文件 IO 服务。</param>
+        /// <returns>目录绝对路径；未找到为 null。</returns>
+        public static string? Find_Terrain_Assets_Dir(I_File_IO io)
+        {
+            string? data_dir = Find_Data_Dir(io);
+            if (data_dir == null)
+            {
+                return null;
+            }
+            string? root = Path.GetDirectoryName(data_dir);
+            if (root == null)
+            {
+                return null;
+            }
+            string candidate = Path.Combine(root, "Keel_Editor", "Keel_Editor", "Assets", "Terrain");
+            if (io.Directory_Exists(candidate) == true)
+            {
+                return candidate;
+            }
+            return null;
+        }
     }
 }
