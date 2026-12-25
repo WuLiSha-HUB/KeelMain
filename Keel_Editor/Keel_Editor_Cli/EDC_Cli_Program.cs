@@ -6,7 +6,7 @@ namespace Keel_Editor_Cli
 {
     /// <summary>编辑器命令行入口——Agent 面薄壳，零 UI、零 Godot、零业务逻辑。
     /// 基本命令：`load`（装载三包出摘要）· `list`（按类别列类型）· `dump`（导出实体数据集标准格式全文）· `check`（十三条校验 + 内核调用门禁）。
-    /// 编辑命令：`save` · `place` / `remove` / `move`（装饰物）· `map-set`（地图原子笔，三写面 · K125）· `map-brush`（笔刷落笔，三层 · K129）。
+    /// 编辑命令：`save` · `place` / `remove` / `move`（装饰物）· `map-set`（地图原子笔，三写面 · K125）· `map-brush`（笔刷落笔，三层 · K129）· `map-op`（行为封装 · K135）。
     /// 另有 `migrate-deco`（一次性迁移工具）。</summary>
     public static class EDC_Cli_Program
     {
@@ -26,6 +26,7 @@ namespace Keel_Editor_Cli
                 Console.WriteLine("      move <实例序号> <x> <y> <z> [数据目录]");
                 Console.WriteLine("      map-set <层> <x> <y> <值> [数据目录]（层取 pass | terrain | height）");
                 Console.WriteLine("      map-brush <层> <笔刷类型> <x> <y> <值> [数据目录]（层同上 · 类型 point / circle_1..8 / rect_3_3..7_7）");
+                Console.WriteLine("      map-op <行为名> <层> <笔刷类型> <x> <y> [数据目录]（行为名 flatten · 层同上 · 笔刷类型同上）");
                 Console.WriteLine("      map-render <焦点X> <焦点Y> <距离> <偏航> <俯仰> <宽> <高> <输出路径> [debug] [数据目录]");
                 return 0;
             }
@@ -69,6 +70,10 @@ namespace Keel_Editor_Cli
             if (string.Equals(command, "map-brush", StringComparison.Ordinal) == true)
             {
                 return Run_Map_Brush(args);
+            }
+            if (string.Equals(command, "map-op", StringComparison.Ordinal) == true)
+            {
+                return Run_Map_Op(args);
             }
             if (string.Equals(command, "map-render", StringComparison.Ordinal) == true)
             {
@@ -612,6 +617,76 @@ namespace Keel_Editor_Cli
             }
             Console.WriteLine("地图已写入 ｜ 层 " + args[1] + " ｜ 笔刷 " + args[2] + " ｜ 中心 (" + x + "," + y + ") ｜ 点 " + written
                 + " ｜ 值 " + value + " ｜ 拒绝 " + model.Reject_Count + " ｜ 钳制 " + model.Clamp_Count + " ｜ " + summary);
+            return 0;
+        }
+        /// <summary>
+        /// 行为封装——按行为名取实现（`ED_Map_Op_Registry.Get`）→ 套笔刷采样集 → 写回落盘 → 重装回读（K135）。
+        /// 参数：map-op &lt;行为名&gt; &lt;层&gt; &lt;笔刷类型&gt; &lt;x&gt; &lt;y&gt; [数据目录]。
+        /// </summary>
+        /// <param name="args">命令与参数。</param>
+        /// <returns>退出码——0 成功；1 行为拒绝或落盘失败；2 参数错。</returns>
+        private static int Run_Map_Op(string[] args)
+        {
+            if (args.Length < 6)
+            {
+                Console.Error.WriteLine("用法：map-op <行为名> <层> <笔刷类型> <x> <y> [数据目录]（行为名取 flatten · 层取 pass | terrain | height · 笔刷类型键取 point / circle_1..8 / rect_3_3..7_7）");
+                return 2;
+            }
+            int x;
+            int y;
+            if (Try_Parse_Int(args[4], out x) == false || Try_Parse_Int(args[5], out y) == false)
+            {
+                Console.Error.WriteLine("参数须为整数：map-op <行为名> <层> <笔刷类型> <x> <y> [数据目录]");
+                return 2;
+            }
+            ED_Map_Layer layer;
+            if (Try_Parse_Layer(args[2], out layer) == false)
+            {
+                Console.Error.WriteLine("未知层：" + args[2] + "（层取 pass | terrain | height）");
+                return 2;
+            }
+            ED_Map_Brush_Type brush_type;
+            if (Try_Parse_Brush_Type(args[3], out brush_type) == false)
+            {
+                Console.Error.WriteLine("未知笔刷类型：" + args[3] + "（取 point / circle_1..8 / rect_3_3..7_7）");
+                return 2;
+            }
+            ED_Map_Op? op = ED_Map_Op_Registry.Get(args[1]);
+            if (op == null)
+            {
+                Console.Error.WriteLine("未知行为：" + args[1] + "（取 flatten）");
+                return 2;
+            }
+            ED_Workspace workspace = Load_Workspace(args.Length >= 7 ? args[6] : null);
+            if (workspace.Loaded == false)
+            {
+                Console.Error.WriteLine("装载未就绪：" + workspace.Last_Error);
+                return 1;
+            }
+            ED_Map_Edit_Model model = ED_Map_Edit_Model.From(workspace.Runtime.Map);
+            ED_Map_Op_Args op_args = new ED_Map_Op_Args();
+            op_args.Layer = layer;
+            op_args.Brush_Type = brush_type;
+            op_args.Center_X = x;
+            op_args.Center_Y = y;
+            op_args.Value = 0;
+            ED_Map_Edit_Result applied = op.Apply(model, op_args);
+            if (applied != ED_Map_Edit_Result.Edit_OK)
+            {
+                Console.Error.WriteLine("map-op 拒绝 ｜ 行为 " + args[1] + " ｜ 层 " + args[2] + " ｜ 中心 (" + x + "," + y + ")");
+                return 1;
+            }
+            string path = Data_Path(workspace, ED_Data_Locator.Map_File_Name);
+            string summary;
+            string error;
+            ED_Map_Edit_Result saved = ED_Map_Writer.Write(model, path, workspace.Runtime.File_IO, out summary, out error);
+            if (saved != ED_Map_Edit_Result.Save_OK)
+            {
+                Console.Error.WriteLine("map-op 落盘失败 ｜ " + error);
+                return 1;
+            }
+            Console.WriteLine("地图已写入 ｜ 行为 " + args[1] + " ｜ 层 " + args[2] + " ｜ 笔刷 " + args[3] + " ｜ 中心 (" + x + "," + y + ")"
+                + " ｜ 拒绝 " + model.Reject_Count + " ｜ 钳制 " + model.Clamp_Count + " ｜ " + summary);
             return 0;
         }
         /// <summary>

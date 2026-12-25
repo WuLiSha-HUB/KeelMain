@@ -5,7 +5,7 @@
 | `publish-console.ps1` | 发布 Keel_Console 到 `public/console`（Release，每次清空重发） |
 | `run-editor-smoke.ps1` | 编辑器双入口冒烟（CLI + Godot 两条路径逐条断言，全绿退 0） |
 | `run-editor-e2-check.ps1` | 编辑器 E2 验收判据实跑（K81——往返 / 坏包不落盘 / 整除 / check 全绿） |
-| `run-editor-e4-check.ps1` | 编辑器 E4 地形编辑验收判据实跑（K125 阶段 2 `map-set` · K130 阶段 3 `map-brush` 采样边界 + 负例） |
+| `run-editor-e4-check.ps1` | 编辑器 E4 地形编辑验收判据实跑（K125 阶段 2 `map-set` · K130 阶段 3 `map-brush` 采样边界 + 负例 · K136 阶段 4 `map-op` 平整化 + 负例） |
 | `run-asset-import.ps1` | 资产导入（Godot `--import`）+ `Assets/Props` 下 GLB 导入产物核对（K151） |
 
 ## publish-console.ps1
@@ -40,6 +40,7 @@ pwsh tools/run-editor-e4-check.ps1 -Configuration Debug
 E4 地形编辑阶段 2 判据实跑（K125）——先 `dotnet build Keel_Editor.sln`，再在系统临时目录的副本上跑 CLI `map-set` 的六条判据（往返一致 · 邻槽位不动 · 文件长度不变 · 采样集确定性 · 越界拒绝出声计数 · 一次调用一次落盘），并断言退出码（0 / 1 / 2）与回执数字（拒绝 / 钳制）。仓库 `Data/` 只读不写入；工作副本 `$env:TEMP\keel_e4_<时间戳>` 跑完保留。全绿退 0、任一红退 1。GUI 面一笔落盘由 `run-editor-smoke.ps1` 的 `editor_smoke_brush_apply` 段承担（同一写面）。
 阶段 3（K130）在 `stage3` 新副本上跑 CLI `map-brush` 的采样边界 + 负例（采样同集 13 点逐点对照 · 确定性 · 贴角出界跳过 6 点 · 三层最大下标合法边界 · 拒绝面五项 · 比对器内建负例），摘要行 `editor_e4_stage3`。
 负例转红实跑（本轮记录）：`ED_Map_Brush.Get_Points` 圆形判 `>` 改 `>=` → 4 条 FAIL + exit 1 → 复原后全绿。
+阶段 4（K136）在 `stage4` 新副本上跑 CLI `map-op` 的平整化 + 负例（造高度差 5000 → `flatten height circle_1` → 圈内 5 点 == 锚点 · 圈外不动 · 长度不变 · 回执字段 · 确定性 · 一次一落盘 · 拒绝面 2 · 参数错 4），摘要行 `editor_e4_stage4`。负例转红实跑：`Op_Flatten.Apply` 锚点改 0 → 平整化 FAIL（不符 5）+ exit 1 → 复原后全绿。
 
 ## run-asset-import.ps1
 

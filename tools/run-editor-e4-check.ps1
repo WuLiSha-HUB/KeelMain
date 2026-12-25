@@ -1,4 +1,4 @@
-﻿# run-editor-e4-check.ps1 — 编辑器 E4 地形编辑验收判据实跑（阶段 2 · K125 · 阶段 3 · K130）
+﻿# run-editor-e4-check.ps1 — 编辑器 E4 地形编辑验收判据实跑（阶段 2 · K125 · 阶段 3 · K130 · 阶段 4 · K136）
 #
 # 用法（任意目录）：
 #   pwsh tools/run-editor-e4-check.ps1 [-Configuration Debug]
@@ -19,6 +19,12 @@
 #   出界跳过 —— 贴角 circle_2 (0,0) → 6 点（展开出图不计数不报错）
 #   合法边界 —— terrain 角 (Size_X-1, Size_Y-1) rect_3_3 → 4 点 · pass 最大子格 point → 1 点 · height 角顶点 (Size_X, Size_Y) circle_1 → 3 点
 #   拒绝面 —— 中心图外 / 顶点图外 / 值域外全拒 各退 1 出声且哈希不变 · 未知笔刷类型 / 参数不足退 2
+#
+# 阶段 4（K136）· CLI `map-op` 平整化 + 负例（在 `stage4` 新副本上跑）：
+#   平整化 —— 造高度差（map-set height 中心 5000）→ map-op flatten height circle_1 → 圈内 5 点 == 锚点 5000 · 圈外不动 · 长度不变
+#   确定性 —— 同命令两次字节相同
+#   一次一落盘 —— 换中心造差后 flatten → 字节变化
+#   拒绝面 —— 层非 height / 中心图外 各退 1 出声且哈希不变 · 未知行为 / 未知层 / 未知笔刷类型 / 参数不足 退 2
 #
 # GUI 侧一笔落盘由 `--editor-smoke` 的 `editor_smoke_brush_apply` 段承担（同一写面 · 同源）——
 # 本脚本只跑 CLI 面；GUI 面 → tools/run-editor-smoke.ps1。阶段 3 的「同一笔 GUI 与 CLI 同集」由两侧共用
@@ -567,6 +573,128 @@ else {
     Ok "比对器负例：改 1 字节 → 检出 1 处"
 }
 
+# ==== 阶段 4 · 行为封装（K135 / K136）平整化 + 负例 ====
+$work4 = Join-Path $work_root "stage4"
+Copy_Data $work4
+$map4_file = Join-Path $work4 "map_base.bin"
+$m4_0 = Read_Map_Layout $map4_file
+$s4x = $m4_0.Size_X
+$s4y = $m4_0.Size_Y
+$len4 = $m4_0.Bytes.Length
+$c4x = [int]($s4x / 2)
+$c4y = [int]($s4y / 2)
+$anchor4 = 5000
+
+# ---- 造高度差：中心点 5000，邻点 0 ----
+$set4 = Invoke_Cli $work4 @("map-set", "height", $c4x.ToString(), $c4y.ToString(), $anchor4.ToString())
+if ($set4.Code -ne 0) {
+    Fail "阶段 4 造高度差失败（map-set height 退 $($set4.Code)）｜ $($set4.Text)"
+}
+$m4_1 = Read_Map_Layout $map4_file
+
+# ---- 平整化 · 圈内 5 点 == 锚点 · 圈外不动 · 长度不变 ----
+$op4 = Invoke_Cli $work4 @("map-op", "flatten", "height", "circle_1", $c4x.ToString(), $c4y.ToString())
+$m4_2 = Read_Map_Layout $map4_file
+$flat_bad = 0
+$flat_in = 0
+for ($dy = -2; $dy -le 2; $dy = $dy + 1) {
+    for ($dx = -2; $dx -le 2; $dx = $dx + 1) {
+        $cur = Get_Height_Value $m4_2 ($c4x + $dx) ($c4y + $dy)
+        $old = Get_Height_Value $m4_1 ($c4x + $dx) ($c4y + $dy)
+        if (($dx * $dx + $dy * $dy) -le 1) {
+            $flat_in = $flat_in + 1
+            if ($cur -ne $anchor4) { $flat_bad = $flat_bad + 1 }
+        }
+        elseif ($cur -ne $old) { $flat_bad = $flat_bad + 1 }
+    }
+}
+if ($op4.Code -ne 0 -or $flat_in -ne 5 -or $flat_bad -ne 0 -or $m4_2.Bytes.Length -ne $len4) {
+    Fail "平整化不符 ｜ 退 $($op4.Code) ｜ 圈内 $flat_in（期望 5）｜ 不符 $flat_bad ｜ 长度 $($m4_2.Bytes.Length)（期望 $len4）｜ $($op4.Text)"
+}
+else {
+    Ok "平整化 ｜ 圈内 5 点 == 锚点 $anchor4 ｜ 圈外不动 ｜ 长度不变"
+}
+if ($op4.Text.Contains("行为 flatten") -eq $false -or $op4.Text.Contains("拒绝 0") -eq $false) {
+    Fail "map-op 回执缺字段 ｜ $($op4.Text)"
+}
+else {
+    Ok "map-op 回执 ｜ 行为 / 层 / 笔刷 / 中心 / 拒绝 / 钳制 齐备"
+}
+
+# ---- 确定性 · 同命令两次字节相同 ----
+$h4_a = Get_File_Hash $map4_file
+$op4_repeat = Invoke_Cli $work4 @("map-op", "flatten", "height", "circle_1", $c4x.ToString(), $c4y.ToString())
+$h4_b = Get_File_Hash $map4_file
+if ($op4_repeat.Code -ne 0 -or $h4_a -ne $h4_b) {
+    Fail "map-op 同命令两次字节不同（退 $($op4_repeat.Code)）"
+}
+else {
+    Ok "map-op 确定性 ｜ 同命令同哈希"
+}
+
+# ---- 一次调用一次落盘 · 换中心造差后 flatten → 字节变化 ----
+$c4b_x = $c4x + 10
+$c4b_y = $c4y + 10
+$null = Invoke_Cli $work4 @("map-set", "height", $c4b_x.ToString(), $c4b_y.ToString(), "3000")
+$h4_c = Get_File_Hash $map4_file
+$op4_b = Invoke_Cli $work4 @("map-op", "flatten", "height", "circle_1", $c4b_x.ToString(), $c4b_y.ToString())
+$h4_d = Get_File_Hash $map4_file
+if ($op4_b.Code -ne 0 -or $h4_c -eq $h4_d) {
+    Fail "map-op 一次调用未落盘（退 $($op4_b.Code) ｜ 哈希 $h4_c → $h4_d）"
+}
+else {
+    Ok "map-op 一次调用一次落盘 ｜ 字节变化"
+}
+
+# ---- 拒绝面 · 层非 height / 中心图外 退 1 出声且哈希不变 ----
+$h4_rej = Get_File_Hash $map4_file
+$op4_layer = Invoke_Cli $work4 @("map-op", "flatten", "terrain", "circle_1", $c4x.ToString(), $c4y.ToString())
+$h4_rej2 = Get_File_Hash $map4_file
+if ($op4_layer.Code -ne 1 -or $op4_layer.Text.Contains("拒绝") -eq $false -or $h4_rej -ne $h4_rej2) {
+    Fail "层非 height 未拒：退 $($op4_layer.Code) ｜ $($op4_layer.Text)"
+}
+else {
+    Ok "层非 height 拒绝 ｜ 退 1 ｜ 出声 ｜ 哈希不变"
+}
+$op4_out = Invoke_Cli $work4 @("map-op", "flatten", "height", "circle_1", ($s4x + 1).ToString(), "0")
+$h4_rej3 = Get_File_Hash $map4_file
+if ($op4_out.Code -ne 1 -or $op4_out.Text.Contains("拒绝") -eq $false -or $h4_rej -ne $h4_rej3) {
+    Fail "中心图外未拒：退 $($op4_out.Code) ｜ $($op4_out.Text)"
+}
+else {
+    Ok "中心图外拒绝 ｜ 退 1 ｜ 出声 ｜ 哈希不变"
+}
+
+# ---- 参数错面 · 未知行为 / 未知层 / 未知笔刷类型 / 参数不足 退 2 ----
+$op4_name = Invoke_Cli $work4 @("map-op", "nope", "height", "circle_1", "10", "10")
+if ($op4_name.Code -ne 2) {
+    Fail "未知行为退出码 $($op4_name.Code)（期望 2）"
+}
+else {
+    Ok "未知行为退 2"
+}
+$op4_layer_key = Invoke_Cli $work4 @("map-op", "flatten", "nope", "circle_1", "10", "10")
+if ($op4_layer_key.Code -ne 2) {
+    Fail "未知层退出码 $($op4_layer_key.Code)（期望 2）"
+}
+else {
+    Ok "未知层退 2"
+}
+$op4_brush = Invoke_Cli $work4 @("map-op", "flatten", "height", "circle_9", "10", "10")
+if ($op4_brush.Code -ne 2) {
+    Fail "未知笔刷类型退出码 $($op4_brush.Code)（期望 2）"
+}
+else {
+    Ok "未知笔刷类型退 2"
+}
+$op4_short = Invoke_Cli $work4 @("map-op", "flatten", "height", "circle_1", "10")
+if ($op4_short.Code -ne 2) {
+    Fail "map-op 参数不足退出码 $($op4_short.Code)（期望 2）"
+}
+else {
+    Ok "map-op 参数不足退 2"
+}
+
 # ---- 汇总 ----
 $verdict = "PASS"
 if ($failures.Count -gt 0) {
@@ -577,6 +705,7 @@ if ($failures.Count -gt 0) {
 }
 Write-Output "editor_e4_stage2 ｜ 往返 3 ｜ 邻槽 3 ｜ 长度 ｜ 确定性 ｜ 越界拒绝 2 ｜ 钳制 1 ｜ 一次一落盘 3 ｜ $verdict ｜ 工作副本 $work_root"
 Write-Output "editor_e4_stage3 ｜ 采样同集 13 ｜ 确定性 ｜ 出界跳过 6 ｜ 合法边界 3 ｜ 拒绝 5 ｜ $verdict ｜ 工作副本 $work_root"
+Write-Output "editor_e4_stage4 ｜ 平整化 5 点 ｜ 确定性 ｜ 一次一落盘 ｜ 拒绝 2 ｜ 参数错 4 ｜ $verdict ｜ 工作副本 $work_root"
 
 if ($verdict -eq "PASS") {
     exit 0
