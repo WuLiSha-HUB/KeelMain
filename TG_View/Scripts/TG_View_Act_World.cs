@@ -5,7 +5,8 @@ using Godot;
 namespace TG_View
 {
     /// <summary>
-    /// 3D ACT 画面——把画面帧 #collision.group 段的世界几何画成 ImmediateMesh 线框（零资产）。
+    /// 3D ACT 画面——把画面帧 #collision.group 段的世界几何画成 ImmediateMesh 线框（零资产）；
+    /// 越肩镜头按 #dogs.hero 位置每帧跟随（机位参数为外观层常量 · 不决策）。
     /// 只渲染不决策：组 / 球 / 胶囊全部来自画面帧；千分位定点 ÷1000 折成米；Keel(x,y,z) → Godot(x,z,y)。
     /// </summary>
     public partial class TG_View_Act_World : Node3D
@@ -26,14 +27,44 @@ namespace TG_View
         private const int Wire_Meridian_Count = 8;
 
         /// <summary>
-        /// 相机位置（引擎单位 · 米）——固定机位，后续换越肩。
+        /// 越肩机位：肩胸焦点在角色位置之上的高度（引擎单位 · 米）。
         /// </summary>
-        private static readonly Vector3 Camera_Position = new Vector3(1.0f, 1.6f, 2.6f);
+        private const float Camera_Target_Height = 1.8f;
 
         /// <summary>
-        /// 相机看向的目标点（引擎单位 · 米）。
+        /// 越肩机位：相机到焦点的距离（引擎单位 · 米）。
         /// </summary>
-        private static readonly Vector3 Camera_Target = new Vector3(1.0f, 0.3f, 0.0f);
+        private const float Camera_Distance = 4.8f;
+
+        /// <summary>
+        /// 越肩机位：角色右肩横向偏移（引擎单位 · 米）。
+        /// </summary>
+        private const float Camera_Shoulder_Offset = 0.9f;
+
+        /// <summary>
+        /// 越肩机位：初始俯仰角（弧度 · 负值让相机高于焦点俯视）。
+        /// </summary>
+        private const float Camera_Pitch_Default = -0.04f;
+
+        /// <summary>
+        /// 俯仰角下限（弧度）。
+        /// </summary>
+        private const float Camera_Pitch_Min = -0.55f;
+
+        /// <summary>
+        /// 俯仰角上限（弧度）。
+        /// </summary>
+        private const float Camera_Pitch_Max = 0.25f;
+
+        /// <summary>
+        /// 鼠标灵敏度：水平（弧度 / 像素）。
+        /// </summary>
+        private const float Mouse_Yaw_Sensitivity = 0.008f;
+
+        /// <summary>
+        /// 鼠标灵敏度：垂直（弧度 / 像素）。
+        /// </summary>
+        private const float Mouse_Pitch_Sensitivity = 0.004f;
 
         /// <summary>
         /// 组键 → 线框颜色（玩家冷色 · 攻击亮色 · 靶子暖色）。
@@ -76,6 +107,26 @@ namespace TG_View
         private int _wire_segment_count;
 
         /// <summary>
+        /// 相机水平角（弧度 · 鼠标水平移动驱动 · 进入 3D 画面时复位为 0）。
+        /// </summary>
+        private float _camera_yaw;
+
+        /// <summary>
+        /// 相机俯仰角（弧度 · 鼠标垂直移动驱动 · 钳在上下限内）。
+        /// </summary>
+        private float _camera_pitch = Camera_Pitch_Default;
+
+        /// <summary>
+        /// 角色当前世界位置（引擎坐标 · 米）——鼠标转镜头时按它重摆机位。
+        /// </summary>
+        private Vector3 _hero_position;
+
+        /// <summary>
+        /// 鼠标是否处于镜头捕获态（外观层自持标志，与 Input.MouseMode 同步；headless 下 MouseMode 不可写，故判定不读它）。
+        /// </summary>
+        private bool _mouse_captured;
+
+        /// <summary>
         /// 一个球的世界几何（引擎单位）。
         /// </summary>
         private struct Act_Ball
@@ -103,13 +154,12 @@ namespace TG_View
         }
 
         /// <summary>
-        /// 进入场景树：取节点、备好 ImmediateMesh、摆固定机位。
+        /// 进入场景树：取节点、备好 ImmediateMesh、按角色原点摆越肩机位。
         /// </summary>
         public override void _Ready()
         {
             _camera = GetNode<Camera3D>("ActCamera");
-            _camera.Position = Camera_Position;
-            _camera.LookAt(Camera_Target, Vector3.Up);
+            Update_Camera(Vector3.Zero);
             _wire = GetNode<MeshInstance3D>("ActWire");
             _mesh = new ImmediateMesh();
             _wire.Mesh = _mesh;
@@ -117,12 +167,55 @@ namespace TG_View
         }
 
         /// <summary>
-        /// 切换 3D 画面显隐——显隐由画面帧状态段派生。
+        /// 切换 3D 画面显隐（由画面帧状态段派生）——进入时复位机位并捕获鼠标，离开时释放。
         /// </summary>
         /// <param name="active">true = 显示 3D 画面。</param>
         public void Set_Active(bool active)
         {
+            if (Visible == active)
+            {
+                return;
+            }
             Visible = active;
+            if (active == true)
+            {
+                _camera_yaw = 0.0f;
+                _camera_pitch = Camera_Pitch_Default;
+                Update_Camera(_hero_position);
+                _mouse_captured = true;
+                Input.MouseMode = Input.MouseModeEnum.Captured;
+                return;
+            }
+            _mouse_captured = false;
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        }
+        /// <summary>
+        /// 鼠标输入——捕获态下移动鼠标转镜头（yaw / pitch）；Esc 切换鼠标捕获（释放 / 恢复）。仅 3D 画面可见时生效。
+        /// </summary>
+        /// <param name="event">输入事件。</param>
+        public override void _Input(InputEvent @event)
+        {
+            if (Visible == false)
+            {
+                return;
+            }
+            InputEventMouseMotion? motion = @event as InputEventMouseMotion;
+            if (motion != null)
+            {
+                if (_mouse_captured == true)
+                {
+                    _camera_yaw = _camera_yaw - motion.Relative.X * Mouse_Yaw_Sensitivity;
+                    _camera_pitch = Mathf.Clamp(_camera_pitch - motion.Relative.Y * Mouse_Pitch_Sensitivity, Camera_Pitch_Min, Camera_Pitch_Max);
+                    Update_Camera(_hero_position);
+                }
+                return;
+            }
+            InputEventKey? key = @event as InputEventKey;
+            if (key != null && key.Pressed == true && key.Keycode == Key.Escape)
+            {
+                _mouse_captured = !_mouse_captured;
+                Input.MouseMode = _mouse_captured == true ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
+            }
         }
 
         /// <summary>
@@ -135,13 +228,15 @@ namespace TG_View
         }
 
         /// <summary>
-        /// 按画面帧的 #collision.group 段重画线框——组 / 球 / 胶囊全量重建。
+        /// 按画面帧重画线框并跟镜头——#collision.group 组 / 球 / 胶囊全量重建 · #dogs.hero 位置定越肩机位。
         /// </summary>
         /// <param name="reader">画面帧解析器。</param>
         public void Refresh_World(TG_View_Frame_Reader reader)
         {
             _mesh.ClearSurfaces();
             _wire_segment_count = 0;
+            _hero_position = Read_Hero_Position(reader);
+            Update_Camera(_hero_position);
             Dictionary<int, List<Act_Ball>> balls_by_slot = Parse_Balls(reader);
             Dictionary<int, List<Act_Capsule>> capsules_by_slot = Parse_Capsules(reader);
             string[] group_rows = reader.Get_Rows("collision.group", "组");
@@ -187,6 +282,35 @@ namespace TG_View
                 }
                 _mesh.SurfaceEnd();
             }
+        }
+        /// <summary>
+        /// 按角色位置与 yaw / pitch 摆越肩机位——相机绕肩胸焦点做球面轨道，看向焦点。
+        /// </summary>
+        /// <param name="hero_position">角色世界位置（引擎坐标 · 米）。</param>
+        private void Update_Camera(Vector3 hero_position)
+        {
+            Vector3 focus = new Vector3(hero_position.X, hero_position.Y + Camera_Target_Height, hero_position.Z);
+            float orbit_horizontal = Mathf.Cos(_camera_pitch) * Camera_Distance;
+            float orbit_vertical = -Mathf.Sin(_camera_pitch) * Camera_Distance;
+            Vector3 base_offset = new Vector3(-orbit_horizontal, orbit_vertical, Camera_Shoulder_Offset);
+            _camera.Position = focus + base_offset.Rotated(Vector3.Up, _camera_yaw);
+            _camera.LookAt(focus, Vector3.Up);
+        }
+        /// <summary>
+        /// 读画面帧里的角色位置——#dogs.hero 段的 位置X / 位置Y / 位置Z（千分位定点）。
+        /// </summary>
+        /// <param name="reader">画面帧解析器。</param>
+        /// <returns>角色世界位置（引擎坐标 · 米）。</returns>
+        private static Vector3 Read_Hero_Position(TG_View_Frame_Reader reader)
+        {
+            if (reader.Has_Section("dogs.hero") == false)
+            {
+                return Vector3.Zero;
+            }
+            long x = reader.Get_Int("dogs.hero", "位置X");
+            long y = reader.Get_Int("dogs.hero", "位置Y");
+            long z = reader.Get_Int("dogs.hero", "位置Z");
+            return To_Engine(x, y, z);
         }
 
         /// <summary>

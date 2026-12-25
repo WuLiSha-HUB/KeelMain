@@ -31,6 +31,11 @@ namespace TG_View
         private TG_View_Act_World _act_world = null!;
 
         /// <summary>
+        /// 3D 画面相机节点——冒烟读数（越肩机位）用。
+        /// </summary>
+        private Camera3D _act_camera = null!;
+
+        /// <summary>
         /// 退出按钮（常驻右下）。
         /// </summary>
         private Button _quit_button = null!;
@@ -169,6 +174,11 @@ namespace TG_View
         /// 冒烟：重入后再次攻击开始是否已投递。
         /// </summary>
         private bool _smoke_attack2_sent;
+
+        /// <summary>
+        /// 冒烟：鼠标转镜头是否已注入。
+        /// </summary>
+        private bool _smoke_mouse_sent;
 
         /// <summary>
         /// 冒烟：退出意图是否已投递。
@@ -317,6 +327,17 @@ namespace TG_View
                 _smoke_attack2_sent = true;
                 _session.Stash_Intent(TG_Intent.Attack_Start);
             }
+            if (_pushed_frame_count >= 640 && _pushed_frame_count < 660)
+            {
+                _session.Stash_Axis(0, 1000);
+            }
+            if (_pushed_frame_count >= 700 && _smoke_mouse_sent == false)
+            {
+                _smoke_mouse_sent = true;
+                InputEventMouseMotion motion = new InputEventMouseMotion();
+                motion.Relative = new Vector2(125.0f, 0.0f);
+                Input.ParseInputEvent(motion);
+            }
             if (_pushed_frame_count >= 830 && _smoke_quit_sent == false)
             {
                 _smoke_quit_sent = true;
@@ -397,6 +418,7 @@ namespace TG_View
             _frame_label = GetNode<Label>("FrameLabel");
             _backdrop = GetNode<ColorRect>("Backdrop");
             _act_world = GetNode<TG_View_Act_World>("ActWorld");
+            _act_camera = GetNode<Camera3D>("ActWorld/ActCamera");
 
             _quit_button = GetNode<Button>("Btn_Quit");
             _quit_button.Pressed += On_Quit_Pressed;
@@ -444,6 +466,8 @@ namespace TG_View
                     + " hit=" + reader.Get_Int("state.3d_act", "命中数").ToString()
                     + " hp=" + reader.Get_Int("state.3d_act", "靶生命").ToString()
                     + " posx=" + reader.Get_Int("dogs.hero", "位置X").ToString()
+                    + " camx=" + Mathf.RoundToInt(_act_camera.Position.X * 1000.0f).ToString()
+                    + " camz=" + Mathf.RoundToInt(_act_camera.Position.Z * 1000.0f).ToString()
                     + " c3d=" + reader.Get_Int("collision.group", "组数").ToString()
                     + " wire=" + _act_world.Get_Wire_Segment_Count().ToString()
                     + " enter=" + _enter_act_button.IsVisibleInTree().ToString();

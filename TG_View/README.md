@@ -12,7 +12,7 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 |:--|:--|:--|
 | 入口脚本 | `TG_View_Main` | `_Ready` 开门面 → `_Process` 推进逻辑、刷新界面、判退出（退出请求由画面帧 `cats.cmd` 段派生）· 按 `state.3d_act` 切 Backdrop / 3D 画面 |
 | 帧解析 | `TG_View_Frame_Reader` | 画面帧串 → 段落 / 键值；只解析不编排 · `Get_Rows` 行式取值（重复键逐行保留） |
-| 3D 画面 | `TG_View_Act_World` | `#collision.group` 段 → ImmediateMesh 线框（零资产）· 千分位 ÷1000 · Keel(x,y,z)→Godot(x,z,y) · 固定机位 · 组键配色 hero / attack / target |
+| 3D 画面 | `TG_View_Act_World` | `#collision.group` 段 → ImmediateMesh 线框（零资产）· 千分位 ÷1000 · Keel(x,y,z)→Godot(x,z,y) · 越肩跟随镜头（按 `#dogs.hero` 位置 · 相机常量 距离 4.8 / 右肩 0.9 / 焦点高 1.8 / pitch −0.04 · 鼠标转镜头 yaw 0.008 / pitch 0.004 · 俯仰 −0.55..0.25 · 进入捕获鼠标 · Esc 切换捕获 / 释放）· 组键配色 hero / attack / target |
 
 | 资产 | 位置 |
 |:--|:--|
@@ -36,7 +36,7 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 > `--tg-dump` 写出的是**数据区整区文本**（`Kind:Data_Pack`，不含 `#Units` 快照头），写盘经 `TG_Dump` → 运行环境 `I_File_IO`（`KRT_File_IO`），与内核 IO 单点同源；未给路径即无操作。回放侧 stdout 回显受工具上限约束时，以该文件为判据。
 
-冒烟链（2026-12-23 实测）：`main_menu` → `test_list`（15）→ `main_menu`（30）→ `modal.info scroll=0..7`（45 起每 39 帧一档）→ `test_list`（380）→ `state.3d_act`（395）→ hero `idle` → `attack`（410）→ `hit=1 hp=2`（412，攻击胶囊撞靶，只中一次）→ `idle`（430）→ `move`（450 起轴每帧重申 20 帧 · posx 80→1600）→ `idle`（471）→ Back_Main（500：销毁四单元 → 501 退出步 → 502 `main_menu`）→ `test_list`（530）→ `state.3d_act` 重入（545）→ `idle`（547，hit=0 hp=3 块重建）→ `attack`（580）→ `hit=1 hp=2`（582）→ `idle`（600）→ `quit_by_view`（831，退出意图经画面帧回传），退出码 0。冒烟 key 含 `wire=`（线框线段数：组数 2 → 152 · 组数 3 → 256 · 无组 0）与 `enter=`（列表页 `Btn_Enter_Act` 在树可见 · 仅 test_list 段 True）。
+冒烟链（2026-12-23 实测）：`main_menu` → `test_list`（15）→ `main_menu`（30）→ `modal.info scroll=0..7`（45 起每 39 帧一档）→ `test_list`（380）→ `state.3d_act`（395）→ hero `idle` → `attack`（410）→ `hit=1 hp=2`（412，攻击胶囊撞靶，只中一次）→ `idle`（430）→ `move`（450 起轴每帧重申 20 帧 · posx 80→1600）→ `idle`（471）→ Back_Main（500：销毁四单元 → 501 退出步 → 502 `main_menu`）→ `test_list`（530）→ `state.3d_act` 重入（545）→ `idle`（547，hit=0 hp=3 块重建）→ `attack`（580）→ `hit=1 hp=2`（582）→ `idle`（600）→ `move`（640 起第二轴每帧重申 20 帧 · `camz` 900→2500）→ `idle`（661）→ `quit_by_view`（831，退出意图经画面帧回传），退出码 0。冒烟 key 含 `wire=`（线框线段数：组数 2 → 152 · 组数 3 → 256 · 无组 0）· `enter=`（列表页 `Btn_Enter_Act` 在树可见 · 仅 test_list 段 True）· `camx=` / `camz=`（越肩相机位置千分位：`camx = posx − 4796` · `camz = 位置Y + 900`）· 帧 700 注入鼠标横移（`Input.ParseInputEvent`）→ 相机按 yaw 偏转（window 实测 `camx −3349 / camz −2030`）。
 
 ## 工程入口
 

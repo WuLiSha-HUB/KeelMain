@@ -148,11 +148,11 @@ namespace TG_Game
             }
             Frame_Row row = span.Row;
             int axis_x = row.Axis[0];
-            int axis_z = row.Axis[1];
-            bool moving = axis_x != 0 || axis_z != 0;
+            int axis_y = row.Axis[1];
+            bool moving = axis_x != 0 || axis_y != 0;
             if (moving == true)
             {
-                Move_Hero(span, axis_x, axis_z);
+                Move_Hero(span, axis_x, axis_y);
             }
             int state = _fsm.Get_State(_slot);
             if (state == TG_Act_Hero_Machine.State_Attack)
@@ -194,7 +194,7 @@ namespace TG_Game
         }
 
         /// <summary>
-        /// 画面片段——报当前状态名与驻留帧数（由状态机读得）。
+        /// 画面片段——报当前状态名、驻留帧数（由状态机读得）与世界位置（位置X / 位置Y / 位置Z）。
         /// </summary>
         /// <returns>View 串。</returns>
         public override string Get_View()
@@ -208,6 +208,7 @@ namespace TG_Game
             return "#dogs.hero\n状态:" + TG_Act_Hero_Machine.Get_State_Name(state)
                 + "\n驻留帧数:" + _fsm.Get_State_Frame(_slot).ToString()
                 + "\n位置X:" + pos[0].ToString()
+                + "\n位置Y:" + pos[1].ToString()
                 + "\n位置Z:" + pos[2].ToString() + "\n";
         }
 
@@ -308,12 +309,12 @@ namespace TG_Game
         /// </summary>
         /// <param name="span">本帧入参（数据区位置块用）。</param>
         /// <param name="axis_x">X 轴输入（千分位定点）。</param>
-        /// <param name="axis_z">Z 轴输入（千分位定点）。</param>
-        private void Move_Hero(Frame_Span span, int axis_x, int axis_z)
+        /// <param name="axis_y">Y 轴输入（千分位定点）。</param>
+        private void Move_Hero(Frame_Span span, int axis_x, int axis_y)
         {
             Span<long> pos = span.Data.Get_Long(TG_Data_Ids.Block_Act_Hero_Pos);
             pos[0] = pos[0] + (long)axis_x * TG_Act_Scene.Hero_Move_Per_Frame / 1000;
-            pos[2] = pos[2] + (long)axis_z * TG_Act_Scene.Hero_Move_Per_Frame / 1000;
+            pos[1] = pos[1] + (long)axis_y * TG_Act_Scene.Hero_Move_Per_Frame / 1000;
             if (_collision == null)
             {
                 return;
