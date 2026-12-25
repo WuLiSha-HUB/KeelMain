@@ -14,6 +14,10 @@ namespace TG_View
         /// 逻辑门面——逻辑层唯一入口。
         /// </summary>
         private TG_Session _session = null!;
+        /// <summary>
+        /// 轴满值——单位矢量的模（千分位定点）。
+        /// </summary>
+        private const int Axis_Full = 1000;
 
         /// <summary>
         /// 画面帧诊断显示（左下角小字）。
@@ -184,6 +188,86 @@ namespace TG_View
         /// 冒烟：退出意图是否已投递。
         /// </summary>
         private bool _smoke_quit_sent;
+        /// <summary>
+        /// 冒烟：W 键段相态（0 未开始 · 1 已按下 · 2 已松开）。
+        /// </summary>
+        private int _smoke_w_phase;
+        /// <summary>
+        /// 冒烟：W 键段前的位置X。
+        /// </summary>
+        private int _smoke_w_x0;
+        /// <summary>
+        /// 冒烟：W 键段后的位置X。
+        /// </summary>
+        private int _smoke_w_x1;
+        /// <summary>
+        /// 冒烟：W 键段前的位置Y。
+        /// </summary>
+        private int _smoke_w_y0;
+        /// <summary>
+        /// 冒烟：W 键段后的位置Y。
+        /// </summary>
+        private int _smoke_w_y1;
+        /// <summary>
+        /// 冒烟：D 键段相态（0 未开始 · 1 已按下 · 2 已松开）。
+        /// </summary>
+        private int _smoke_d_phase;
+        /// <summary>
+        /// 冒烟：D 键段前的位置Y。
+        /// </summary>
+        private int _smoke_d_y0;
+        /// <summary>
+        /// 冒烟：D 键段后的位置Y。
+        /// </summary>
+        private int _smoke_d_y1;
+        /// <summary>
+        /// 冒烟：相机相对段相态（0 未开始 · 1 已按下 · 2 已松开）。
+        /// </summary>
+        private int _smoke_rel_phase;
+        /// <summary>
+        /// 冒烟：相机相对段前的位置X。
+        /// </summary>
+        private int _smoke_rel_x0;
+        /// <summary>
+        /// 冒烟：相机相对段后的位置X。
+        /// </summary>
+        private int _smoke_rel_x1;
+        /// <summary>
+        /// 冒烟：相机相对段前的位置Y。
+        /// </summary>
+        private int _smoke_rel_y0;
+        /// <summary>
+        /// 冒烟：相机相对段后的位置Y。
+        /// </summary>
+        private int _smoke_rel_y1;
+        /// <summary>
+        /// 冒烟：鼠标左键段相态（0 未开始 · 1 已按下 · 2 已读数 · 3 已松开）。
+        /// </summary>
+        private int _smoke_lmb_phase;
+        /// <summary>
+        /// 冒烟：鼠标左键按下后读到的角色状态名。
+        /// </summary>
+        private string _smoke_lmb_state = string.Empty;
+        /// <summary>
+        /// 冒烟：Q 键段相态（0 未开始 · 1 已按下 · 2 已松开）。
+        /// </summary>
+        private int _smoke_q_phase;
+        /// <summary>
+        /// 冒烟：鼠标右键段相态（0 未开始 · 1 已按下 · 2 已松开）。
+        /// </summary>
+        private int _smoke_rmb_phase;
+        /// <summary>
+        /// 冒烟：攻击态移动段相态（0 未开始 · 1 已按下 · 2 已松开）。
+        /// </summary>
+        private int _smoke_atk_move_phase;
+        /// <summary>
+        /// 冒烟：攻击态移动段前的位置X。
+        /// </summary>
+        private int _smoke_atk_move_x0;
+        /// <summary>
+        /// 冒烟：攻击态移动段后的位置X。
+        /// </summary>
+        private int _smoke_atk_move_x1;
 
         /// <summary>
         /// 最近一次冒烟打印的段落组合——只在组合变化时打印。
@@ -238,6 +322,7 @@ namespace TG_View
             {
                 return;
             }
+            Poll_Act_Axis();
             _pushed_frame_count = _pushed_frame_count + _session.Advance(delta);
             Refresh_Frame_View();
             if (_shot_mode == true)
@@ -266,6 +351,106 @@ namespace TG_View
             {
                 Shutdown();
             }
+        }
+        /// <summary>
+        /// 3D ACT 输入——捕获态下鼠标左键攻击、右键防御、Q 锁定（按下 / 松开各投一条意图）。
+        /// </summary>
+        /// <param name="event">输入事件。</param>
+        public override void _Input(InputEvent @event)
+        {
+            if (_act_world.Visible == false || _act_world.Is_Mouse_Captured() == false)
+            {
+                return;
+            }
+            InputEventMouseButton? button = @event as InputEventMouseButton;
+            if (button != null)
+            {
+                if (button.ButtonIndex == MouseButton.Left)
+                {
+                    if (button.Pressed == true)
+                    {
+                        _session.Stash_Intent(TG_Intent.Attack_Start);
+                        return;
+                    }
+                    _session.Stash_Intent(TG_Intent.Attack_End);
+                    return;
+                }
+                if (button.ButtonIndex == MouseButton.Right)
+                {
+                    if (button.Pressed == true)
+                    {
+                        _session.Stash_Intent(TG_Intent.Guard_Start);
+                        return;
+                    }
+                    _session.Stash_Intent(TG_Intent.Guard_End);
+                    return;
+                }
+                return;
+            }
+            InputEventKey? key = @event as InputEventKey;
+            if (key != null && key.Pressed == true && key.Echo == false && key.Keycode == Key.Q)
+            {
+                _session.Stash_Intent(TG_Intent.Lock_Target);
+            }
+        }
+        /// <summary>
+        /// 3D ACT 轴输入——每宿主帧读 WASD 键态，按相机水平方位折成世界轴矢量（模恒 1000）交给门面。
+        /// </summary>
+        private void Poll_Act_Axis()
+        {
+            if (_act_world.Visible == false || _act_world.Is_Mouse_Captured() == false)
+            {
+                _session.Stash_Axis(0, 0);
+                return;
+            }
+            int forward = 0;
+            int right = 0;
+            if (Input.IsKeyPressed(Key.W) == true)
+            {
+                forward = forward + 1;
+            }
+            if (Input.IsKeyPressed(Key.S) == true)
+            {
+                forward = forward - 1;
+            }
+            if (Input.IsKeyPressed(Key.D) == true)
+            {
+                right = right + 1;
+            }
+            if (Input.IsKeyPressed(Key.A) == true)
+            {
+                right = right - 1;
+            }
+            Vector3 forward_vec;
+            Vector3 right_vec;
+            _act_world.Get_Camera_Ground_Axis(out forward_vec, out right_vec);
+            int axis_a;
+            int axis_b;
+            Compute_Axis(forward, right, forward_vec, right_vec, out axis_a, out axis_b);
+            _session.Stash_Axis(axis_a, axis_b);
+        }
+        /// <summary>
+        /// 本地输入（前 / 右）→ 世界轴矢量——本地矢量归一（对角线 → 1/√2）后按相机水平基展开，
+        /// 取引擎 X / Z 折成千分位定点（Keel 两轴 = 引擎 X / Z）。
+        /// </summary>
+        /// <param name="forward">前向输入（-1 / 0 / 1）。</param>
+        /// <param name="right">右向输入（-1 / 0 / 1）。</param>
+        /// <param name="forward_vec">相机水平前向（单位向量）。</param>
+        /// <param name="right_vec">相机水平右向（单位向量）。</param>
+        /// <param name="axis_a">首轴（千分位定点）。</param>
+        /// <param name="axis_b">次轴（千分位定点）。</param>
+        private static void Compute_Axis(int forward, int right, Vector3 forward_vec, Vector3 right_vec, out int axis_a, out int axis_b)
+        {
+            axis_a = 0;
+            axis_b = 0;
+            if (forward == 0 && right == 0)
+            {
+                return;
+            }
+            Vector2 local = new Vector2((float)right, (float)forward).Normalized();
+            Vector3 world = forward_vec * local.Y + right_vec * local.X;
+            axis_a = Mathf.RoundToInt(world.X * Axis_Full);
+            axis_b = Mathf.RoundToInt(world.Z * Axis_Full);
         }
 
         /// <summary>
@@ -303,9 +488,19 @@ namespace TG_View
                 _smoke_attack_sent = true;
                 _session.Stash_Intent(TG_Intent.Attack_Start);
             }
-            if (_pushed_frame_count >= 450 && _pushed_frame_count < 470)
+            if (_pushed_frame_count >= 450 && _smoke_w_phase == 0)
             {
-                _session.Stash_Axis(1000, 0);
+                _smoke_w_phase = 1;
+                _smoke_w_x0 = Smoke_Int("dogs.hero", "位置X");
+                _smoke_w_y0 = Smoke_Int("dogs.hero", "位置Y");
+                Inject_Key(Key.W, true);
+            }
+            if (_pushed_frame_count >= 470 && _smoke_w_phase == 1)
+            {
+                _smoke_w_phase = 2;
+                Inject_Key(Key.W, false);
+                _smoke_w_x1 = Smoke_Int("dogs.hero", "位置X");
+                _smoke_w_y1 = Smoke_Int("dogs.hero", "位置Y");
             }
             if (_pushed_frame_count >= 500 && _smoke_exit_sent == false)
             {
@@ -327,9 +522,17 @@ namespace TG_View
                 _smoke_attack2_sent = true;
                 _session.Stash_Intent(TG_Intent.Attack_Start);
             }
-            if (_pushed_frame_count >= 640 && _pushed_frame_count < 660)
+            if (_pushed_frame_count >= 640 && _smoke_d_phase == 0)
             {
-                _session.Stash_Axis(0, 1000);
+                _smoke_d_phase = 1;
+                _smoke_d_y0 = Smoke_Int("dogs.hero", "位置Y");
+                Inject_Key(Key.D, true);
+            }
+            if (_pushed_frame_count >= 660 && _smoke_d_phase == 1)
+            {
+                _smoke_d_phase = 2;
+                Inject_Key(Key.D, false);
+                _smoke_d_y1 = Smoke_Int("dogs.hero", "位置Y");
             }
             if (_pushed_frame_count >= 700 && _smoke_mouse_sent == false)
             {
@@ -338,11 +541,126 @@ namespace TG_View
                 motion.Relative = new Vector2(125.0f, 0.0f);
                 Input.ParseInputEvent(motion);
             }
+            if (_pushed_frame_count >= 720 && _smoke_rel_phase == 0)
+            {
+                _smoke_rel_phase = 1;
+                _smoke_rel_x0 = Smoke_Int("dogs.hero", "位置X");
+                _smoke_rel_y0 = Smoke_Int("dogs.hero", "位置Y");
+                Inject_Key(Key.W, true);
+            }
+            if (_pushed_frame_count >= 740 && _smoke_rel_phase == 1)
+            {
+                _smoke_rel_phase = 2;
+                Inject_Key(Key.W, false);
+                _smoke_rel_x1 = Smoke_Int("dogs.hero", "位置X");
+                _smoke_rel_y1 = Smoke_Int("dogs.hero", "位置Y");
+            }
+            if (_pushed_frame_count >= 760 && _smoke_lmb_phase == 0)
+            {
+                _smoke_lmb_phase = 1;
+                Inject_Mouse_Button(MouseButton.Left, true);
+            }
+            if (_pushed_frame_count >= 765 && _smoke_lmb_phase == 1)
+            {
+                _smoke_lmb_phase = 2;
+                _smoke_lmb_state = Smoke_Value("dogs.hero", "状态");
+            }
+            if (_pushed_frame_count >= 770 && _smoke_lmb_phase == 2)
+            {
+                _smoke_lmb_phase = 3;
+                Inject_Mouse_Button(MouseButton.Left, false);
+            }
+            if (_pushed_frame_count >= 772 && _smoke_rmb_phase == 0)
+            {
+                _smoke_rmb_phase = 1;
+                Inject_Mouse_Button(MouseButton.Right, true);
+            }
+            if (_pushed_frame_count >= 776 && _smoke_rmb_phase == 1)
+            {
+                _smoke_rmb_phase = 2;
+                Inject_Mouse_Button(MouseButton.Right, false);
+            }
+            if (_pushed_frame_count >= 768 && _smoke_atk_move_phase == 0)
+            {
+                _smoke_atk_move_phase = 1;
+                _smoke_atk_move_x0 = Smoke_Int("dogs.hero", "位置X");
+                Inject_Key(Key.W, true);
+            }
+            if (_pushed_frame_count >= 778 && _smoke_atk_move_phase == 1)
+            {
+                _smoke_atk_move_phase = 2;
+                Inject_Key(Key.W, false);
+                _smoke_atk_move_x1 = Smoke_Int("dogs.hero", "位置X");
+            }
+            if (_pushed_frame_count >= 790 && _smoke_q_phase == 0)
+            {
+                _smoke_q_phase = 1;
+                Inject_Key(Key.Q, true);
+            }
+            if (_pushed_frame_count >= 800 && _smoke_q_phase == 1)
+            {
+                _smoke_q_phase = 2;
+                Inject_Key(Key.Q, false);
+            }
             if (_pushed_frame_count >= 830 && _smoke_quit_sent == false)
             {
                 _smoke_quit_sent = true;
+                GD.Print("[TG][smoke][input] w_dx=" + (_smoke_w_x1 - _smoke_w_x0).ToString()
+                    + " w_dy=" + (_smoke_w_y1 - _smoke_w_y0).ToString()
+                    + " d_dy=" + (_smoke_d_y1 - _smoke_d_y0).ToString()
+                    + " rel_dx=" + (_smoke_rel_x1 - _smoke_rel_x0).ToString()
+                    + " rel_dy=" + (_smoke_rel_y1 - _smoke_rel_y0).ToString()
+                    + " lmb=" + _smoke_lmb_state
+                    + " atk_dx=" + (_smoke_atk_move_x1 - _smoke_atk_move_x0).ToString());
                 _session.Stash_Intent(TG_Intent.Quit);
             }
+        }
+        /// <summary>
+        /// 合成按键事件注入引擎输入层——冒烟驱动走真实键态路径。
+        /// </summary>
+        /// <param name="key">键码。</param>
+        /// <param name="pressed">true = 按下；false = 松开。</param>
+        private static void Inject_Key(Key key, bool pressed)
+        {
+            InputEventKey key_event = new InputEventKey();
+            key_event.Keycode = key;
+            key_event.PhysicalKeycode = key;
+            key_event.Pressed = pressed;
+            Input.ParseInputEvent(key_event);
+        }
+        /// <summary>
+        /// 合成鼠标按键事件注入引擎输入层——冒烟驱动走真实按键路径。
+        /// </summary>
+        /// <param name="button">鼠标键。</param>
+        /// <param name="pressed">true = 按下；false = 松开。</param>
+        private static void Inject_Mouse_Button(MouseButton button, bool pressed)
+        {
+            InputEventMouseButton mouse_event = new InputEventMouseButton();
+            mouse_event.ButtonIndex = button;
+            mouse_event.Pressed = pressed;
+            Input.ParseInputEvent(mouse_event);
+        }
+        /// <summary>
+        /// 冒烟读数——按当前画面帧取整数。
+        /// </summary>
+        /// <param name="section">段名。</param>
+        /// <param name="key">键名。</param>
+        /// <returns>整数值；缺段缺键返回 -1。</returns>
+        private int Smoke_Int(string section, string key)
+        {
+            TG_View_Frame_Reader reader = new TG_View_Frame_Reader(_session.View);
+            return reader.Get_Int(section, key);
+        }
+        /// <summary>
+        /// 冒烟读数——按当前画面帧取文本。
+        /// </summary>
+        /// <param name="section">段名。</param>
+        /// <param name="key">键名。</param>
+        /// <returns>值；缺段缺键返回空串。</returns>
+        private string Smoke_Value(string section, string key)
+        {
+            TG_View_Frame_Reader reader = new TG_View_Frame_Reader(_session.View);
+            return reader.Get_Value(section, key);
         }
 
         /// <summary>

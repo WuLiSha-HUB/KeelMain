@@ -173,7 +173,7 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 每帧 Tick——对每个活跃槽（槽号升序）驻留帧加一，达超时帧数即迁超时去向并清零驻留帧。
+        /// 每帧 Tick——对每个活跃槽（槽号升序）驻留帧加一，达超时帧数即迁超时去向并清零驻留帧；槽内状态或模板序号不属于本模板即出声（运行态不一致）。
         /// </summary>
         /// <param name="span">本帧入参。</param>
         public void Tick(Frame_Span span)
@@ -198,11 +198,13 @@ namespace Keel_Main
                 int machine_index = machines[i] - 1;
                 if (machine_index < 0 || machine_index >= _machines.Length)
                 {
+                    Write_Log(Log_Levels.Log_Level_Warn, "状态机槽模板序号非法 ｜ slot=" + (i + 1).ToString() + " ｜ machine=" + machines[i].ToString());
                     continue;
                 }
                 KST_Fsm_State_Def def = Find_State(_machines[machine_index], state_id);
                 if (def.State_Id == 0)
                 {
+                    Write_Log(Log_Levels.Log_Level_Warn, "状态不存在 ｜ slot=" + (i + 1).ToString() + " ｜ state=" + state_id.ToString() + " ｜ machine=" + _machines[machine_index].Machine_Key);
                     continue;
                 }
                 if (def.Duration_Frames != 0 && def.Timeout_State != 0 && frame >= def.Duration_Frames)
@@ -297,7 +299,7 @@ namespace Keel_Main
             return KST_Fsm_Destroy_Result.Destroy_OK;
         }
 
-        /// <summary>输入事件——按「当前态 + 事件键」查转移表（先精确、后任意态通配），命中即迁并清零驻留帧。</summary>
+        /// <summary>输入事件——按「当前态 + 事件键」查转移表（先精确、后任意态通配），命中即迁并清零驻留帧；未命中即状态不变（默认行为，不出声）。</summary>
         /// <param name="slot">状态机槽号。</param>
         /// <param name="event_key">事件键。</param>
         /// <returns>事件输入结果。</returns>
@@ -328,7 +330,6 @@ namespace Keel_Main
             int to_state = Find_Edge_Target(_machines[machine_index], state_id, event_key);
             if (to_state == 0)
             {
-                Write_Log(Log_Levels.Log_Level_Warn, "事件未命中 ｜ slot=" + slot.ToString() + " ｜ state=" + state_id.ToString() + " ｜ key=" + event_key);
                 return KST_Fsm_Event_Result.Event_No_Match;
             }
             states[index] = to_state;

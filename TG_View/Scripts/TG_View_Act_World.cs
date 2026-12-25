@@ -190,6 +190,28 @@ namespace TG_View
             Input.MouseMode = Input.MouseModeEnum.Visible;
         }
         /// <summary>
+        /// 鼠标是否处于镜头捕获态——捕获态即 3D ACT 玩法输入态。
+        /// </summary>
+        /// <returns>捕获返回 true。</returns>
+        public bool Is_Mouse_Captured()
+        {
+            return _mouse_captured;
+        }
+        /// <summary>
+        /// 相机水平基——把相机前向与右向投影到地面（单位向量 · 世界坐标）。
+        /// </summary>
+        /// <param name="forward">水平前向。</param>
+        /// <param name="right">水平右向。</param>
+        public void Get_Camera_Ground_Axis(out Vector3 forward, out Vector3 right)
+        {
+            forward = -_camera.GlobalTransform.Basis.Z;
+            forward.Y = 0.0f;
+            forward = forward.Normalized();
+            right = _camera.GlobalTransform.Basis.X;
+            right.Y = 0.0f;
+            right = right.Normalized();
+        }
+        /// <summary>
         /// 鼠标输入——捕获态下移动鼠标转镜头（yaw / pitch）；Esc 切换鼠标捕获（释放 / 恢复）。仅 3D 画面可见时生效。
         /// </summary>
         /// <param name="event">输入事件。</param>

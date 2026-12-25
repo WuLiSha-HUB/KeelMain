@@ -10,9 +10,9 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 | 件 | 名字 | 说明 |
 |:--|:--|:--|
-| 入口脚本 | `TG_View_Main` | `_Ready` 开门面 → `_Process` 推进逻辑、刷新界面、判退出（退出请求由画面帧 `cats.cmd` 段派生）· 按 `state.3d_act` 切 Backdrop / 3D 画面 |
+| 入口脚本 | `TG_View_Main` | `_Ready` 开门面 → `_Process` 推进逻辑、刷新界面、判退出（退出请求由画面帧 `cats.cmd` 段派生）· 按 `state.3d_act` 切 Backdrop / 3D 画面 · 3D ACT 输入接线（WASD → 相机相对轴 · 左键攻击 / 右键防御 / Q 锁定 · 见下节） |
 | 帧解析 | `TG_View_Frame_Reader` | 画面帧串 → 段落 / 键值；只解析不编排 · `Get_Rows` 行式取值（重复键逐行保留） |
-| 3D 画面 | `TG_View_Act_World` | `#collision.group` 段 → ImmediateMesh 线框（零资产）· 千分位 ÷1000 · Keel(x,y,z)→Godot(x,z,y) · 越肩跟随镜头（按 `#dogs.hero` 位置 · 相机常量 距离 4.8 / 右肩 0.9 / 焦点高 1.8 / pitch −0.04 · 鼠标转镜头 yaw 0.008 / pitch 0.004 · 俯仰 −0.55..0.25 · 进入捕获鼠标 · Esc 切换捕获 / 释放）· 组键配色 hero / attack / target |
+| 3D 画面 | `TG_View_Act_World` | `#collision.group` 段 → ImmediateMesh 线框（零资产）· 千分位 ÷1000 · Keel(x,y,z)→Godot(x,z,y) · 越肩跟随镜头（按 `#dogs.hero` 位置 · 相机常量 距离 4.8 / 右肩 0.9 / 焦点高 1.8 / pitch −0.04 · 鼠标转镜头 yaw 0.008 / pitch 0.004 · 俯仰 −0.55..0.25 · 进入捕获鼠标 · Esc 切换捕获 / 释放）· 组键配色 hero / attack / target · 相机水平基导出（`Get_Camera_Ground_Axis`）· 捕获态导出（`Is_Mouse_Captured`） |
 
 | 资产 | 位置 |
 |:--|:--|
@@ -21,6 +21,25 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 | 主题 | `Themes/TG_Theme.tres`（三态按钮 + 面板样式 + 字号色板） |
 
 **逻辑层（游戏本体 / 宿主基础 / 门面）在 `TG_Game/`** —— 换引擎只重写本工程，游戏逻辑一行不搬。
+
+## 3D ACT 输入接线（外观层 → 门面）
+
+> 生效条件：3D 画面可见且鼠标捕获态（Esc 切换捕获 / 释放）——释放态下输入交还界面按钮。
+> 键位一律物理键码直判（`Key.W` 一族），不落 `project.godot` 的 InputMap（零配置依赖）。
+
+| 输入 | 门面调用 | 语义 |
+|:--|:--|:--|
+| W / S | `Stash_Axis` | 相机水平前向 ± |
+| A / D | `Stash_Axis` | 相机水平右向 ∓ |
+| WASD 组合 | `Stash_Axis` | 本地矢量先归一（对角线 → 1/√2）· 模恒 1000 · 再按相机水平基展开成世界轴 |
+| 鼠标左键 按下 / 松开 | `Stash_Intent(Attack_Start / Attack_End)` | 攻击 |
+| 鼠标右键 按下 / 松开 | `Stash_Intent(Guard_Start / Guard_End)` | 防御 |
+| Q 按下（非回声） | `Stash_Intent(Lock_Target)` · `Arg_1 = 0` | 锁定 / 取消锁定 |
+| 鼠标移动 | 外观层自持 | 转镜头 yaw / pitch |
+| Esc | 外观层自持 | 切换鼠标捕获 |
+
+**轴是状态不是事件**：每宿主帧投一次（无输入即投 0）；`TG_Input_Buffer` 交换后轴值从前缓冲继承——帧泵一宿主帧补推多逻辑帧时，后续帧轴不归零。
+**相机相对**：`Get_Camera_Ground_Axis` 取相机基向量投影到地面（含右肩偏置的 10.6° 偏斜）——W 的方向即画面「上」在世界里的方向。
 
 ## headless 冒烟
 
@@ -36,7 +55,11 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 > `--tg-dump` 写出的是**数据区整区文本**（`Kind:Data_Pack`，不含 `#Units` 快照头），写盘经 `TG_Dump` → 运行环境 `I_File_IO`（`KRT_File_IO`），与内核 IO 单点同源；未给路径即无操作。回放侧 stdout 回显受工具上限约束时，以该文件为判据。
 
-冒烟链（2026-12-23 实测）：`main_menu` → `test_list`（15）→ `main_menu`（30）→ `modal.info scroll=0..7`（45 起每 39 帧一档）→ `test_list`（380）→ `state.3d_act`（395）→ hero `idle` → `attack`（410）→ `hit=1 hp=2`（412，攻击胶囊撞靶，只中一次）→ `idle`（430）→ `move`（450 起轴每帧重申 20 帧 · posx 80→1600）→ `idle`（471）→ Back_Main（500：销毁四单元 → 501 退出步 → 502 `main_menu`）→ `test_list`（530）→ `state.3d_act` 重入（545）→ `idle`（547，hit=0 hp=3 块重建）→ `attack`（580）→ `hit=1 hp=2`（582）→ `idle`（600）→ `move`（640 起第二轴每帧重申 20 帧 · `camz` 900→2500）→ `idle`（661）→ `quit_by_view`（831，退出意图经画面帧回传），退出码 0。冒烟 key 含 `wire=`（线框线段数：组数 2 → 152 · 组数 3 → 256 · 无组 0）· `enter=`（列表页 `Btn_Enter_Act` 在树可见 · 仅 test_list 段 True）· `camx=` / `camz=`（越肩相机位置千分位：`camx = posx − 4796` · `camz = 位置Y + 900`）· 帧 700 注入鼠标横移（`Input.ParseInputEvent`）→ 相机按 yaw 偏转（window 实测 `camx −3349 / camz −2030`）。
+冒烟链（2026-12-25 实测）：`main_menu` → `test_list`（15）→ `main_menu`（30）→ `modal.info scroll=0..7`（45 起每 39 帧一档）→ `test_list`（380）→ `state.3d_act`（395）→ hero `idle`（398）→ `attack`（411）→ `hit=1 hp=2`（412，攻击胶囊撞靶，只中一次）→ `idle`（430）→ **W 键按下（450）** → `move`（451 起每帧 posx +78 · camz −14 —— 相机水平前向含右肩偏置）→ `idle`（471 · posx 0→1560）→ Back_Main（500：销毁四单元 → 501 退出步 → 502 `main_menu`）→ `test_list`（530）→ `state.3d_act` 重入（545）→ `idle`（547，hit=0 hp=3 块重建）→ `attack`（580）→ `hit=1 hp=2`（582）→ `idle`（600）→ **D 键按下（640）** → `move`（641 起每帧 posx +14 · camz +78）→ `idle`（661 · posx 0→280 · camz 900→2460）→ 帧 700 注入鼠标横移（`Input.ParseInputEvent`）→ 相机按 yaw 偏转（headless 合成 motion 放大 ~30× → yaw ≈ −30 rad ≡ 1.416 rad）→ **W 键（720）** → `move`（721 起每帧 posx −2 · camz −80 —— 相机相对：方向与相机水平前向一致）→ `idle`（741）→ **鼠标左键按下（760）** → `attack`（761）· `hit=2 hp=1`（762）→ **W 键（768–778 · 攻击态内移动）** → 角色仍在 `attack` 态、位置按相机前向变化（每帧 posx −2 · camz −80；攻击胶囊碰撞自毁后不再写空槽）→ 松开左键（770）→ `Attack_End`（无对应转移 · 静默）→ **鼠标右键 按下 / 松开（772 / 776）** → `Guard_Start` / `Guard_End`（无对应转移 · 静默）→ `idle`（780）→ **Q 键（790）** → `Lock_Target`（op=12 · 无对应转移 · 静默）→ `quit_by_view`（831，退出意图经画面帧回传），退出码 0。
+
+冒烟判据行 `[TG][smoke][input]`（本次实测 `w_dx=1482 w_dy=-266 d_dy=1482 rel_dx=-38 rel_dy=-1520 lmb=attack`）：`w_dx / w_dy` = W 段位移 · `d_dy` = D 段位移 · `rel_dx / rel_dy` = 相机相对段位移 · `lmb` = 左键按下后读到的角色状态名（应为 `attack`）· `atk_dx` = 攻击态内移动段位移（非 0 即攻击胶囊自毁后仍在攻击态内移动过）。WASD 段走合成按键（`Input.ParseInputEvent` → `Input.IsKeyPressed` → `Poll_Act_Axis`），不再直投 `Stash_Axis`。
+
+冒烟 key 含 `wire=`（线框线段数：组数 2 → 152 · 组数 3 → 256 · 无组 0）· `enter=`（列表页 `Btn_Enter_Act` 在树可见 · 仅 test_list 段 True）· `camx=` / `camz=`（越肩相机位置千分位：yaw = 0 时 `camx = posx − 4796` · `camz = 位置Y + 900`）。
 
 ## 工程入口
 

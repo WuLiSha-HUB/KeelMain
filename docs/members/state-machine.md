@@ -64,14 +64,15 @@
 **每帧 Tick**（一个 Dogs Unit · modal 栈非空即整类跳过）——对每个活跃槽（槽号升序）：
 
 1. `Slot_State_Frame` 加 1
-2. 当前状态的 `Duration_Frames` 非 0 且 `Timeout_State` 非 0 且驻留帧 ≥ `Duration_Frames` → 迁 `Timeout_State`，驻留帧归 0
+2. 槽内模板序号越界 / 状态号不在本模板 → 出声并跳过该槽（运行态不一致）
+3. 当前状态的 `Duration_Frames` 非 0 且 `Timeout_State` 非 0 且驻留帧 ≥ `Duration_Frames` → 迁 `Timeout_State`，驻留帧归 0
 
 **事件输入** `Send_Event(slot, event_key)`（调用方在自己 Tick 内同步调用）：
 
 1. 槽空 → 拒，出声
 2. 查表：先 `(当前态, event_key)` 精确；未命中再 `(0, event_key)` 通配
 3. 命中 → `Slot_State = To_State`，驻留帧归 0
-4. 未命中 → 出声（无此转移 / 未注册 Key），状态不动
+4. 未命中 → 静默返回 `Event_No_Match`，状态不动（默认行为不发声）
 
 - 入态当帧驻留帧 = 0；`Duration_Frames = N` ⇒ 入态后第 N 次 FSM Tick 超时
 - 一次 `Send_Event` 至多迁一次（不做级联）

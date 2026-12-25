@@ -228,43 +228,39 @@ namespace TG_Game
         }
 
         /// <summary>
-        /// 攻击结束——本轮状态机无对应转移，出声记录。
+        /// 攻击结束——本轮状态机无对应转移：默认不变化，不出声。
         /// </summary>
         /// <param name="span">本帧入参。</param>
         /// <param name="slot">命中槽。</param>
         private void Handle_Attack_End(Frame_Span span, Frame_Slot slot)
         {
-            Write_Log("指令无可承接状态 ｜ op=" + TG_Data_Ids.Cmd_Attack_End.ToString());
         }
 
         /// <summary>
-        /// 防御开始——本轮状态机无对应转移，出声记录。
+        /// 防御开始——本轮状态机无对应转移：默认不变化，不出声。
         /// </summary>
         /// <param name="span">本帧入参。</param>
         /// <param name="slot">命中槽。</param>
         private void Handle_Guard_Start(Frame_Span span, Frame_Slot slot)
         {
-            Write_Log("指令无可承接状态 ｜ op=" + TG_Data_Ids.Cmd_Guard_Start.ToString());
         }
 
         /// <summary>
-        /// 防御结束——本轮状态机无对应转移，出声记录。
+        /// 防御结束——本轮状态机无对应转移：默认不变化，不出声。
         /// </summary>
         /// <param name="span">本帧入参。</param>
         /// <param name="slot">命中槽。</param>
         private void Handle_Guard_End(Frame_Span span, Frame_Slot slot)
         {
-            Write_Log("指令无可承接状态 ｜ op=" + TG_Data_Ids.Cmd_Guard_End.ToString());
         }
 
         /// <summary>
-        /// 锁定目标——本轮状态机无对应转移，出声记录。
+        /// 锁定目标——本轮状态机无对应转移：默认不变化，不出声。
         /// </summary>
         /// <param name="span">本帧入参。</param>
         /// <param name="slot">命中槽。</param>
         private void Handle_Lock_Target(Frame_Span span, Frame_Slot slot)
         {
-            Write_Log("指令无可承接状态 ｜ op=" + TG_Data_Ids.Cmd_Lock_Target.ToString() + " ｜ 目标=" + slot.Arg_1.ToString());
         }
 
         /// <summary>
@@ -304,9 +300,7 @@ namespace TG_Game
             _hero_group = hero_group;
         }
 
-        /// <summary>
-        /// 角色位移——轴输入满轴 1000 时每帧移动 Hero_Move_Per_Frame（千分位定点）；同步推角色胶囊与攻击胶囊的世界原点。
-        /// </summary>
+        /// <summary>角色位移——轴输入满轴 1000 时每帧移动 Hero_Move_Per_Frame（千分位定点）；推角色胶囊的世界原点，攻击胶囊尚在时一并推（碰撞自毁后槽位为空即不写）。</summary>
         /// <param name="span">本帧入参（数据区位置块用）。</param>
         /// <param name="axis_x">X 轴输入（千分位定点）。</param>
         /// <param name="axis_y">Y 轴输入（千分位定点）。</param>
@@ -321,15 +315,13 @@ namespace TG_Game
             }
             _collision.Set_Group_Origin(_hero_group, pos[0], pos[1], pos[2]);
             Span<int> attack_slot = span.Data.Get_Int(TG_Data_Ids.Block_Act_Attack_Slot);
-            if (attack_slot[0] != 0)
+            if (attack_slot[0] != 0 && _collision.Has_Group(attack_slot[0]) == true)
             {
                 _collision.Set_Group_Origin(attack_slot[0], pos[0], pos[1], pos[2]);
             }
         }
-        /// <summary>
-        /// 确保本次攻击有攻击胶囊——攻击态首帧建一次（块内槽号记位）；已有槽号即不重入。
-        /// 建组失败出声并保持槽号 0（下一帧重试）。
-        /// </summary>
+        /// <summary>确保本次攻击有攻击胶囊——攻击态首帧建一次（块内槽号记位）；已有槽号即不重入（胶囊碰撞自毁后槽号保留到离开攻击态——同一次攻击只出一次胶囊）。
+        /// 建组失败出声并保持槽号 0（下一帧重试）。</summary>
         /// <param name="span">本帧入参（写数据区用）。</param>
         private void Ensure_Attack_Capsule(Frame_Span span)
         {

@@ -6,8 +6,8 @@ namespace TG_Game
     /// <summary>
     /// 输入暂存——AB 双缓冲：输入随时写入后缓冲，帧泵组装时交换引用再读前缓冲。
     /// 事件槽按到达序填入 0..Slot_Max-1（单玩家可占多槽）；超容量或玩家序号越界即丢弃并计数。
-    /// 轴值按玩家序号 × 2 定位覆盖写入，同一帧内后写覆盖先写。
-    /// 交换后后缓冲立即清空，上一轮残留不会被当成新指令再发一次。
+    /// 轴值是状态不是事件——按玩家序号 × 2 定位覆盖写入，交换时继承当前值，直到被下次写入覆盖。
+    /// 交换后事件槽立即清空，上一轮残留不会被当成新指令再发一次。
     /// </summary>
     public sealed class TG_Input_Buffer
     {
@@ -104,7 +104,7 @@ namespace TG_Game
         }
 
         /// <summary>
-        /// 交换前后缓冲——交换后新的后缓冲立即清空。
+        /// 交换前后缓冲——事件槽清空，轴值继承当前值（轴是状态不是事件）。
         /// </summary>
         public void Swap()
         {
@@ -114,6 +114,10 @@ namespace TG_Game
                 _front = _back;
                 _back = previous_front;
                 _back.Clear();
+                for (int i = 0; i < _back.Axes.Length; i = i + 1)
+                {
+                    _back.Axes[i] = _front.Axes[i];
+                }
             }
         }
 
