@@ -80,7 +80,7 @@ namespace Keel_Main
         /// <returns>块规格数组。</returns>
         public static K3D_Block_Spec[] Get_Block_Spec()
         {
-            K3D_Block_Spec[] specs = new K3D_Block_Spec[14];
+            K3D_Block_Spec[] specs = new K3D_Block_Spec[17];
             specs[0] = new K3D_Block_Spec(K3D_Blocks.Slot_Flags, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位标志（bit0 = 活跃）");
             specs[1] = new K3D_Block_Spec(K3D_Blocks.Slot_Pack, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位包序号（下标 + 1）");
             specs[2] = new K3D_Block_Spec(K3D_Blocks.Slot_Type, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位组类型序号（包内下标 + 1）");
@@ -95,6 +95,9 @@ namespace Keel_Main
             specs[11] = new K3D_Block_Spec(K3D_Blocks.Pair_A, false, false, K3D_Blocks.Pair_Capacity, "3D 判定已结算组对甲槽号");
             specs[12] = new K3D_Block_Spec(K3D_Blocks.Pair_B, false, false, K3D_Blocks.Pair_Capacity, "3D 判定已结算组对乙槽号");
             specs[13] = new K3D_Block_Spec(K3D_Blocks.Pair_Count, false, false, 1, "3D 判定已结算组对计数");
+            specs[14] = new K3D_Block_Spec(K3D_Blocks.Velocity_X, true, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位速度 X（千分位定点）");
+            specs[15] = new K3D_Block_Spec(K3D_Blocks.Velocity_Y, true, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位速度 Y（千分位定点）");
+            specs[16] = new K3D_Block_Spec(K3D_Blocks.Velocity_Z, true, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位速度 Z（千分位定点）");
             return specs;
         }
 
@@ -215,11 +218,9 @@ namespace Keel_Main
             return null;
         }
 
-        /// <summary>
-        /// 每帧 Tick——先按当前帧游标做组 × 组 窄相位结算（槽号升序双循环），再推进帧游标并处理到期销毁。
-        /// 结算一次即记入组对台账（同对一次存在期只结算一次）；碰撞即毁的组当场销毁；
-        /// 槽位请求在结算点同步回调接收方。
-        /// </summary>
+        /// <summary>每帧 Tick——先按当前帧游标做组 × 组 结算（槽号升序双循环：活跃 → 帧区间 → 已结算台账 → 上界筛 → 窄相位），再推进帧游标并处理到期销毁。
+        /// 结算一次即记入组对台账（同对一次存在期只结算一次 · 可由 Clear_Pair_Records 清除）；碰撞即毁的组当场销毁；
+        /// 槽位请求在结算点同步回调接收方。</summary>
         /// <param name="span">本帧入参。</param>
         public void Tick(Frame_Span span)
         {
@@ -256,10 +257,6 @@ namespace Keel_Main
                     {
                         continue;
                     }
-                    if (Is_Pair_Settled(spans.Pair_A, spans.Pair_B, spans.Pair_Count[0], slot_a, j + 1) == true)
-                    {
-                        continue;
-                    }
                     K3D_Group_Type? type_b = Find_Slot_Type(j, spans);
                     if (type_b == null)
                     {
@@ -270,10 +267,24 @@ namespace Keel_Main
                     {
                         continue;
                     }
+                    if (Is_Pair_Settled(spans.Pair_A, spans.Pair_B, spans.Pair_Count[0], slot_a, j + 1) == true)
+                    {
+                        continue;
+                    }
                     long bx = spans.Origins[j * 3];
                     long by = spans.Origins[j * 3 + 1];
                     long bz = spans.Origins[j * 3 + 2];
-                    if (Overlaps_Group_Pair(type_a, frame_a, ax, ay, az, type_b, frame_b, bx, by, bz) == false)
+                    Int128 bound_sum = (Int128)type_a.Bound_Radius + type_b.Bound_Radius;
+                    Int128 bound_dx = (Int128)ax - bx;
+                    Int128 bound_dy = (Int128)ay - by;
+                    Int128 bound_dz = (Int128)az - bz;
+                    if (bound_dx * bound_dx + bound_dy * bound_dy + bound_dz * bound_dz > bound_sum * bound_sum)
+                    {
+                        continue;
+                    }
+                    K3D_Point contact;
+                    K3D_Point direction;
+                    if (Overlaps_Group_Pair(type_a, frame_a, ax, ay, az, type_b, frame_b, bx, by, bz, out contact, out direction) == false)
                     {
                         continue;
                     }
@@ -285,8 +296,8 @@ namespace Keel_Main
                         continue;
                     }
                     Add_Pair(spans.Pair_A, spans.Pair_B, spans.Pair_Count, slot_a, j + 1);
-                    Trigger_Slot(slot_a, K3D_Slot_Kind.Hit, j + 1, spans.Keys_Hit[i]);
-                    Trigger_Slot(j + 1, K3D_Slot_Kind.Hit, slot_a, spans.Keys_Hit[j]);
+                    Trigger_Slot(spans, slot_a, K3D_Slot_Kind.Hit, j + 1, spans.Keys_Hit[i], contact.X, contact.Y, contact.Z, direction.X, direction.Y, direction.Z);
+                    Trigger_Slot(spans, j + 1, K3D_Slot_Kind.Hit, slot_a, spans.Keys_Hit[j], contact.X, contact.Y, contact.Z, -direction.X, -direction.Y, -direction.Z);
                     if (type_a.Collide_Destroy == true)
                     {
                         Clear_Slot(i, spans);
@@ -466,12 +477,15 @@ namespace Keel_Main
             spans.Origins[index * 3] = 0;
             spans.Origins[index * 3 + 1] = 0;
             spans.Origins[index * 3 + 2] = 0;
+            spans.Velocity_X[index] = 0;
+            spans.Velocity_Y[index] = 0;
+            spans.Velocity_Z[index] = 0;
             spans.Keys_Born[index] = key_born;
             spans.Keys_Dead[index] = key_dead;
             spans.Keys_Hit[index] = key_hit;
             spans.Used[0] = spans.Used[0] + 1;
             slot = index + 1;
-            Trigger_Slot(slot, K3D_Slot_Kind.Born, 0, key_born);
+            Trigger_Slot(spans, slot, K3D_Slot_Kind.Born, 0, key_born, 0, 0, 0, 0, 0, 0);
             return K3D_Create_Result.Create_OK;
         }
 
@@ -596,6 +610,24 @@ namespace Keel_Main
             ReadOnlySpan<long> origins = data.Get_Long_Read(K3D_Blocks.Slot_Origin);
             return new K3D_Point(origins[index * 3], origins[index * 3 + 1], origins[index * 3 + 2]);
         }
+        /// <summary>
+        /// 清除某组槽涉及的已结算组对台账条目（对称：对方槽一并清）——清除后该槽对可再次结算。
+        /// </summary>
+        /// <param name="slot">组槽号（1 起）。</param>
+        /// <returns>清除的条目数；槽号越界为 0（出声）。</returns>
+        public int Clear_Pair_Records(int slot)
+        {
+            int index = slot - 1;
+            if (index < 0 || index >= K3D_Blocks.Slot_Capacity)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "组对台账清除被拒 ｜ 原因=槽号越界 ｜ slot=" + slot.ToString());
+                return 0;
+            }
+            Slot_Spans spans = Read_Spans(Require_Data());
+            int before = spans.Pair_Count[0];
+            Remove_Pairs_With(spans.Pair_A, spans.Pair_B, spans.Pair_Count, slot);
+            return before - spans.Pair_Count[0];
+        }
 
         /// <summary>
         /// 写一条日志——内核入口未绑定时无处可写，静默丢弃（功能不受影响，装配期已强制绑定）。
@@ -646,6 +678,9 @@ namespace Keel_Main
             spans.Pair_A = data.Get_Int(K3D_Blocks.Pair_A);
             spans.Pair_B = data.Get_Int(K3D_Blocks.Pair_B);
             spans.Pair_Count = data.Get_Int(K3D_Blocks.Pair_Count);
+            spans.Velocity_X = data.Get_Long(K3D_Blocks.Velocity_X);
+            spans.Velocity_Y = data.Get_Long(K3D_Blocks.Velocity_Y);
+            spans.Velocity_Z = data.Get_Long(K3D_Blocks.Velocity_Z);
             return spans;
         }
 
@@ -805,13 +840,32 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 触发一个槽位——Key 空即不响应；接收方未绑定时出声（不静默），否则同步回调。
+        /// 触发一个槽位——Key 空即不响应；接收方未绑定时出声（不静默），否则转成通用事件载荷同步回调。
+        /// 归属实体自槽位归属块现取（0 = 无归属）——胶囊槽号 / 几何不外传。
         /// </summary>
+        /// <param name="spans">块视图集（取归属实体用）。</param>
         /// <param name="slot">触发方组槽号。</param>
         /// <param name="kind">槽位类别。</param>
         /// <param name="other_slot">碰撞方组槽号（生成时 / 销毁时槽位为 0）。</param>
         /// <param name="key">槽位 Key。</param>
-        private void Trigger_Slot(int slot, K3D_Slot_Kind kind, int other_slot, string key)
+        /// <param name="contact_x">接触点 X（生成时 / 销毁时槽位为 0）。</param>
+        /// <param name="contact_y">接触点 Y。</param>
+        /// <param name="contact_z">接触点 Z。</param>
+        /// <param name="dir_x">方向 X（带事件方指向被命中方 · 未归一化）。</param>
+        /// <param name="dir_y">方向 Y。</param>
+        /// <param name="dir_z">方向 Z。</param>
+        private void Trigger_Slot(
+            Slot_Spans spans,
+            int slot,
+            K3D_Slot_Kind kind,
+            int other_slot,
+            string key,
+            long contact_x,
+            long contact_y,
+            long contact_z,
+            long dir_x,
+            long dir_y,
+            long dir_z)
         {
             if (string.IsNullOrEmpty(key) == true)
             {
@@ -824,8 +878,34 @@ namespace Keel_Main
                     "槽位触发无接收方 ｜ slot=" + slot.ToString() + " ｜ kind=" + kind.ToString() + " ｜ key=" + key);
                 return;
             }
-            K3D_Slot_Request request = new K3D_Slot_Request(kind, slot, other_slot, key);
-            _sink.On_Slot(request);
+            K3D_Slot_Request request = new K3D_Slot_Request(
+                kind,
+                slot,
+                other_slot,
+                key,
+                contact_x,
+                contact_y,
+                contact_z,
+                dir_x,
+                dir_y,
+                dir_z);
+            int source_entity = spans.Slot_Owners[slot - 1];
+            int target_entity = 0;
+            if (other_slot > 0)
+            {
+                target_entity = spans.Slot_Owners[other_slot - 1];
+            }
+            KEV_Event e = new KEV_Event(
+                request.Key,
+                source_entity,
+                target_entity,
+                request.Contact_X,
+                request.Contact_Y,
+                request.Contact_Z,
+                request.Dir_X,
+                request.Dir_Y,
+                request.Dir_Z);
+            _sink.On_Slot(e);
         }
 
         /// <summary>
@@ -835,7 +915,7 @@ namespace Keel_Main
         /// <param name="spans">块视图集。</param>
         private void Clear_Slot(int index, Slot_Spans spans)
         {
-            Trigger_Slot(index + 1, K3D_Slot_Kind.Dead, 0, spans.Keys_Dead[index]);
+            Trigger_Slot(spans, index + 1, K3D_Slot_Kind.Dead, 0, spans.Keys_Dead[index], 0, 0, 0, 0, 0, 0);
             spans.Flags[index] = 0;
             spans.Slot_Packs[index] = 0;
             spans.Slot_Types[index] = 0;
@@ -845,6 +925,9 @@ namespace Keel_Main
             spans.Origins[index * 3] = 0;
             spans.Origins[index * 3 + 1] = 0;
             spans.Origins[index * 3 + 2] = 0;
+            spans.Velocity_X[index] = 0;
+            spans.Velocity_Y[index] = 0;
+            spans.Velocity_Z[index] = 0;
             spans.Keys_Born[index] = string.Empty;
             spans.Keys_Dead[index] = string.Empty;
             spans.Keys_Hit[index] = string.Empty;
@@ -869,6 +952,8 @@ namespace Keel_Main
         /// <param name="bx">组 B 世界原点 X。</param>
         /// <param name="by">组 B 世界原点 Y。</param>
         /// <param name="bz">组 B 世界原点 Z。</param>
+        /// <param name="contact">接触点——首个命中形状对的最近点对中点（未命中为原点）。</param>
+        /// <param name="direction">方向——从 A 到 B 的最近点对差向量（未归一化）。</param>
         /// <returns>相交返回 true。</returns>
         private static bool Overlaps_Group_Pair(
             K3D_Group_Type type_a,
@@ -880,16 +965,23 @@ namespace Keel_Main
             int frame_b,
             long bx,
             long by,
-            long bz)
+            long bz,
+            out K3D_Point contact,
+            out K3D_Point direction)
         {
+            contact = new K3D_Point(0, 0, 0);
+            direction = new K3D_Point(0, 0, 0);
             for (int a = 0; a < type_a.Ball_Count; a = a + 1)
             {
                 K3D_Ball ball_a = Get_World_Ball(type_a, frame_a, a, ax, ay, az);
                 for (int b = 0; b < type_b.Ball_Count; b = b + 1)
                 {
                     K3D_Ball ball_b = Get_World_Ball(type_b, frame_b, b, bx, by, bz);
-                    if (K3D_Query.Overlaps_Ball_Ball(ball_a, ball_b) == true)
+                    K3D_Point point_a;
+                    K3D_Point point_b;
+                    if (K3D_Query.Overlaps_Ball_Ball(ball_a, ball_b, out point_a, out point_b) == true)
                     {
+                        Make_Contact(point_a, point_b, out contact, out direction);
                         return true;
                     }
                 }
@@ -900,16 +992,22 @@ namespace Keel_Main
                 for (int b = 0; b < type_b.Ball_Count; b = b + 1)
                 {
                     K3D_Ball ball_b = Get_World_Ball(type_b, frame_b, b, bx, by, bz);
-                    if (K3D_Query.Overlaps_Ball_Capsule(ball_b, capsule_a) == true)
+                    K3D_Point point_ball;
+                    K3D_Point point_capsule;
+                    if (K3D_Query.Overlaps_Ball_Capsule(ball_b, capsule_a, out point_ball, out point_capsule) == true)
                     {
+                        Make_Contact(point_capsule, point_ball, out contact, out direction);
                         return true;
                     }
                 }
                 for (int c2 = 0; c2 < type_b.Capsules.Length; c2 = c2 + 1)
                 {
                     K3D_Capsule capsule_b = Get_World_Capsule(type_b, frame_b, c2, bx, by, bz);
-                    if (K3D_Query.Overlaps_Capsule_Capsule(capsule_a, capsule_b) == true)
+                    K3D_Point point_a;
+                    K3D_Point point_b;
+                    if (K3D_Query.Overlaps_Capsule_Capsule(capsule_a, capsule_b, out point_a, out point_b) == true)
                     {
+                        Make_Contact(point_a, point_b, out contact, out direction);
                         return true;
                     }
                 }
@@ -920,8 +1018,11 @@ namespace Keel_Main
                 for (int c = 0; c < type_b.Capsules.Length; c = c + 1)
                 {
                     K3D_Capsule capsule_b = Get_World_Capsule(type_b, frame_b, c, bx, by, bz);
-                    if (K3D_Query.Overlaps_Ball_Capsule(ball_a, capsule_b) == true)
+                    K3D_Point point_ball;
+                    K3D_Point point_capsule;
+                    if (K3D_Query.Overlaps_Ball_Capsule(ball_a, capsule_b, out point_ball, out point_capsule) == true)
                     {
+                        Make_Contact(point_ball, point_capsule, out contact, out direction);
                         return true;
                     }
                 }
@@ -1012,6 +1113,30 @@ namespace Keel_Main
 
             /// <summary>已结算组对台账计数块。</summary>
             public Span<int> Pair_Count;
+
+            /// <summary>槽位速度 X 块（每槽一个 long）。</summary>
+            public Span<long> Velocity_X;
+
+            /// <summary>槽位速度 Y 块（每槽一个 long）。</summary>
+            public Span<long> Velocity_Y;
+
+            /// <summary>槽位速度 Z 块（每槽一个 long）。</summary>
+            public Span<long> Velocity_Z;
+        }
+        /// <summary>
+        /// 由最近点对生成接触点与方向——接触点取中点，方向取 B 减 A（未归一化）。
+        /// </summary>
+        /// <param name="point_a">A 侧最近点。</param>
+        /// <param name="point_b">B 侧最近点。</param>
+        /// <param name="contact">接触点（中点）。</param>
+        /// <param name="direction">方向（B 减 A）。</param>
+        private static void Make_Contact(K3D_Point point_a, K3D_Point point_b, out K3D_Point contact, out K3D_Point direction)
+        {
+            contact = new K3D_Point(
+                (long)(((Int128)point_a.X + point_b.X) / 2),
+                (long)(((Int128)point_a.Y + point_b.Y) / 2),
+                (long)(((Int128)point_a.Z + point_b.Z) / 2));
+            direction = new K3D_Point(point_b.X - point_a.X, point_b.Y - point_a.Y, point_b.Z - point_a.Z);
         }
     }
 }

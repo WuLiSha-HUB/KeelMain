@@ -924,6 +924,14 @@ namespace Keel_Main
             {
                 param.Kind = Param_Kind_Str;
                 param.Str_Value = cells[3];
+                if (string.Equals(param_key, "pass_level", StringComparison.Ordinal) == true)
+                {
+                    if (string.Equals(cells[3], "walk", StringComparison.Ordinal) == false && string.Equals(cells[3], "fly", StringComparison.Ordinal) == false)
+                    {
+                        Report(Log_Levels.Log_Level_Err, "实体数据集加载失败 ｜ 通行能力取值非法 ｜ path=" + path + " ｜ line=" + (line_index + 1) + " ｜ type=" + type.Type_Key + " ｜ value=" + cells[3]);
+                        return false;
+                    }
+                }
             }
             else
             {
@@ -1138,15 +1146,15 @@ namespace Keel_Main
             switch (category)
             {
                 case Entity_Category.Deco:
-                    return new string[] { "radius", "height", "pick_shape", "pick_radius", "pick_height" };
+                    return new string[] { "radius", "height", "pick_shape", "pick_radius", "pick_height", "pass_level" };
                 case Entity_Category.Breakable:
-                    return new string[] { "radius", "height", "hp_max", "block", "pick_shape", "pick_radius", "pick_height" };
+                    return new string[] { "radius", "height", "hp_max", "block", "pick_shape", "pick_radius", "pick_height", "pass_level" };
                 case Entity_Category.Pawn:
-                    return new string[] { "radius", "height", "hp_max", "move_speed", "slot_count", "pick_shape", "pick_radius", "pick_height" };
+                    return new string[] { "radius", "height", "hp_max", "move_speed", "slot_count", "pick_shape", "pick_radius", "pick_height", "pass_level" };
                 case Entity_Category.Projectile:
                     return new string[] { "radius", "height", "speed", "life_ms" };
                 case Entity_Category.Item:
-                    return new string[] { "radius", "height", "pick_shape", "pick_radius", "pick_height" };
+                    return new string[] { "radius", "height", "pick_shape", "pick_radius", "pick_height", "pass_level" };
                 case Entity_Category.Skill:
                     return new string[] { "cd_ms", "cast_ms", "range" };
                 case Entity_Category.Buff:

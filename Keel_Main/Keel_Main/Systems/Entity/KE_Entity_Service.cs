@@ -430,6 +430,32 @@ namespace Keel_Main
             }
             return _templates[index].Radius;
         }
+        /// <summary>
+        /// 按实体槽号取模板通行能力（walk / fly）——通行能力是实体属性，不在槽位里存副本。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>通行能力（walk / fly）；未命中返回空串。</returns>
+        public string Get_Pass_Level(int entity_id)
+        {
+            if (entity_id <= 0 || entity_id > KE_Entity_Blocks.Entity_Slot_Max)
+            {
+                return "";
+            }
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> keys = data.Get_Int_Read(KE_Entity_Blocks.Slot_Key_Index);
+            ReadOnlySpan<int> flags = data.Get_Int_Read(KE_Entity_Blocks.Slot_Flags);
+            int slot = entity_id - 1;
+            if ((flags[slot] & Flag_Active) == 0)
+            {
+                return "";
+            }
+            int index = keys[slot] - 1;
+            if (index < 0 || index >= _templates.Length)
+            {
+                return "";
+            }
+            return _templates[index].Pass_Level;
+        }
 
         /// <summary>
         /// 取数据区入口——未绑定时即抛异常（装配缺陷须当场暴露，不静默降级）。

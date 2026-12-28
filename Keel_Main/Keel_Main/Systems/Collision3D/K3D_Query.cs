@@ -194,5 +194,137 @@ namespace Keel_Main
             }
             return (long)(num * scale / den);
         }
+        /// <summary>
+        /// 球 × 球（带最近点对）——点对取两球心；相交判定仍走既有精确判据。
+        /// </summary>
+        /// <param name="a">球 A。</param>
+        /// <param name="b">球 B。</param>
+        /// <param name="point_a">A 侧最近点（球心）。</param>
+        /// <param name="point_b">B 侧最近点（球心）。</param>
+        /// <returns>相交返回 true。</returns>
+        public static bool Overlaps_Ball_Ball(K3D_Ball a, K3D_Ball b, out K3D_Point point_a, out K3D_Point point_b)
+        {
+            point_a = a.Center;
+            point_b = b.Center;
+            return Overlaps_Ball_Ball(a, b);
+        }
+        /// <summary>
+        /// 球 × 胶囊（带最近点对）——球侧取球心，胶囊侧取轴上最近点；相交判定仍走既有精确判据。
+        /// </summary>
+        /// <param name="ball">球。</param>
+        /// <param name="capsule">胶囊。</param>
+        /// <param name="point_ball">球侧最近点（球心）。</param>
+        /// <param name="point_capsule">胶囊侧最近点（轴线段上）。</param>
+        /// <returns>相交返回 true。</returns>
+        public static bool Overlaps_Ball_Capsule(K3D_Ball ball, K3D_Capsule capsule, out K3D_Point point_ball, out K3D_Point point_capsule)
+        {
+            point_ball = ball.Center;
+            point_capsule = Get_Closest_Point_On_Segment(ball.Center, capsule.A, capsule.B);
+            return Overlaps_Ball_Capsule(ball, capsule);
+        }
+        /// <summary>
+        /// 胶囊 × 胶囊（带最近点对）——两侧各取轴线段上最近点；相交判定仍走既有精确判据。
+        /// </summary>
+        /// <param name="a">胶囊 A。</param>
+        /// <param name="b">胶囊 B。</param>
+        /// <param name="point_a">A 侧最近点（A 轴线段上）。</param>
+        /// <param name="point_b">B 侧最近点（B 轴线段上）。</param>
+        /// <returns>相交返回 true。</returns>
+        public static bool Overlaps_Capsule_Capsule(K3D_Capsule a, K3D_Capsule b, out K3D_Point point_a, out K3D_Point point_b)
+        {
+            Get_Segment_Closest_Points(a.A, a.B, b.A, b.B, out point_a, out point_b);
+            return Overlaps_Capsule_Capsule(a, b);
+        }
+        /// <summary>
+        /// 取点到线段的最近点——投影参数钳到 [0, 1]（百万分之一刻度定点）；退化线段返回起点。
+        /// </summary>
+        /// <param name="p">点。</param>
+        /// <param name="a">线段起点。</param>
+        /// <param name="b">线段终点。</param>
+        /// <returns>最近点。</returns>
+        private static K3D_Point Get_Closest_Point_On_Segment(K3D_Point p, K3D_Point a, K3D_Point b)
+        {
+            long vx = b.X - a.X;
+            long vy = b.Y - a.Y;
+            long vz = b.Z - a.Z;
+            Int128 vv = (Int128)vx * vx + (Int128)vy * vy + (Int128)vz * vz;
+            if (vv == 0)
+            {
+                return a;
+            }
+            Int128 wv = (Int128)(p.X - a.X) * vx + (Int128)(p.Y - a.Y) * vy + (Int128)(p.Z - a.Z) * vz;
+            long t = Clamp_Ratio(wv, vv, Param_Scale);
+            return new K3D_Point(
+                a.X + (long)((Int128)vx * t / Param_Scale),
+                a.Y + (long)((Int128)vy * t / Param_Scale),
+                a.Z + (long)((Int128)vz * t / Param_Scale));
+        }
+        /// <summary>
+        /// 取两线段的最近点对——参数以百万分之一定点求取（与 <see cref="Overlaps_Segment_Segment"/> 同式）；退化线段按点处理。
+        /// </summary>
+        /// <param name="p1">线段 1 起点。</param>
+        /// <param name="q1">线段 1 终点。</param>
+        /// <param name="p2">线段 2 起点。</param>
+        /// <param name="q2">线段 2 终点。</param>
+        /// <param name="c1">线段 1 上的最近点。</param>
+        /// <param name="c2">线段 2 上的最近点。</param>
+        private static void Get_Segment_Closest_Points(K3D_Point p1, K3D_Point q1, K3D_Point p2, K3D_Point q2, out K3D_Point c1, out K3D_Point c2)
+        {
+            long d1x = q1.X - p1.X;
+            long d1y = q1.Y - p1.Y;
+            long d1z = q1.Z - p1.Z;
+            long d2x = q2.X - p2.X;
+            long d2y = q2.Y - p2.Y;
+            long d2z = q2.Z - p2.Z;
+            long rx = p1.X - p2.X;
+            long ry = p1.Y - p2.Y;
+            long rz = p1.Z - p2.Z;
+            Int128 a = (Int128)d1x * d1x + (Int128)d1y * d1y + (Int128)d1z * d1z;
+            Int128 e = (Int128)d2x * d2x + (Int128)d2y * d2y + (Int128)d2z * d2z;
+            if (a == 0 && e == 0)
+            {
+                c1 = p1;
+                c2 = p2;
+                return;
+            }
+            if (a == 0)
+            {
+                c1 = p1;
+                c2 = Get_Closest_Point_On_Segment(p1, p2, q2);
+                return;
+            }
+            if (e == 0)
+            {
+                c1 = Get_Closest_Point_On_Segment(p2, p1, q1);
+                c2 = p2;
+                return;
+            }
+            Int128 f = (Int128)d2x * rx + (Int128)d2y * ry + (Int128)d2z * rz;
+            Int128 c = (Int128)d1x * rx + (Int128)d1y * ry + (Int128)d1z * rz;
+            Int128 b = (Int128)d1x * d2x + (Int128)d1y * d2y + (Int128)d1z * d2z;
+            Int128 denom = a * e - b * b;
+            long s_q = 0;
+            if (denom > 0)
+            {
+                s_q = Clamp_Ratio(b * f - c * e, denom, Param_Scale);
+            }
+            long t_q = Clamp_Ratio(b * s_q + f * Param_Scale, e * Param_Scale, Param_Scale);
+            if (t_q == 0)
+            {
+                s_q = Clamp_Ratio(-c, a, Param_Scale);
+            }
+            else if (t_q == Param_Scale)
+            {
+                s_q = Clamp_Ratio(b - c, a, Param_Scale);
+            }
+            c1 = new K3D_Point(
+                p1.X + (long)((Int128)d1x * s_q / Param_Scale),
+                p1.Y + (long)((Int128)d1y * s_q / Param_Scale),
+                p1.Z + (long)((Int128)d1z * s_q / Param_Scale));
+            c2 = new K3D_Point(
+                p2.X + (long)((Int128)d2x * t_q / Param_Scale),
+                p2.Y + (long)((Int128)d2y * t_q / Param_Scale),
+                p2.Z + (long)((Int128)d2z * t_q / Param_Scale));
+        }
     }
 }

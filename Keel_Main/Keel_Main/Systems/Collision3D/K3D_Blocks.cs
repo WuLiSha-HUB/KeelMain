@@ -75,6 +75,18 @@
         /// 已结算组对台账计数块——int 1，0..Pair_Capacity。
         /// </summary>
         public const int Pair_Count = 4013;
+        /// <summary>
+        /// 组槽位速度 X 块——long 4096，千分位定点，每帧解算写回。
+        /// </summary>
+        public const int Velocity_X = 4014;
+        /// <summary>
+        /// 组槽位速度 Y 块——long 4096，千分位定点。
+        /// </summary>
+        public const int Velocity_Y = 4015;
+        /// <summary>
+        /// 组槽位速度 Z 块——long 4096，千分位定点。
+        /// </summary>
+        public const int Velocity_Z = 4016;
 
         /// <summary>
         /// 组槽上限——本成员定长池的容量，满则拒绝分配（扩容须开新块 ID）。

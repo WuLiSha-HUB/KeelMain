@@ -4,7 +4,7 @@
 > 定位：独立通用系统（一个 Dogs Unit）——接收槽位事件请求 → 按 Key 寻路 → 带参执行预制效果。
 > 边界：不做事件的生产者（槽位归 3D 判定）· 不做游戏规则本体（伤害 / 架势 → 游戏本体）· 不响应指令。
 > 版本：随 `Keel_Main` 同版本演进
-> 状态：已落（K142 · 2026-12-23）· 命名经命名闸门确认（K139 · 2026-12-23）
+> 状态：已落（K142 · 2026-12-23）· 命名经命名闸门确认（K139 · 2026-12-23）· 事件载荷通用化 `KEV_Event` 已落（K157 · 2026-12-25）
 
 ---
 
@@ -23,7 +23,8 @@
 
 ```
 槽位触发（K3D 组实体 Tick 内同步）
-  → K3D_Slot_Request { Slot · Group_Slot · Other_Slot · Key }
+  → K3D_Slot_Request（胶囊模块内部结构：槽位 · 组槽号 · 归属实体 · 接触点 · 方向）
+  → KEV_Event { Key · Source_Entity · Target_Entity · Contact_X/Y/Z · Dir_X/Y/Z }（全局通用载荷）
   → KEV_Dispatch_Unit.On_Slot（实现 K3D_Slot_Sink · 装配层 Bind_Sink 注入）
   → KEV_Key_Table 查表（StringComparison.Ordinal）
   → 命中：带参执行效果方法（KEV_Effect_Delegate）
@@ -47,9 +48,9 @@
 
 ## 三、派发语义
 
-- **`On_Slot(K3D_Slot_Request)`**（3D 判定组 Tick 内同步回调）：
-  1. `Key` 查表 → 命中 → 同步调用效果方法（入参 = 原请求四字段）
-  2. 未命中 → `Log_Write(Warn)` 出声：「事件 Key 未注册 ｜ key=… ｜ slot=… ｜ kind=…」，不执行
+- **`On_Slot(KEV_Event e)`**（3D 判定组 Tick 内同步回调）：
+  1. `e.Key` 查表 → 命中 → 同步调用效果方法（入参 = 同一 `KEV_Event`）
+  2. 未命中 → `Log_Write(Warn)` 出声：「事件 Key 未注册 ｜ key=… ｜ source=… ｜ target=…」，不执行
 - 效果方法只写数据区 / 置标志位；世界结构变更（创建 / 销毁 / 换态）归 Unit 的 Tick
 - Tick 空转（同步回调模式，无自有帧内工作）
 
@@ -60,8 +61,9 @@
 | `KEV_Dispatch_Unit` | 事件派发单元（`I_Dogs_Unit` + `K3D_Slot_Sink` · 键 `event.dispatch`） |
 | `KEV_Key_Table` | Key 寻路表——Key → 效果方法（装配期构造） |
 | `KEV_Key_Entry` | 表条目（`readonly struct`） |
-| `KEV_Effect_Delegate` | 效果方法签名（入参 `K3D_Slot_Request`） |
-| `KEV_Event_Request` | 保留名——参数载体泛化时成形（本期未建） |
+| `KEV_Event` | 通用事件载荷（`readonly struct`）——`Key` · `Source_Entity` · `Target_Entity` · `Contact_X/Y/Z` · `Dir_X/Y/Z`（K157 已落） |
+| `KEV_Effect_Delegate` | 效果方法签名（入参 `KEV_Event`） |
+| ~~`KEV_Event_Request`~~ | 保留名已核销——2026-12-25 成形的 `KEV_Event` 即该载体 |
 
 **方法分组：**
 
@@ -69,7 +71,7 @@
 |:--|:--|
 | 装配 | 构造 `KEV_Dispatch_Unit(KEV_Key_Table table)` · `Bind_Core(I_Core)` · 构造 `KEV_Key_Table(KEV_Key_Entry[] entries)` · 构造 `KEV_Key_Entry(string key, KEV_Effect_Delegate effect)` |
 | 查表 | `Get_Effect(string key)` → `KEV_Effect_Delegate?` · `Get_Key_Count()` → int |
-| 事件入口 | `On_Slot(K3D_Slot_Request request)`（`K3D_Slot_Sink` 实现） |
+| 事件入口 | `On_Slot(KEV_Event e)`（`K3D_Slot_Sink` 实现） |
 | 身份 | `Unit_Key` / `Unit_Name` / `Unit_ID` / `Type_ID` · `Init_ID(int, int)` |
 | 指令 / 输出 | `Get_Command_Codes()` 空 · `Get_Command_Delegate(int)` null · `Get_Unit_Info()` 空串 · `Get_View()` 空串 |
 

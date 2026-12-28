@@ -35,12 +35,14 @@ Next_Type_Id:13
 1:5|pick_shape|b|true
 1:6|pick_radius|i|150000
 1:7|pick_height|i|600000
+1:8|pass_level|s|walk
 2:1|radius|l|150000
 2:2|height|l|600000
 2:3|tint|i|1
 2:4|pick_shape|b|true
 2:5|pick_radius|i|150000
 2:6|pick_height|i|600000
+2:7|pass_level|s|walk
 3:1|radius|l|100000
 3:2|height|l|120000
 3:3|hp_max|l|250000
@@ -48,6 +50,7 @@ Next_Type_Id:13
 3:5|pick_shape|b|true
 3:6|pick_radius|i|100000
 3:7|pick_height|i|120000
+3:8|pass_level|s|walk
 4:1|radius|l|35000
 4:2|height|l|180000
 4:3|hp_max|l|120000
@@ -56,6 +59,7 @@ Next_Type_Id:13
 4:6|pick_shape|b|true
 4:7|pick_radius|i|35000
 4:8|pick_height|i|180000
+4:9|pass_level|s|walk
 5:1|radius|l|15000
 5:2|height|l|30000
 5:3|speed|l|900000
@@ -67,6 +71,7 @@ Next_Type_Id:13
 6:5|pick_shape|b|true
 6:6|pick_radius|i|30000
 6:7|pick_height|i|30000
+6:8|pass_level|s|walk
 7:1|cd_ms|i|3000
 7:2|cast_ms|i|200
 7:3|range|l|800000
@@ -88,15 +93,18 @@ Next_Type_Id:13
 10:4|pick_shape|b|true
 10:5|pick_radius|i|150000
 10:6|pick_height|i|600000
+10:7|pass_level|s|walk
 11:1|radius|l|100000
 11:2|height|l|120000
 11:3|tint|i|2
 11:4|pick_shape|b|false
 11:5|pick_radius|i|100000
 11:6|pick_height|i|120000
+11:7|pass_level|s|walk
 12:1|radius|l|50000
 12:2|height|l|70000
 12:3|tint|i|0
 12:4|pick_shape|b|true
 12:5|pick_radius|i|50000
 12:6|pick_height|i|70000
+12:7|pass_level|s|walk

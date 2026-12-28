@@ -77,10 +77,10 @@ namespace Keel_Main.Tests
             Assert.Equal(1, unit.Get_Group_Count());
             Assert.Equal(0, unit.Get_Group_Frame(slot));
             Assert.Single(sink.Requests);
-            Assert.Equal(K3D_Slot_Kind.Born, sink.Get_Request(0).Slot);
-            Assert.Equal(1, sink.Get_Request(0).Group_Slot);
-            Assert.Equal(0, sink.Get_Request(0).Other_Slot);
             Assert.Equal("born.key", sink.Get_Request(0).Key);
+            Assert.Equal(7, sink.Get_Request(0).Source_Entity);
+            Assert.Equal(0, sink.Get_Request(0).Target_Entity);
+            Assert.Equal(0, sink.Get_Request(0).Contact_X);
             core.Dispose();
         }
 
@@ -153,9 +153,9 @@ namespace Keel_Main.Tests
             Assert.False(unit.Has_Group(slot));
             Assert.Equal(0, unit.Get_Group_Count());
             Assert.Single(sink.Requests);
-            Assert.Equal(K3D_Slot_Kind.Dead, sink.Get_Request(0).Slot);
-            Assert.Equal(1, sink.Get_Request(0).Group_Slot);
             Assert.Equal("dead.key", sink.Get_Request(0).Key);
+            Assert.Equal(0, sink.Get_Request(0).Source_Entity);
+            Assert.Equal(0, sink.Get_Request(0).Target_Entity);
             core.Dispose();
         }
 
@@ -190,22 +190,24 @@ namespace Keel_Main.Tests
             Start_Core(core, unit);
             int slot_a = 0;
             int slot_b = 0;
-            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.a", out slot_a));
-            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.b", out slot_b));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 11, "", "", "hit.a", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 12, "", "", "hit.b", out slot_b));
             Push_Frames(core, 1);
             Assert.Equal(2, sink.Requests.Count);
-            Assert.Equal(1, sink.Count_For(slot_a, K3D_Slot_Kind.Hit));
-            Assert.Equal(1, sink.Count_For(slot_b, K3D_Slot_Kind.Hit));
+            Assert.Equal(1, sink.Count_By_Key("hit.a"));
+            Assert.Equal(1, sink.Count_By_Key("hit.b"));
+            Assert.Equal(11, sink.Get_Request(0).Source_Entity);
+            Assert.Equal(12, sink.Get_Request(0).Target_Entity);
             Push_Frames(core, 1);
             Assert.Equal(2, sink.Requests.Count);
             Assert.Equal(K3D_Destroy_Result.Destroy_OK, unit.Destroy_Group(slot_a));
             int slot_new = 0;
-            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.c", out slot_new));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 13, "", "", "hit.c", out slot_new));
             Assert.Equal(1, slot_new);
             Push_Frames(core, 1);
             Assert.Equal(4, sink.Requests.Count);
-            Assert.Equal(2, sink.Count_For(slot_new, K3D_Slot_Kind.Hit));
-            Assert.Equal(2, sink.Count_For(slot_b, K3D_Slot_Kind.Hit));
+            Assert.Equal(1, sink.Count_By_Key("hit.c"));
+            Assert.Equal(2, sink.Count_By_Key("hit.b"));
             core.Dispose();
         }
 
@@ -224,15 +226,14 @@ namespace Keel_Main.Tests
             int slot_big = 0;
             int slot_1 = 0;
             int slot_2 = 0;
-            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.big", 0, 0, "", "", "hit.big", out slot_big));
-            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.small", 0, 0, "", "", "hit.small", out slot_1));
-            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.small", 0, 0, "", "", "hit.small", out slot_2));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.big", 0, 21, "", "", "hit.big", out slot_big));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.small", 0, 22, "", "", "hit.small", out slot_1));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.small", 0, 23, "", "", "hit.small", out slot_2));
             Assert.True(unit.Set_Group_Origin(slot_2, 2500, 0, 0));
             Push_Frames(core, 1);
             Assert.Equal(4, sink.Requests.Count);
-            Assert.Equal(2, sink.Count_For(slot_big, K3D_Slot_Kind.Hit));
-            Assert.Equal(1, sink.Count_For(slot_1, K3D_Slot_Kind.Hit));
-            Assert.Equal(1, sink.Count_For(slot_2, K3D_Slot_Kind.Hit));
+            Assert.Equal(2, sink.Count_By_Key("hit.big"));
+            Assert.Equal(2, sink.Count_By_Key("hit.small"));
             core.Dispose();
         }
 
@@ -257,9 +258,8 @@ namespace Keel_Main.Tests
             Assert.True(unit.Has_Group(slot_wall));
             Assert.Equal(1, unit.Get_Group_Count());
             Assert.Single(sink.Requests);
-            Assert.Equal(K3D_Slot_Kind.Dead, sink.Get_Request(0).Slot);
-            Assert.Equal(slot_bomb, sink.Get_Request(0).Group_Slot);
             Assert.Equal("dead.bomb", sink.Get_Request(0).Key);
+            Assert.Equal(0, sink.Get_Request(0).Source_Entity);
             core.Dispose();
         }
 
@@ -419,18 +419,134 @@ namespace Keel_Main.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => Make_Ball_Group("test.body", 1000, 3, false, 2, 1, false));
             long[] bad_radius = new long[1] { -1 };
             long[] zero_positions = new long[9];
-            Assert.Throws<ArgumentOutOfRangeException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, bad_radius, zero_positions, Array.Empty<K3D_Capsule_Def>()));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, bad_radius, zero_positions, Array.Empty<K3D_Capsule_Def>(), 0));
             long[] good_radius = new long[1] { 1000 };
             long[] short_positions = new long[8];
-            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, good_radius, short_positions, Array.Empty<K3D_Capsule_Def>()));
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, good_radius, short_positions, Array.Empty<K3D_Capsule_Def>(), 0));
             long[] two_radii = new long[2] { 1000, 500 };
             long[] two_ball_positions = new long[18];
             K3D_Capsule_Def[] bad_capsule_index = new K3D_Capsule_Def[1];
             bad_capsule_index[0] = new K3D_Capsule_Def(0, 2);
-            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, two_radii, two_ball_positions, bad_capsule_index));
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, two_radii, two_ball_positions, bad_capsule_index, 0));
             K3D_Capsule_Def[] bad_capsule_radius = new K3D_Capsule_Def[1];
             bad_capsule_radius[0] = new K3D_Capsule_Def(0, 1);
-            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, two_radii, two_ball_positions, bad_capsule_radius));
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.body", "body", false, false, 3, false, 0, 2, two_radii, two_ball_positions, bad_capsule_radius, 0));
+        }
+        /// <summary>
+        /// 上界半径——派生值取所有帧所有球「局部位置 L1 模长 + 球半径」的最大值。
+        /// </summary>
+        [Fact]
+        public void Bound_Radius_Should_Cover_All_Frames()
+        {
+            long[] radii = new long[1] { 1000 };
+            long[] positions = new long[6] { 300, 400, 0, -1000, 0, 500 };
+            K3D_Group_Type type = new K3D_Group_Type("test.bound", "body", false, false, 2, false, 0, 1, radii, positions, Array.Empty<K3D_Capsule_Def>(), 0);
+            Assert.Equal(2500, type.Bound_Radius);
+        }
+        /// <summary>
+        /// 上界筛不误杀——球偏离局部原点的组，只要原点距在上界和之内仍被窄相位检出。
+        /// </summary>
+        [Fact]
+        public void Tick_Should_Still_Hit_When_Ball_Offset_From_Origin()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Type a = Make_Ball_Group("test.a", 1000, 2, false, 0, 1, false);
+            long[] radii = new long[1] { 1000 };
+            long[] positions = new long[6] { 5000, 0, 0, 5000, 0, 0 };
+            K3D_Group_Type b = new K3D_Group_Type("test.b", "body", false, false, 2, false, 0, 1, radii, positions, Array.Empty<K3D_Capsule_Def>(), 0);
+            K3D_Group_Unit unit = New_Unit(core, Packs(a, b), sink);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.a", 0, 0, "", "", "hit.a", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.b", 0, 0, "", "", "hit.b", out slot_b));
+            Assert.True(unit.Set_Group_Origin(slot_b, -5000, 0, 0));
+            Push_Frames(core, 1);
+            Assert.Equal(1, sink.Count_By_Key("hit.a"));
+            Assert.Equal(1, sink.Count_By_Key("hit.b"));
+            core.Dispose();
+        }
+        /// <summary>
+        /// 台账清除——清该槽涉及的条目后该槽对可再次结算；越界槽号返回 0 并出声。
+        /// </summary>
+        [Fact]
+        public void Clear_Pair_Records_Should_Enable_Resettle()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 4, false, 0, 3, false)), sink);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.a", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "hit.b", out slot_b));
+            Push_Frames(core, 1);
+            Assert.Equal(2, sink.Requests.Count);
+            Assert.Equal(1, unit.Clear_Pair_Records(slot_a));
+            Assert.Equal(0, unit.Clear_Pair_Records(slot_b));
+            Push_Frames(core, 1);
+            Assert.Equal(4, sink.Requests.Count);
+            Assert.Equal(2, sink.Count_By_Key("hit.a"));
+            Assert.Equal(0, unit.Clear_Pair_Records(0));
+            Assert.Equal(0, unit.Clear_Pair_Records(K3D_Blocks.Slot_Capacity + 1));
+            core.Dispose();
+        }
+        /// <summary>
+        /// 接触点与方向——球 × 球命中的接触点取两球心中点；方向从带事件方指向被命中方（双向触发各得反向）。
+        /// </summary>
+        [Fact]
+        public void Tick_Should_Carry_Contact_And_Direction()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false)), sink);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 51, "", "", "hit.a", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 52, "", "", "hit.b", out slot_b));
+            Assert.True(unit.Set_Group_Origin(slot_b, 1000, 0, 0));
+            Push_Frames(core, 1);
+            Assert.Equal(2, sink.Requests.Count);
+            Assert.Equal(500, sink.Get_Request(0).Contact_X);
+            Assert.Equal(1000, sink.Get_Request(0).Dir_X);
+            Assert.Equal(500, sink.Get_Request(1).Contact_X);
+            Assert.Equal(-1000, sink.Get_Request(1).Dir_X);
+            core.Dispose();
+        }
+        /// <summary>
+        /// 质量——构造期接受 0 及正数并保留；负数抛 ArgumentOutOfRangeException。
+        /// </summary>
+        [Fact]
+        public void Mass_Should_Reject_Negative()
+        {
+            long[] radii = new long[1] { 1000 };
+            long[] positions = new long[3];
+            K3D_Group_Type type = new K3D_Group_Type("test.mass", "body", true, false, 1, true, 0, 0, radii, positions, Array.Empty<K3D_Capsule_Def>(), 2500);
+            Assert.Equal(2500, type.Mass);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new K3D_Group_Type("test.mass", "body", true, false, 1, true, 0, 0, radii, positions, Array.Empty<K3D_Capsule_Def>(), -1));
+        }
+        /// <summary>
+        /// 速度块——清槽把速度三块归零。
+        /// </summary>
+        [Fact]
+        public void Velocity_Blocks_Should_Zero_On_Clear_Slot()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 1, true, 0, 0, false)), sink);
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "", out slot));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] = 5000;
+            core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1] = 6000;
+            core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1] = 7000;
+            Assert.Equal(K3D_Destroy_Result.Destroy_OK, unit.Destroy_Group(slot));
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1]);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1]);
+            core.Dispose();
         }
 
         /// <summary>
@@ -477,7 +593,7 @@ namespace Keel_Main.Tests
         {
             long[] radii = new long[1] { radius };
             long[] positions = new long[frame_count * 3];
-            return new K3D_Group_Type(key, "body", false, collide_destroy, frame_count, loop, active_start, active_end, radii, positions, Array.Empty<K3D_Capsule_Def>());
+            return new K3D_Group_Type(key, "body", false, collide_destroy, frame_count, loop, active_start, active_end, radii, positions, Array.Empty<K3D_Capsule_Def>(), 0);
         }
 
         /// <summary>
@@ -585,25 +701,25 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 槽位接收方替身——按序捕获全部槽位请求。
+        /// 事件接收方替身——按序捕获全部事件载荷。
         /// </summary>
         private sealed class Capture_Sink : K3D_Slot_Sink
         {
             /// <summary>
-            /// 捕获的请求序列。
+            /// 捕获的事件序列。
             /// </summary>
-            private readonly List<K3D_Slot_Request> _requests;
+            private readonly List<KEV_Event> _requests;
 
             /// <summary>
             /// 构造空替身。
             /// </summary>
             public Capture_Sink()
             {
-                _requests = new List<K3D_Slot_Request>();
+                _requests = new List<KEV_Event>();
             }
 
             /// <summary>
-            /// 捕获的请求数。
+            /// 捕获的事件数。
             /// </summary>
             public int Count
             {
@@ -614,9 +730,9 @@ namespace Keel_Main.Tests
             }
 
             /// <summary>
-            /// 全部捕获请求（按发生顺序）。
+            /// 全部捕获事件（按发生顺序）。
             /// </summary>
-            public IReadOnlyList<K3D_Slot_Request> Requests
+            public IReadOnlyList<KEV_Event> Requests
             {
                 get
                 {
@@ -625,27 +741,26 @@ namespace Keel_Main.Tests
             }
 
             /// <summary>
-            /// 取第 i 条捕获请求——越界返回默认值。
+            /// 取第 i 条捕获事件——越界返回默认值。
             /// </summary>
             /// <param name="index">序号。</param>
-            /// <returns>槽位请求。</returns>
-            public K3D_Slot_Request Get_Request(int index)
+            /// <returns>事件载荷。</returns>
+            public KEV_Event Get_Request(int index)
             {
                 return _requests[index];
             }
 
             /// <summary>
-            /// 统计某组槽某类槽位的请求数。
+            /// 统计某 Key 的事件数。
             /// </summary>
-            /// <param name="slot">组槽号。</param>
-            /// <param name="kind">槽位类别。</param>
+            /// <param name="key">事件 Key。</param>
             /// <returns>命中条数。</returns>
-            public int Count_For(int slot, K3D_Slot_Kind kind)
+            public int Count_By_Key(string key)
             {
                 int count = 0;
                 for (int i = 0; i < _requests.Count; i = i + 1)
                 {
-                    if (_requests[i].Group_Slot == slot && _requests[i].Slot == kind)
+                    if (string.Equals(_requests[i].Key, key, StringComparison.Ordinal) == true)
                     {
                         count = count + 1;
                     }
@@ -654,12 +769,12 @@ namespace Keel_Main.Tests
             }
 
             /// <summary>
-            /// 接收槽位请求——只记账。
+            /// 接收事件载荷——只记账。
             /// </summary>
-            /// <param name="request">槽位请求。</param>
-            public void On_Slot(K3D_Slot_Request request)
+            /// <param name="e">事件载荷。</param>
+            public void On_Slot(KEV_Event e)
             {
-                _requests.Add(request);
+                _requests.Add(e);
             }
         }
 

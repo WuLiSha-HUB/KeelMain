@@ -42,9 +42,9 @@ namespace Keel_Main.Tests
                 + "#Types\n1:tree|breakable|1\n2:rock|deco|0\n"
                 + "#Params\n"
                 + "1:1|radius|l|150000\n1:2|height|l|600000\n1:3|hp_max|l|100000\n1:4|block|b|true\n"
-                + "1:5|pick_shape|b|true\n1:6|pick_radius|i|150000\n1:7|pick_height|i|600000\n"
+                + "1:5|pick_shape|b|true\n1:6|pick_radius|i|150000\n1:7|pick_height|i|600000\n1:8|pass_level|s|walk\n"
                 + "2:1|radius|l|100000\n2:2|height|l|120000\n"
-                + "2:3|pick_shape|b|false\n2:4|pick_radius|i|100000\n2:5|pick_height|i|120000\n";
+                + "2:3|pick_shape|b|false\n2:4|pick_radius|i|100000\n2:5|pick_height|i|120000\n2:6|pass_level|s|walk\n";
         }
 
         /// <summary>
@@ -75,7 +75,7 @@ namespace Keel_Main.Tests
             Assert.Equal(150000, set.Get_Int(1, "pick_radius"));
             Assert.Equal(600000, set.Get_Int(1, "pick_height"));
             Assert.False(set.Get_Bool(2, "pick_shape"));
-            Assert.Equal(7, set.Get_Param_Count(1));
+            Assert.Equal(8, set.Get_Param_Count(1));
             Assert.Equal("radius", set.Get_Param_Key(1, 0));
             Assert.True(set.Has_Param(2, "height"));
             Assert.False(set.Has_Param(2, "hp_max"));
@@ -129,7 +129,7 @@ namespace Keel_Main.Tests
                 + "#Assets\n3:first|res://a.tscn\n7:second|\n"
                 + "#Types\n1:tree|breakable|3\n"
                 + "#Params\n1:1|radius|l|1000\n1:2|height|l|2000\n1:3|hp_max|l|3000\n1:4|block|b|false\n"
-                + "1:5|pick_shape|b|true\n1:6|pick_radius|i|1000\n1:7|pick_height|i|2000\n";
+                + "1:5|pick_shape|b|true\n1:6|pick_radius|i|1000\n1:7|pick_height|i|2000\n1:8|pass_level|s|walk\n";
             string error;
             KRT_Entity_Set? set = KRT_Entity_Set.Load(Utf8(text), "entity.txt", null, out error);
             Assert.True(set != null, error);
@@ -180,7 +180,7 @@ namespace Keel_Main.Tests
                 + "#EntitySet\nName:t\n"
                 + "#Types\n2:rock|deco|0\n"
                 + "#Params\n2:1|radius|l|1\n2:2|height|l|1\n"
-                + "2:3|pick_shape|b|true\n2:4|pick_radius|i|1\n2:5|pick_height|i|1\n";
+                + "2:3|pick_shape|b|true\n2:4|pick_radius|i|1\n2:5|pick_height|i|1\n2:6|pass_level|s|walk\n";
             string error;
             KRT_Entity_Set? set = KRT_Entity_Set.Load(Utf8(text), "e.txt", null, out error);
             Assert.True(set != null, error);
@@ -273,7 +273,7 @@ namespace Keel_Main.Tests
                 + "#Types\n1:sword|item|0\n2:slash|skill|0\n"
                 + "#Params\n"
                 + "1:1|radius|l|1\n1:2|height|l|1\n1:3|grant_buff|i|2\n"
-                + "1:4|pick_shape|b|true\n1:5|pick_radius|i|1\n1:6|pick_height|i|1\n"
+                + "1:4|pick_shape|b|true\n1:5|pick_radius|i|1\n1:6|pick_height|i|1\n1:7|pass_level|s|walk\n"
                 + "2:1|cd_ms|i|1000\n2:2|cast_ms|i|100\n2:3|range|l|100\n";
             string error;
             Assert.Null(KRT_Entity_Set.Load(Utf8(text), "e.txt", null, out error));
@@ -332,12 +332,12 @@ namespace Keel_Main.Tests
                 + "#EntitySet\nName:t\nNext_Type_Id:5\n"
                 + "#Types\n1:ornament|deco|0\n2:tree|breakable|0\n3:hero|pawn|0\n4:blade|item|0\n"
                 + "#Params\n"
-                + "1:1|radius|l|1\n1:2|height|l|1\n1:3|pick_shape|b|false\n1:4|pick_radius|i|10\n1:5|pick_height|i|20\n"
+                + "1:1|radius|l|1\n1:2|height|l|1\n1:3|pick_shape|b|false\n1:4|pick_radius|i|10\n1:5|pick_height|i|20\n1:6|pass_level|s|walk\n"
                 + "2:1|radius|l|1\n2:2|height|l|1\n2:3|hp_max|l|1\n2:4|block|b|true\n"
-                + "2:5|pick_shape|b|true\n2:6|pick_radius|i|30\n2:7|pick_height|i|40\n"
+                + "2:5|pick_shape|b|true\n2:6|pick_radius|i|30\n2:7|pick_height|i|40\n2:8|pass_level|s|walk\n"
                 + "3:1|radius|l|1\n3:2|height|l|1\n3:3|hp_max|l|1\n3:4|move_speed|l|1\n3:5|slot_count|i|1\n"
-                + "3:6|pick_shape|b|true\n3:7|pick_radius|i|50\n3:8|pick_height|i|60\n"
-                + "4:1|radius|l|1\n4:2|height|l|1\n4:3|pick_shape|b|true\n4:4|pick_radius|i|70\n4:5|pick_height|i|80\n";
+                + "3:6|pick_shape|b|true\n3:7|pick_radius|i|50\n3:8|pick_height|i|60\n3:9|pass_level|s|walk\n"
+                + "4:1|radius|l|1\n4:2|height|l|1\n4:3|pick_shape|b|true\n4:4|pick_radius|i|70\n4:5|pick_height|i|80\n4:6|pass_level|s|walk\n";
             string error;
             KRT_Entity_Set? set = KRT_Entity_Set.Load(Utf8(text), "e.txt", null, out error);
             Assert.True(set != null, error);
@@ -379,7 +379,7 @@ namespace Keel_Main.Tests
             Assert.Equal(1, set.Get_Asset_Id(migrated));
             int footman = set.Find_Type("footman");
             Assert.Equal(Entity_Category.Pawn, set.Get_Category(footman));
-            Assert.Equal(8, set.Get_Param_Count(footman));
+            Assert.Equal(9, set.Get_Param_Count(footman));
             Assert.Equal(6, set.Get_Int(footman, "slot_count"));
             Assert.True(set.Get_Bool(footman, "pick_shape"));
             Assert.Equal(35000, set.Get_Int(footman, "pick_radius"));

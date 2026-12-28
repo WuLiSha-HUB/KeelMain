@@ -102,7 +102,7 @@ namespace TG_Game
             positions[5] = 1000;
             K3D_Capsule_Def[] capsules = new K3D_Capsule_Def[1];
             capsules[0] = new K3D_Capsule_Def(0, 1);
-            return new K3D_Group_Type(Group_Hero, "body", false, false, 1, true, 0, 0, radii, positions, capsules);
+            return new K3D_Group_Type(Group_Hero, "body", false, false, 1, true, 0, 0, radii, positions, capsules, 1000);
         }
 
         /// <summary>
@@ -127,7 +127,7 @@ namespace TG_Game
             }
             K3D_Capsule_Def[] capsules = new K3D_Capsule_Def[1];
             capsules[0] = new K3D_Capsule_Def(0, 1);
-            return new K3D_Group_Type(Group_Attack, "weapon", false, true, frame_count, false, 0, frame_count - 1, radii, positions, capsules);
+            return new K3D_Group_Type(Group_Attack, "weapon", false, true, frame_count, false, 0, frame_count - 1, radii, positions, capsules, 0);
         }
 
         /// <summary>
@@ -139,7 +139,7 @@ namespace TG_Game
             long[] radii = new long[1];
             radii[0] = Target_Radius;
             long[] positions = new long[3];
-            return new K3D_Group_Type(Group_Target, "target", false, false, 1, true, 0, 0, radii, positions, Array.Empty<K3D_Capsule_Def>());
+            return new K3D_Group_Type(Group_Target, "target", false, false, 1, true, 0, 0, radii, positions, Array.Empty<K3D_Capsule_Def>(), 1000);
         }
     }
 }

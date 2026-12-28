@@ -21,6 +21,13 @@
         long Get_Radius(int entity_id);
 
         /// <summary>
+        /// 按实体槽号取模板通行能力（walk / fly）——通行能力是实体属性，不属于胶囊体。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>通行能力（walk / fly）；未命中返回空串。</returns>
+        string Get_Pass_Level(int entity_id);
+
+        /// <summary>
         /// 该槽号当前是否有活跃实体。
         /// </summary>
         /// <param name="entity_id">实体槽号。</param>

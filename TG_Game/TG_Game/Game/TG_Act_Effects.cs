@@ -25,13 +25,12 @@ namespace TG_Game
 
         /// <summary>
         /// 命中效果——靶子被命中一次：命中计数 +1 · 靶生命 -1 · 顿帧置数。
-        /// 只认攻击胶囊撞出的命中（碰撞方槽号 == 当前攻击胶囊槽号）；角色胶囊撞靶不计。
+        /// 只认攻击胶囊撞出的命中（对方归属实体非 0 —— 攻击胶囊归属玩家实体 · 角色胶囊无归属）；角色胶囊撞靶不计。
         /// </summary>
-        /// <param name="request">槽位请求（命中槽 · 组槽号 · 碰撞方组槽号 · Key）。</param>
-        public void On_Hit(K3D_Slot_Request request)
+        /// <param name="e">事件载荷（Key · 来源 / 目标实体 · 接触点 · 方向）。</param>
+        public void On_Hit(KEV_Event e)
         {
-            ReadOnlySpan<int> attack_slot = _core.Data.Get_Int_Read(TG_Data_Ids.Block_Act_Attack_Slot);
-            if (attack_slot[0] == 0 || attack_slot[0] != request.Other_Slot)
+            if (e.Target_Entity == 0)
             {
                 return;
             }

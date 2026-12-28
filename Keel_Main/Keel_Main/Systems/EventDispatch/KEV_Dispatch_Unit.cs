@@ -166,20 +166,20 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 接收槽位事件请求——查表 → 命中即带参执行；未注册 Key 出声（不静默丢弃）。
+        /// 接收事件载荷——查表 → 命中即带参执行；未注册 Key 出声（不静默丢弃）。
         /// </summary>
-        /// <param name="request">槽位请求（槽位类别 · 组槽号 · 碰撞方组槽号 · Key）。</param>
-        public void On_Slot(K3D_Slot_Request request)
+        /// <param name="e">事件载荷（Key · 来源 / 目标实体 · 接触点 · 方向）。</param>
+        public void On_Slot(KEV_Event e)
         {
-            KEV_Effect_Delegate? effect = _table.Get_Effect(request.Key);
+            KEV_Effect_Delegate? effect = _table.Get_Effect(e.Key);
             if (effect == null)
             {
                 Write_Log(
                     Log_Levels.Log_Level_Warn,
-                    "事件 Key 未注册 ｜ key=" + request.Key + " ｜ slot=" + request.Group_Slot.ToString() + " ｜ kind=" + request.Slot.ToString());
+                    "事件 Key 未注册 ｜ key=" + e.Key + " ｜ source=" + e.Source_Entity.ToString() + " ｜ target=" + e.Target_Entity.ToString());
                 return;
             }
-            effect(request);
+            effect(e);
         }
 
         /// <summary>

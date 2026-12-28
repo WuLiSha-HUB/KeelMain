@@ -14,8 +14,9 @@ namespace Keel_Main
         /// <param name="map">地图数据集。</param>
         /// <param name="center">圆心。</param>
         /// <param name="radius">半径（千分位定点，0 允许）。</param>
+        /// <param name="allowed">可通行的最高子格等级——子格等级高于它即挡（walk = Pass_Free，fly = Block_Walk）。</param>
         /// <returns>可站返回 true。</returns>
-        public static bool Can_Stand(KSM_Map_Data map, KSM_Point center, long radius)
+        public static bool Can_Stand(KSM_Map_Data map, KSM_Point center, long radius, Pass_Level allowed)
         {
             if (map == null)
             {
@@ -55,7 +56,7 @@ namespace Keel_Main
             {
                 for (int sx = sx0; sx <= sx1; sx = sx + 1)
                 {
-                    if (map.Get_Pass_Level(sx, sy) == Pass_Level.Pass_Free)
+                    if ((int)map.Get_Pass_Level(sx, sy) <= (int)allowed)
                     {
                         continue;
                     }
@@ -77,6 +78,7 @@ namespace Keel_Main
         /// <param name="dx">期望的平面 X 位移（千分位定点）。</param>
         /// <param name="dy">期望的平面 Y 位移（千分位定点）。</param>
         /// <param name="radius">半径（千分位定点）。</param>
+        /// <param name="allowed">可通行的最高子格等级（walk = Pass_Free，fly = Block_Walk）。</param>
         /// <param name="out_dx">实际允许的 X 位移。</param>
         /// <param name="out_dy">实际允许的 Y 位移。</param>
         /// <returns>移动结果。</returns>
@@ -86,6 +88,7 @@ namespace Keel_Main
             long dx,
             long dy,
             long radius,
+            Pass_Level allowed,
             out long out_dx,
             out long out_dy)
         {
@@ -99,9 +102,9 @@ namespace Keel_Main
             {
                 throw new ArgumentOutOfRangeException("radius", "半径不可为负");
             }
-            long allowed_x = Sweep(map, from, dx, radius, true);
+            long allowed_x = Sweep(map, from, dx, radius, allowed, true);
             KSM_Point after_x = new KSM_Point(from.X + allowed_x, from.Y, from.Z);
-            long allowed_y = Sweep(map, after_x, dy, radius, false);
+            long allowed_y = Sweep(map, after_x, dy, radius, allowed, false);
             out_dx = allowed_x;
             out_dy = allowed_y;
             if (allowed_x == dx && allowed_y == dy)
@@ -119,9 +122,10 @@ namespace Keel_Main
         /// <param name="from">起点。</param>
         /// <param name="delta">期望位移（可负）。</param>
         /// <param name="radius">半径。</param>
+        /// <param name="allowed">可通行的最高子格等级。</param>
         /// <param name="along_x">true 沿 X 轴，false 沿 Y 轴。</param>
         /// <returns>允许的位移（与输入同号）。</returns>
-        private static long Sweep(KSM_Map_Data map, KSM_Point from, long delta, long radius, bool along_x)
+        private static long Sweep(KSM_Map_Data map, KSM_Point from, long delta, long radius, Pass_Level allowed, bool along_x)
         {
             if (delta == 0)
             {
@@ -151,7 +155,7 @@ namespace Keel_Main
                 {
                     next = magnitude;
                 }
-                if (Can_Stand(map, Offset(from, next * sign, along_x), radius) == true)
+                if (Can_Stand(map, Offset(from, next * sign, along_x), radius, allowed) == true)
                 {
                     reached = next;
                     continue;
@@ -161,7 +165,7 @@ namespace Keel_Main
                 while (low < high)
                 {
                     long mid = low + (high - low + 1) / 2;
-                    if (Can_Stand(map, Offset(from, mid * sign, along_x), radius) == true)
+                    if (Can_Stand(map, Offset(from, mid * sign, along_x), radius, allowed) == true)
                     {
                         low = mid;
                     }
@@ -223,6 +227,41 @@ namespace Keel_Main
             long dist2 = dx * dx + dy * dy;
             long r2 = radius * radius;
             return dist2 <= r2;
+        }
+
+        /// <summary>
+        /// 圆形区域在静态网格上是否可站（步行口径）——等价于 <see cref="Can_Stand(KSM_Map_Data, KSM_Point, long, Pass_Level)"/> 传 <c>Pass_Free</c>。
+        /// </summary>
+        /// <param name="map">地图数据集。</param>
+        /// <param name="center">圆心。</param>
+        /// <param name="radius">半径（千分位定点，0 允许）。</param>
+        /// <returns>可站返回 true。</returns>
+        public static bool Can_Stand(KSM_Map_Data map, KSM_Point center, long radius)
+        {
+            return Can_Stand(map, center, radius, Pass_Level.Pass_Free);
+        }
+
+        /// <summary>
+        /// 移动解析（步行口径）——等价于 <see cref="Resolve_Move(KSM_Map_Data, KSM_Point, long, long, long, Pass_Level, out long, out long)"/> 传 <c>Pass_Free</c>。
+        /// </summary>
+        /// <param name="map">地图数据集。</param>
+        /// <param name="from">起点。</param>
+        /// <param name="dx">期望的平面 X 位移（千分位定点）。</param>
+        /// <param name="dy">期望的平面 Y 位移（千分位定点）。</param>
+        /// <param name="radius">半径（千分位定点）。</param>
+        /// <param name="out_dx">实际允许的 X 位移。</param>
+        /// <param name="out_dy">实际允许的 Y 位移。</param>
+        /// <returns>移动结果。</returns>
+        public static KSM_Move_Result Resolve_Move(
+            KSM_Map_Data map,
+            KSM_Point from,
+            long dx,
+            long dy,
+            long radius,
+            out long out_dx,
+            out long out_dy)
+        {
+            return Resolve_Move(map, from, dx, dy, radius, Pass_Level.Pass_Free, out out_dx, out out_dy);
         }
     }
 }

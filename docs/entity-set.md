@@ -90,6 +90,7 @@ Name:base
 | | `pick_shape` | b | ✓ | 点击盒形状（`true` = 圆柱 · `false` = 方柱） |
 | | `pick_radius` | i | ✓ | 点击盒半径（圆柱半径 / 方柱半边长） |
 | | `pick_height` | i | ✓ | 点击盒高度（底面中心向上） |
+| | `pass_level` | s | ✓ | 通行能力（`walk` = 步行 · `fly` = 飞行） |
 | `breakable` | `radius` | l | ✓ | 碰撞半径 |
 | | `height` | l | ✓ | 外观高度（渲染占位） |
 | | `hp_max` | l | ✓ | 最大生命 |
@@ -97,6 +98,7 @@ Name:base
 | | `pick_shape` | b | ✓ | 点击盒形状（`true` = 圆柱 · `false` = 方柱） |
 | | `pick_radius` | i | ✓ | 点击盒半径（圆柱半径 / 方柱半边长） |
 | | `pick_height` | i | ✓ | 点击盒高度（底面中心向上） |
+| | `pass_level` | s | ✓ | 通行能力（`walk` = 步行 · `fly` = 飞行） |
 | `pawn` | `radius` | l | ✓ | 碰撞半径 |
 | | `height` | l | ✓ | 外观高度（渲染占位） |
 | | `hp_max` | l | ✓ | 最大生命 |
@@ -105,6 +107,7 @@ Name:base
 | | `pick_shape` | b | ✓ | 点击盒形状（`true` = 圆柱 · `false` = 方柱） |
 | | `pick_radius` | i | ✓ | 点击盒半径（圆柱半径 / 方柱半边长） |
 | | `pick_height` | i | ✓ | 点击盒高度（底面中心向上） |
+| | `pass_level` | s | ✓ | 通行能力（`walk` = 步行 · `fly` = 飞行） |
 | `projectile` | `radius` | l | ✓ | 视检半径 |
 | | `height` | l | ✓ | 外观高度（渲染占位） |
 | | `speed` | l | ✓ | 飞行速度（千分位 / 秒） |
@@ -116,6 +119,7 @@ Name:base
 | | `pick_shape` | b | ✓ | 点击盒形状（`true` = 圆柱 · `false` = 方柱） |
 | | `pick_radius` | i | ✓ | 点击盒半径（圆柱半径 / 方柱半边长） |
 | | `pick_height` | i | ✓ | 点击盒高度（底面中心向上） |
+| | `pass_level` | s | ✓ | 通行能力（`walk` = 步行 · `fly` = 飞行） |
 | `skill` | `cd_ms` | i | ✓ | 冷却（毫秒） |
 | | `cast_ms` | i | ✓ | 施法时长（毫秒） |
 | | `range` | l | ✓ | 施法距离 |
@@ -127,6 +131,8 @@ Name:base
 | | `dispellable` | b | ✓ | 是否可被驱散 |
 
 **点击盒三参数**（`deco` / `breakable` / `pawn` / `item` 四类必填）：`pick_shape` 二选一存 `b`（`true` = 圆柱 · `false` = 方柱，不设第三种形状）；`pick_radius` = 圆柱半径 / 方柱半边长，`pick_height` 从底面中心向上，均为千分位定点 `i`。`projectile` / `skill` / `buff` 三类不设点击盒参数——出现在这三类上即「参数键不属本类别」整包拒；这三类也不允许在编辑器单独摆放，只由内核生命周期内被引用者创建。点击盒与碰撞 / 渲染尺寸不同源，见 `Project/Keel/design-pick.md` §二。
+
+**通行能力 `pass_level`**（`deco` / `breakable` / `pawn` / `item` 四类必填 · 2026-12-25 定案）：取值 `walk` / `fly`——影响静态墙判定 · 寻路 · 技能判定（空中单位额外破防一类）。它是**实体属性**，不属胶囊体（判定时由 `KE_Entity_Source.Get_Pass_Level(entity_id)` 现取）。判据（等级逐级包含）：`walk` ≤ `Pass_Free` · `fly` ≤ `Block_Walk` · `Block_Fly` / `Block_Exist` 皆挡——枚举名沿用 `Pass_Level`（`Tree/Pass_Level.cs`）不另造第二份。
 
 ## 四、buff 修正口径
 

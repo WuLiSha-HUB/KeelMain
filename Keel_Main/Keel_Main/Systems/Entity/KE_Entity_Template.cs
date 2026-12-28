@@ -33,12 +33,21 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 通行能力——实体属性（不是胶囊体属性）· 取值 walk / fly；影响静态墙判定 / 寻路 / 技能判定。
+        /// </summary>
+        public string Pass_Level
+        {
+            get;
+        }
+
+        /// <summary>
         /// 构造模板。
         /// </summary>
         /// <param name="entity_key">实体键；空即抛异常。</param>
         /// <param name="unit_key">单元类型键；空即抛异常。</param>
         /// <param name="radius">默认半径（千分位定点）；负值即抛异常。</param>
-        public KE_Entity_Template(string entity_key, string unit_key, long radius)
+        /// <param name="pass_level">通行能力（walk / fly）；其余值即抛异常。</param>
+        public KE_Entity_Template(string entity_key, string unit_key, long radius, string pass_level)
         {
             if (string.IsNullOrEmpty(entity_key) == true)
             {
@@ -52,9 +61,14 @@ namespace Keel_Main
             {
                 throw new ArgumentOutOfRangeException("radius", "半径不可为负");
             }
+            if (string.Equals(pass_level, "walk", StringComparison.Ordinal) == false && string.Equals(pass_level, "fly", StringComparison.Ordinal) == false)
+            {
+                throw new ArgumentOutOfRangeException("pass_level", "通行能力须为 walk 或 fly");
+            }
             Entity_Key = entity_key;
             Unit_Key = unit_key;
             Radius = radius;
+            Pass_Level = pass_level;
         }
     }
 }

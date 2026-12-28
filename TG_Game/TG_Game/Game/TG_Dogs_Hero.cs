@@ -336,7 +336,7 @@ namespace TG_Game
                 return;
             }
             int slot = 0;
-            K3D_Create_Result result = _collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Attack, 0, 0, "", "", "", out slot);
+            K3D_Create_Result result = _collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Attack, 0, Unit_ID, "", "", "", out slot);
             if (result != K3D_Create_Result.Create_OK)
             {
                 Write_Log("攻击胶囊创建被拒 ｜ 结果=" + result.ToString());

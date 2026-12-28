@@ -18,18 +18,20 @@ namespace Keel_Main.Tests
         [Fact]
         public void On_Slot_Should_Execute_Registered_Key()
         {
-            List<K3D_Slot_Request> seen = new List<K3D_Slot_Request>();
+            List<KEV_Event> seen = new List<KEV_Event>();
             KEV_Key_Table table = new KEV_Key_Table(new KEV_Key_Entry[1]
             {
-                new KEV_Key_Entry("hit.slash", (K3D_Slot_Request request) => { seen.Add(request); })
+                new KEV_Key_Entry("hit.slash", (KEV_Event e) => { seen.Add(e); })
             });
             KEV_Dispatch_Unit unit = new KEV_Dispatch_Unit(table);
-            unit.On_Slot(new K3D_Slot_Request(K3D_Slot_Kind.Hit, 3, 7, "hit.slash"));
+            unit.On_Slot(new KEV_Event("hit.slash", 3, 7, 100, 200, 300, 1, -2, 3));
             Assert.Single(seen);
-            Assert.Equal(K3D_Slot_Kind.Hit, seen[0].Slot);
-            Assert.Equal(3, seen[0].Group_Slot);
-            Assert.Equal(7, seen[0].Other_Slot);
             Assert.Equal("hit.slash", seen[0].Key);
+            Assert.Equal(3, seen[0].Source_Entity);
+            Assert.Equal(7, seen[0].Target_Entity);
+            Assert.Equal(100, seen[0].Contact_X);
+            Assert.Equal(300, seen[0].Contact_Z);
+            Assert.Equal(-2, seen[0].Dir_Y);
         }
 
         /// <summary>
@@ -42,11 +44,11 @@ namespace Keel_Main.Tests
             int executed = 0;
             KEV_Key_Table table = new KEV_Key_Table(new KEV_Key_Entry[1]
             {
-                new KEV_Key_Entry("hit.slash", (K3D_Slot_Request request) => { executed = executed + 1; })
+                new KEV_Key_Entry("hit.slash", (KEV_Event e) => { executed = executed + 1; })
             });
             KEV_Dispatch_Unit unit = new KEV_Dispatch_Unit(table);
             unit.Bind_Core(core);
-            unit.On_Slot(new K3D_Slot_Request(K3D_Slot_Kind.Hit, 3, 7, "hit.unknown"));
+            unit.On_Slot(new KEV_Event("hit.unknown", 3, 7, 0, 0, 0, 0, 0, 0));
             Assert.Equal(0, executed);
             KRT_Log log = (KRT_Log)core.Log;
             int count;
@@ -62,7 +64,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Invalid_Table_Structure_Should_Be_Rejected()
         {
-            KEV_Effect_Delegate effect = (K3D_Slot_Request request) => { };
+            KEV_Effect_Delegate effect = (KEV_Event e) => { };
             Assert.Throws<ArgumentNullException>(() => new KEV_Key_Table(null!));
             Assert.Throws<ArgumentNullException>(() => new KEV_Key_Entry(null!, effect));
             Assert.Throws<ArgumentNullException>(() => new KEV_Key_Entry("hit.a", null!));
@@ -81,7 +83,7 @@ namespace Keel_Main.Tests
         [Fact]
         public void Get_Effect_Should_Return_Null_When_Missing()
         {
-            KEV_Effect_Delegate effect = (K3D_Slot_Request request) => { };
+            KEV_Effect_Delegate effect = (KEV_Event e) => { };
             KEV_Key_Table table = new KEV_Key_Table(new KEV_Key_Entry[1]
             {
                 new KEV_Key_Entry("hit.a", effect)
@@ -116,10 +118,10 @@ namespace Keel_Main.Tests
         public void Smoke_Should_Dispatch_Hit_From_Collision()
         {
             K_Core core = New_Core();
-            List<K3D_Slot_Request> seen = new List<K3D_Slot_Request>();
+            List<KEV_Event> seen = new List<KEV_Event>();
             KEV_Key_Table table = new KEV_Key_Table(new KEV_Key_Entry[1]
             {
-                new KEV_Key_Entry("hit.a", (K3D_Slot_Request request) => { seen.Add(request); })
+                new KEV_Key_Entry("hit.a", (KEV_Event e) => { seen.Add(e); })
             });
             KEV_Dispatch_Unit dispatch = new KEV_Dispatch_Unit(table);
             dispatch.Bind_Core(core);
@@ -134,14 +136,13 @@ namespace Keel_Main.Tests
             Assert.Equal(Core_Start_Result.Start_OK, core.Start());
             int slot_a = 0;
             int slot_b = 0;
-            Assert.Equal(K3D_Create_Result.Create_OK, groups.Create_Group("pack.a", "test.a", 0, 0, "", "", "hit.a", out slot_a));
-            Assert.Equal(K3D_Create_Result.Create_OK, groups.Create_Group("pack.a", "test.b", 0, 0, "", "", "hit.b", out slot_b));
+            Assert.Equal(K3D_Create_Result.Create_OK, groups.Create_Group("pack.a", "test.a", 0, 41, "", "", "hit.a", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, groups.Create_Group("pack.a", "test.b", 0, 42, "", "", "hit.b", out slot_b));
             Push_Frames(core, 1);
             Assert.Single(seen);
-            Assert.Equal(K3D_Slot_Kind.Hit, seen[0].Slot);
-            Assert.Equal(slot_a, seen[0].Group_Slot);
-            Assert.Equal(slot_b, seen[0].Other_Slot);
             Assert.Equal("hit.a", seen[0].Key);
+            Assert.Equal(41, seen[0].Source_Entity);
+            Assert.Equal(42, seen[0].Target_Entity);
             KRT_Log log = (KRT_Log)core.Log;
             int count;
             string pulled = log.Pull_Logs(out count);
@@ -205,7 +206,7 @@ namespace Keel_Main.Tests
         {
             long[] radii = new long[1] { radius };
             long[] positions = new long[frame_count * 3];
-            return new K3D_Group_Type(key, "body", false, collide_destroy, frame_count, loop, active_start, active_end, radii, positions, Array.Empty<K3D_Capsule_Def>());
+            return new K3D_Group_Type(key, "body", false, collide_destroy, frame_count, loop, active_start, active_end, radii, positions, Array.Empty<K3D_Capsule_Def>(), 0);
         }
 
         /// <summary>

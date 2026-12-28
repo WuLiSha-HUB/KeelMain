@@ -15,7 +15,9 @@
 | 组 × 组 碰撞：窄相位 + 事件槽位触发 | 游戏规则（弹反 / 伤害 / 架势 → 游戏本体） |
 | 槽位触发的同步请求出口（`K3D_Slot_Sink`） | 事件派发本身（KEV · K142） |
 
-**第一期不做：** 宽相位（全对 O(N²)）· 世界变换旋转（仅平移）· 体积碰撞响应（位置修正 / 动量传递）· 阵营过滤（camp 只记录）。
+**第一期不做：** 宽相位（全对 O(N²) · 上界筛已定，见 §八）· 世界变换旋转（仅平移）· 阵营过滤（camp 只记录）。
+
+**2026-12-25 定案（批1–批3 已落 · 批4 未落）：** 上界筛 · 台账清除接口 · 接触点 / 方向 · `KEV_Event` 通用载荷（已落 · K156 / K157）· 速度块 4014–4016 与 `Mass`（已落 · K158）· 体积碰撞响应（位置修正 + 动量交换 · 1 轮 · 未落）→ 本文件 §八 · `ccbp:Project/Keel/design-3d.md` §十。
 
 ## 二、模型
 
@@ -37,15 +39,15 @@
 | 类型 | 职责 |
 |:--|:--|
 | `K3D_Group_Unit` | Unit 壳（`I_Dogs_Unit`，键 `collision.group`）+ 组槽位池与对外方法 |
-| `K3D_Group_Type` | 组类型静态定义（形状集 + 逐帧轨迹 + 生命周期参数） |
+| `K3D_Group_Type` | 组类型静态定义（形状集 + 逐帧轨迹 + 生命周期参数 + `Mass` · `Bound_Radius` 派生） |
 | `K3D_Capsule_Def` | 胶囊关系（`Ball_A` / `Ball_B` · readonly struct） |
 | `K3D_Pack` | 包——包键 + 组类型集合（装配期注入 · 不进快照） |
 | `K3D_Pack_Reader` | 烘焙包读取器（`static Read(byte[] data, out K3D_Pack? pack, out string error)` → `K3D_Pack_Read_Result` · 格式解析唯一实现） |
 | `K3D_Pack_Read_Result` | 读取结果（`Read_OK` / `Read_Fail_Protocol` / `Read_Fail_Kind` / `Read_Fail_Header` / `Read_Fail_Groups` / `Read_Fail_Group_Key` / `Read_Fail_Length` / `Read_Fail_Value` / `Read_Fail_Semantic`） |
 | `K3D_Slot_Kind` | 槽位枚举（`Born` / `Dead` / `Hit`） |
-| `K3D_Slot_Request` | 槽位触发请求（`Slot` / `Group_Slot` / `Other_Slot` / `Key` · readonly struct） |
-| `K3D_Slot_Sink` | 槽位接收方接口（`On_Slot(K3D_Slot_Request)` · 装配层注入） |
-| `K3D_Query` | 窄相位纯几何查询（`Overlaps_Ball_Ball` / `Overlaps_Ball_Capsule` / `Overlaps_Capsule_Capsule`） |
+| `K3D_Slot_Request` | 槽位触发请求（`Slot` / `Group_Slot` / `Other_Slot` / `Key` + `Contact_X/Y/Z` / `Dir_X/Y/Z` · readonly struct · **模块内部结构，不外传**） |
+| `K3D_Slot_Sink` | 槽位接收方接口（`On_Slot(KEV_Event)` · 装配层注入 · 载荷是通用事件 `KEV_Event`） |
+| `K3D_Query` | 窄相位纯几何查询（`Overlaps_Ball_Ball` / `Overlaps_Ball_Capsule` / `Overlaps_Capsule_Capsule` + 带最近点对的带 out 重载） |
 | `K3D_Point` / `K3D_Ball` / `K3D_Capsule` | 几何值类型（千分位定点） |
 | `K3D_Blocks` | 块 ID 与容量常量（4000–4013 · 槽 4096 / 组对 64） |
 | `K3D_Block_Spec` | 块规格（`Is_Long` / `Is_String` 三类型：int / long / string） |
@@ -59,11 +61,11 @@
 | 装配 | `static Get_Block_Spec()` · 构造 `K3D_Group_Unit(K3D_Pack[])` · `Bind_Data(I_Data_Space)` · `Bind_Core(I_Core)` · `Bind_Sink(K3D_Slot_Sink)` |
 | 建 / 销 | `Create_Group(pack_key, group_key, camp, owner, key_born, key_dead, key_hit, out slot)` → `K3D_Create_Result` · `Destroy_Group(slot)` → `K3D_Destroy_Result` |
 | 世界原点 | `Set_Group_Origin(slot, x, y, z)` → bool |
-| 查询 | `Has_Group(slot)` → bool · `Get_Group_Count()` → int · `Get_Group_Frame(slot)` → int · `Get_Group_Origin(slot)` → `K3D_Point` |
+| 查询 | `Has_Group(slot)` → bool · `Get_Group_Count()` → int · `Get_Group_Frame(slot)` → int · `Get_Group_Origin(slot)` → `K3D_Point` · `Clear_Pair_Records(slot)` → int（清该槽台账条目 · 对称） |
 
 ## 四、数据面
 
-**住数据区块（随整区打包、进快照）：** 段 `4000–4099`，本批占用 `4000–4013`；登记表 → `docs/data-blocks.md`。
+**住数据区块（随整区打包、进快照）：** 段 `4000–4099`，本批占用 `4000–4016`；登记表 → `docs/data-blocks.md`。
 
 | ID | 名字 | 类型 | 长度 | 含义 |
 |:--:|:--|:--|:--:|:--|
@@ -81,6 +83,9 @@
 | 4011 | `Pair_A` | int | 64 | 已结算组对台账甲槽号 |
 | 4012 | `Pair_B` | int | 64 | 已结算组对台账乙槽号 |
 | 4013 | `Pair_Count` | int | 1 | 已结算组对台账计数 |
+| 4014 | `Velocity_X` | long | 4096 | 组槽位速度 X（千分位定点 · 创建 / 清槽归零） |
+| 4015 | `Velocity_Y` | long | 4096 | 组槽位速度 Y |
+| 4016 | `Velocity_Z` | long | 4096 | 组槽位速度 Z |
 
 - 槽号 `1..4096`，`0` = 空哨兵；取号现扫最小空号（空闲集合不落盘 · 同 Entity / KST 先例）
 - 已结算组对台账：槽销毁时压缩剔除涉及该槽的条目（保序）；满 64 对再现新对 → 出声并拒结算
@@ -93,9 +98,9 @@
 - **创建** → 查包键 / 组键（未登记拒并出声）→ 取最小空槽（满 → `Create_Slot_Full` 出声）→ 写槽 → 同步触发生成时槽位
 - **销毁** → 同步触发销毁时槽位（Key 先取）→ 清槽（含三 Key）→ 组对台账压缩剔除该槽条目 → 活跃数减一
 - **每帧 Tick（槽号升序 · 硬确定性）：**
-  1. **碰撞结算**——对每对活跃槽 (i < j)：该对已结算跳过；任一组当前帧不在活跃帧区间跳过；窄相位（球 × 球 · 胶囊 × 球 · 球 × 胶囊 · 胶囊 × 胶囊）任一命中 → 记组对台账 → 双方碰撞槽位各触发一次（`Other_Slot` = 对方槽号）→ `Collide_Destroy` 为 true 的一方立即销毁（含销毁时槽位）
+  1. **碰撞结算**——对每对活跃槽 (i < j) 依序短路：活跃 → 帧区间 → 已结算台账 → **上界筛**（原点距平方 > `Bound_Radius` 之和平方即跳过）→ 窄相位（球 × 球 · 胶囊 × 球 · 球 × 胶囊 · 胶囊 × 胶囊）任一命中 → 记组对台账 → 双方碰撞槽位各触发一次（`Other_Slot` = 对方槽号）→ `Collide_Destroy` 为 true 的一方立即销毁（含销毁时槽位）
   2. **帧推进**——`Slot_Frame` + 1；达帧数：循环 → 回 0；一次性 → 销毁
-- **槽位触发**：Key 空 = 不响应；非空且接收方未绑定 → 出声（不静默丢弃）；否则同步回调 `K3D_Slot_Sink.On_Slot`
+- **槽位触发**：Key 空 = 不响应；非空且接收方未绑定 → 出声（不静默丢弃）；否则转成 `KEV_Event` 同步回调 `K3D_Slot_Sink.On_Slot`——归属实体自 `Slot_Owner` 现取（`0` = 无归属）· 碰撞时槽位带接触点（中点）与方向（带事件方 → 被命中方 · 未归一化）· Born / Dead 几何全零
 - **窄相位**：定点整数 · Int128 中间量 · 截断向零 · 不开方 · 零浮点（相切算相交）
 - **查询语义**：未命中一律返 `0` / 空 / 零坐标且不出声
 
@@ -128,3 +133,58 @@
 | 3 | 世界变换旋转（姿态）——第一期仅平移；后续加旋转需定点三角函数查表（`design-3d.md` §三） |
 | 4 | 体积碰撞响应（位置修正 / 动量传递）——第一期只留 `Volume_Collide` 字段 |
 | 5 | ~~烘焙包读取器 `K3D_Pack_Reader` 落码~~ → 已落（2026-12-24）→ `ccbp:Project/Keel/design-3d.md` §五 5.7 |
+
+---
+
+## 八、全局判定面定案（2026-12-25 · 批1–批3 已落 · 批4 未落）
+
+> 正文 → `ccbp:Project/Keel/design-3d.md` §十。本节只列契约面增补。
+> 已落：`Bound_Radius` · `Clear_Pair_Records` · 上界筛 · 接触点 / 方向 · `KEV_Event`（K156 / K157）· `Mass` · `Velocity_X/Y/Z`（4014–4016）（K158）· 未落：位置修正 + 动量交换（解算）。
+
+**类型增补（`K3D_Group_Type` 属性）**
+
+| 属性 | 类型 | 语义 |
+|:--|:--|:--|
+| `Bound_Radius` | `long` · 派生 | 全帧上界半径 = `max over (帧, 球) of (局部位置模长 + 球半径)`——构造时算 · 不进块 |
+| `Volume_Collide` | `bool`（现字段沿用） | 不可重叠标志——双方皆 true 才进位置修正 + 动量交换 · 2026-12-25 莎裁沿用旧名（`Overlap_Block` 不用） |
+| `Mass` | `long` 定点 | 质量（`0` = 不可推动） |
+
+**块增补**
+
+| ID | 名字 | 类型 | 长度 | 含义 |
+|:--:|:--|:--|:--:|:--|
+| 4014 | `Velocity_X` | long | 4096 | 速度 X（千分位定点） |
+| 4015 | `Velocity_Y` | long | 4096 | 速度 Y |
+| 4016 | `Velocity_Z` | long | 4096 | 速度 Z |
+
+**方法增补**
+
+| 方法 | 语义 |
+|:--|:--|
+| `Clear_Pair_Records(int slot)` → `int` | 清该槽涉及的全部已结算组对条目（对称：对方一并清）· 返回清除条数 · 只此一个清除接口 |
+
+**签名变更**
+
+| 项 | 原 | 新 |
+|:--|:--|:--|
+| `KEV_Effect_Delegate` | `(K3D_Slot_Request request)` | `(KEV_Event e)` |
+| `K3D_Slot_Sink.On_Slot` | `(K3D_Slot_Request request)` | `(KEV_Event e)` |
+| `K3D_Slot_Request` | 四字段 | 加接触点 / 方向 / 归属 entity——**模块内部结构，不外传** |
+
+**新结构 `KEV_Event`（事件派发模块 · 全局通用）**
+
+| 字段 | 类型 | 说明 |
+|:--|:--|:--|
+| `Key` | `string` | 槽位 Key |
+| `Source_Entity` | `int` | 归属实体（`0` = 无归属） |
+| `Target_Entity` | `int` | 对方归属实体（`0` = 无归属） |
+| `Contact_X` / `Contact_Y` / `Contact_Z` | `long` | 接触点（两形状最近点对中点 · Born / Dead 槽位全零） |
+| `Dir_X` / `Dir_Y` / `Dir_Z` | `long` | 方向 `c2 − c1`（带事件方 → 被命中方）· **未归一化** |
+
+**筛序（Tick 内）**
+
+```
+① 活跃 → ② 帧区间 → ③ 台账 → ④ 上界筛 → ⑤ 窄相位 → ⑥ 记台账 + Hit 槽位 + Collide_Destroy
+```
+
+**帧内序**：接触对 → 位置修正（1 轮）→ 统一发事件 · 事件顺序 = 槽号升序 + 槽内字符 Ordinal 升序。

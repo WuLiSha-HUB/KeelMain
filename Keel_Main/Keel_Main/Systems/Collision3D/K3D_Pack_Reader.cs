@@ -297,7 +297,8 @@ namespace Keel_Main
                         row.Active_End_Frame,
                         radii,
                         positions,
-                        capsules);
+                        capsules,
+                        0);
                 }
                 catch (Exception ex)
                 {

@@ -25,7 +25,7 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 体积碰撞标志——双方组同为 true 时属体积碰撞组（第一期仅存字段，不做位置修正）。
+        /// 体积碰撞标志（= 不可重叠 · 沿用旧名）——双方组同为 true 时属体积碰撞组 · 进位置修正 + 动量交换。
         /// </summary>
         public bool Volume_Collide
         {
@@ -107,6 +107,20 @@ namespace Keel_Main
         {
             get;
         }
+        /// <summary>
+        /// 全帧上界半径——所有帧所有球「局部位置 L1 模长 + 球半径」的最大值（派生值 · 构造期算一次 · 不进块）。
+        /// </summary>
+        public long Bound_Radius
+        {
+            get;
+        }
+        /// <summary>
+        /// 质量——千分位定点；0 = 不可推动（不可推动体），负值在构造期拒装。
+        /// </summary>
+        public long Mass
+        {
+            get;
+        }
 
         /// <summary>
         /// 构造组类型——形状集与生命周期参数的装配期校验，非法即抛异常拒装。
@@ -122,6 +136,7 @@ namespace Keel_Main
         /// <param name="ball_radii">球半径表（长度 = 球数，须 ≥ 1）。</param>
         /// <param name="ball_local_positions">每球每帧局部位置（长度 = 帧数 × 球数 × 3）。</param>
         /// <param name="capsules">胶囊关系表。</param>
+        /// <param name="mass">质量（千分位定点 · 0 = 不可推动 · 负值拒）。</param>
         public K3D_Group_Type(
             string group_key,
             string kind,
@@ -133,7 +148,8 @@ namespace Keel_Main
             int active_end_frame,
             long[] ball_radii,
             long[] ball_local_positions,
-            K3D_Capsule_Def[] capsules)
+            K3D_Capsule_Def[] capsules,
+            long mass)
         {
             if (string.IsNullOrEmpty(group_key) == true)
             {
@@ -201,9 +217,43 @@ namespace Keel_Main
                     throw new ArgumentException("胶囊两球须同径 ｜ key=" + group_key + " ｜ index=" + i.ToString(), "capsules");
                 }
             }
+            if (mass < 0)
+            {
+                throw new ArgumentOutOfRangeException("mass", "质量不可为负 ｜ key=" + group_key);
+            }
+            Int128 bound = 0;
+            for (int f = 0; f < frame_count; f = f + 1)
+            {
+                for (int b = 0; b < ball_radii.Length; b = b + 1)
+                {
+                    int pos = (f * ball_radii.Length + b) * 3;
+                    Int128 lx = ball_local_positions[pos];
+                    Int128 ly = ball_local_positions[pos + 1];
+                    Int128 lz = ball_local_positions[pos + 2];
+                    if (lx < 0)
+                    {
+                        lx = -lx;
+                    }
+                    if (ly < 0)
+                    {
+                        ly = -ly;
+                    }
+                    if (lz < 0)
+                    {
+                        lz = -lz;
+                    }
+                    Int128 reach = lx + ly + lz + ball_radii[b];
+                    if (reach > bound)
+                    {
+                        bound = reach;
+                    }
+                }
+            }
+            Bound_Radius = (long)bound;
             Group_Key = group_key;
             Kind = kind;
             Volume_Collide = volume_collide;
+            Mass = mass;
             Collide_Destroy = collide_destroy;
             Frame_Count = frame_count;
             Loop = loop;
