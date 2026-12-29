@@ -527,6 +527,76 @@ namespace Keel_Main.Tests
             Assert.Equal(2500, type.Mass);
             Assert.Throws<ArgumentOutOfRangeException>(() => new K3D_Group_Type("test.mass", "body", true, false, 1, true, 0, 0, radii, positions, Array.Empty<K3D_Capsule_Def>(), -1));
         }
+
+        /// <summary>
+        /// 胶囊组形态约束——多球 / 多胶囊 / 动量体双球不直立 一律构造期拒装。
+        /// </summary>
+        [Fact]
+        public void Group_Shape_Should_Reject_Invalid_Forms()
+        {
+            long[] three_radii = new long[3] { 1000, 1000, 1000 };
+            long[] three_positions = new long[9];
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.form3", "body", false, false, 1, true, 0, 0, three_radii, three_positions, Array.Empty<K3D_Capsule_Def>(), 0));
+            long[] two_radii = new long[2] { 1000, 1000 };
+            long[] two_positions = new long[6];
+            K3D_Capsule_Def[] two_capsules = new K3D_Capsule_Def[2];
+            two_capsules[0] = new K3D_Capsule_Def(0, 1);
+            two_capsules[1] = new K3D_Capsule_Def(0, 1);
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.form2c", "body", false, false, 1, true, 0, 0, two_radii, two_positions, two_capsules, 0));
+            K3D_Capsule_Def[] one_capsule = new K3D_Capsule_Def[1];
+            one_capsule[0] = new K3D_Capsule_Def(0, 1);
+            long[] flat_positions = new long[6] { 0, 0, 0, 1000, 0, 0 };
+            Assert.Throws<ArgumentException>(() => new K3D_Group_Type("test.tilt", "body", true, false, 1, true, 0, 0, two_radii, flat_positions, one_capsule, 1000));
+        }
+
+        /// <summary>
+        /// 动量推进——贴地位移用旧速度 + 摩擦减速；离地重力加速；只对质量 &gt; 0 的槽生效。
+        /// </summary>
+        [Fact]
+        public void Advance_Motion_Should_Move_And_Apply_Gravity()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            long[] radii = new long[2] { 500, 500 };
+            long[] positions = new long[6] { 0, 0, 500, 0, 0, 1500 };
+            K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
+            capsule[0] = new K3D_Capsule_Def(0, 1);
+            K3D_Group_Type body = new K3D_Group_Type("test.upright", "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 100, 0, 0, 0, 0);
+            K3D_Group_Unit unit = New_Unit(core, Packs(body), sink);
+            KSM_Map_Local local = new KSM_Map_Local(20, 20, 100);
+            unit.Bind_Map(local);
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.upright", 0, 0, "", "", "", out slot));
+            Assert.True(unit.Set_Group_Origin(slot, 500, 500, 0));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] = 10000;
+            Push_Frames(core, 1);
+            Assert.Equal(660, unit.Get_Group_Origin(slot).X);
+            Assert.Equal(0, unit.Get_Group_Origin(slot).Z);
+            long vx_after = core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1];
+            Assert.True(vx_after < 10000);
+            Assert.True(vx_after > 0);
+            Assert.True(unit.Set_Group_Origin(slot, 500, 500, 10000));
+            core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1] = 0;
+            Push_Frames(core, 1);
+            Assert.Equal(-16000, core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1]);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// Isqrt——查表 + 定点线性插值：近似结果落在正确量级且单调。
+        /// </summary>
+        [Fact]
+        public void K3D_Math_Isqrt_Should_Be_Approximate()
+        {
+            Assert.Equal(0, K3D_Math.Isqrt(0));
+            Assert.Equal(0, K3D_Math.Isqrt(-1));
+            long r1 = K3D_Math.Isqrt(1000000);
+            Assert.True(r1 >= 990 && r1 <= 1000);
+            long r2 = K3D_Math.Isqrt(4000000);
+            Assert.True(r2 >= 1990 && r2 <= 2000);
+            Assert.True(K3D_Math.Isqrt(1000001) >= r1);
+        }
         /// <summary>
         /// 速度块——清槽把速度三块归零。
         /// </summary>
@@ -896,6 +966,146 @@ namespace Keel_Main.Tests
             public string Get_View()
             {
                 return string.Empty;
+            }
+        }
+        /// <summary>
+        /// 模板派生组类型——Radius + Height → 双球单胶囊直立形态（下球心 (0,0,R) · 上球心 (0,0,R+H) · Bound_Radius = H + 2R）。
+        /// </summary>
+        [Fact]
+        public void Build_Entity_Type_Should_Derive_From_Template()
+        {
+            KE_Entity_Template template = new KE_Entity_Template("test.hero", "tg.unit", 500, "walk", 1000);
+            K3D_Group_Type type = K3D_Group_Type.Build_Entity_Type("test.hero", template, 1000);
+            Assert.Equal(2, type.Ball_Count);
+            Assert.Single(type.Capsules);
+            Assert.Equal(500, type.Ball_Radii[0]);
+            Assert.Equal(500, type.Ball_Radii[1]);
+            Assert.Equal(0, type.Ball_Local_Positions[0]);
+            Assert.Equal(0, type.Ball_Local_Positions[1]);
+            Assert.Equal(500, type.Ball_Local_Positions[2]);
+            Assert.Equal(0, type.Ball_Local_Positions[3]);
+            Assert.Equal(0, type.Ball_Local_Positions[4]);
+            Assert.Equal(1500, type.Ball_Local_Positions[5]);
+            Assert.Equal(2000, type.Bound_Radius);
+            Assert.Equal(1000, type.Mass);
+            Assert.Equal(500, type.Tilt_Ratio);
+        }
+        /// <summary>
+        /// 贴地倾斜——斜坡上贴地胶囊向法线偏移（上球 X 变小）；倾斜 0 保持直立。
+        /// </summary>
+        [Fact]
+        public void Tilt_Should_Lean_Upright_Capsule_On_Slope()
+        {
+            K_Core core = New_Core();
+            long[] radii = new long[2] { 500, 500 };
+            long[] positions = new long[6] { 0, 0, 500, 0, 0, 1500 };
+            K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
+            capsule[0] = new K3D_Capsule_Def(0, 1);
+            K3D_Group_Type lean = new K3D_Group_Type("test.lean", "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000);
+            K3D_Group_Type upright = new K3D_Group_Type("test.straight", "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 0, 0, 0, 0, 0);
+            K3D_Group_Unit unit = New_Unit(core, Packs(lean, upright), null);
+            KSM_Map_Local local = new KSM_Map_Local(20, 20, 100000);
+            for (int vx = 0; vx <= 20; vx = vx + 1)
+            {
+                for (int vy = 0; vy <= 20; vy = vy + 1)
+                {
+                    local.Set_Vertex_Height(vx, vy, vx * 50000);
+                }
+            }
+            unit.Bind_Map(local);
+            int slot_lean = 0;
+            int slot_upright = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.lean", 0, 0, "", "", "", out slot_lean));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.straight", 0, 0, "", "", "", out slot_upright));
+            Assert.True(unit.Set_Group_Origin(slot_lean, 100000, 100000, 50000));
+            Assert.True(unit.Set_Group_Origin(slot_upright, 100000, 100000, 50000));
+            long lx0 = 0;
+            long ly0 = 0;
+            long lz0 = 0;
+            long lx1 = 0;
+            long ly1 = 0;
+            long lz1 = 0;
+            long sx0 = 0;
+            long sx1 = 0;
+            Read_View_Balls(unit.Get_View(), slot_lean, slot_upright, out lx0, out ly0, out lz0, out lx1, out ly1, out lz1, out sx0, out sx1);
+            Assert.Equal(100000, sx0);
+            Assert.Equal(100000, sx1);
+            Assert.True(lx0 < 100000);
+            Assert.True(lx1 < lx0);
+            Assert.True(lz1 > lz0);
+            Assert.Equal(100000, ly0);
+            Assert.Equal(100000, ly1);
+            core.Dispose();
+        }
+        /// <summary>
+        /// 从画面帧片段中取两组的球坐标——仅测试用。
+        /// </summary>
+        /// <param name="view">画面帧片段。</param>
+        /// <param name="slot_lean">倾斜组的槽号。</param>
+        /// <param name="slot_upright">直立组的槽号。</param>
+        /// <param name="lx0">倾斜组下球 X。</param>
+        /// <param name="ly0">倾斜组下球 Y。</param>
+        /// <param name="lz0">倾斜组下球 Z。</param>
+        /// <param name="lx1">倾斜组上球 X。</param>
+        /// <param name="ly1">倾斜组上球 Y。</param>
+        /// <param name="lz1">倾斜组上球 Z。</param>
+        /// <param name="sx0">直立组下球 X。</param>
+        /// <param name="sx1">直立组上球 X。</param>
+        private static void Read_View_Balls(
+            string view,
+            int slot_lean,
+            int slot_upright,
+            out long lx0,
+            out long ly0,
+            out long lz0,
+            out long lx1,
+            out long ly1,
+            out long lz1,
+            out long sx0,
+            out long sx1)
+        {
+            lx0 = 0;
+            ly0 = 0;
+            lz0 = 0;
+            lx1 = 0;
+            ly1 = 0;
+            lz1 = 0;
+            sx0 = 0;
+            sx1 = 0;
+            string[] lines = view.Split('\n');
+            for (int i = 0; i < lines.Length; i = i + 1)
+            {
+                string[] f = lines[i].Split('|');
+                if (f.Length < 6)
+                {
+                    continue;
+                }
+                if (f[0] == "球:" + slot_lean.ToString())
+                {
+                    if (f[1] == "0")
+                    {
+                        lx0 = long.Parse(f[2]);
+                        ly0 = long.Parse(f[3]);
+                        lz0 = long.Parse(f[4]);
+                    }
+                    else
+                    {
+                        lx1 = long.Parse(f[2]);
+                        ly1 = long.Parse(f[3]);
+                        lz1 = long.Parse(f[4]);
+                    }
+                }
+                else if (f[0] == "球:" + slot_upright.ToString())
+                {
+                    if (f[1] == "0")
+                    {
+                        sx0 = long.Parse(f[2]);
+                    }
+                    else
+                    {
+                        sx1 = long.Parse(f[2]);
+                    }
+                }
             }
         }
     }

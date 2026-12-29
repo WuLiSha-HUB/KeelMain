@@ -75,6 +75,16 @@ namespace Keel_Main
         private readonly short[] _height;
 
         /// <summary>
+        /// 顶点坡度场 X——(Size_X + 1) × (Size_Y + 1)，千分比；装载期预计算，不进块、不进快照。
+        /// </summary>
+        private readonly int[] _slope_x;
+
+        /// <summary>
+        /// 顶点坡度场 Y——(Size_X + 1) × (Size_Y + 1)，千分比；装载期预计算。
+        /// </summary>
+        private readonly int[] _slope_y;
+
+        /// <summary>
         /// 地形属性表——下标 = 地形编号 − 1。
         /// </summary>
         private readonly Map_Terrain_Row[] _terrains;
@@ -116,6 +126,10 @@ namespace Keel_Main
             _terrain = terrain;
             _height = height;
             _terrains = terrains;
+            int slope_length = (size_x + 1) * (size_y + 1);
+            _slope_x = new int[slope_length];
+            _slope_y = new int[slope_length];
+            Build_Slopes();
             _hash = hash;
             _pass_stride = size_x;
             _terrain_stride = (size_x + 1) / 2;
@@ -396,6 +410,146 @@ namespace Keel_Main
             }
             int offset = vy * (_size_x + 1) + vx;
             return _height[offset] * Format_Keys.Height_Store_Unit;
+        }
+
+        /// <summary>
+        /// 取地面高度（千分位定点）——世界坐标 (x, y) 处四顶点双线性插值；越界返回 0。
+        /// </summary>
+        /// <param name="x">世界 X 坐标（千分位定点）。</param>
+        /// <param name="y">世界 Y 坐标（千分位定点）。</param>
+        /// <returns>地面高度（千分位定点）；越界返回 0。</returns>
+        public long Get_Ground_Z(long x, long y)
+        {
+            if (x < 0 || y < 0 || x >= World_Extent_X || y >= World_Extent_Y)
+            {
+                return 0;
+            }
+            int gx = (int)(x / _cell_size);
+            int gy = (int)(y / _cell_size);
+            long wx = (x % _cell_size) * 1000 / _cell_size;
+            long wy = (y % _cell_size) * 1000 / _cell_size;
+            long h00 = Get_Vertex_Height(gx, gy);
+            long h10 = Get_Vertex_Height(gx + 1, gy);
+            long h01 = Get_Vertex_Height(gx, gy + 1);
+            long h11 = Get_Vertex_Height(gx + 1, gy + 1);
+            Int128 top = (Int128)h00 * (1000 - wx) + (Int128)h10 * wx;
+            Int128 bottom = (Int128)h01 * (1000 - wx) + (Int128)h11 * wx;
+            Int128 value = top * (1000 - wy) + bottom * wy;
+            return (long)(value / 1000000);
+        }
+
+        /// <summary>
+        /// 取地面坡度（千分比 · 1000 = 1:1）——世界坐标 (x, y) 处双线性插值；越界写出 0。
+        /// </summary>
+        /// <param name="x">世界 X 坐标（千分位定点）。</param>
+        /// <param name="y">世界 Y 坐标（千分位定点）。</param>
+        /// <param name="slope_x">输出——X 向坡度（千分比）。</param>
+        /// <param name="slope_y">输出——Y 向坡度（千分比）。</param>
+        public void Get_Ground_Slope(long x, long y, out long slope_x, out long slope_y)
+        {
+            if (x < 0 || y < 0 || x >= World_Extent_X || y >= World_Extent_Y)
+            {
+                slope_x = 0;
+                slope_y = 0;
+                return;
+            }
+            int gx = (int)(x / _cell_size);
+            int gy = (int)(y / _cell_size);
+            long wx = (x % _cell_size) * 1000 / _cell_size;
+            long wy = (y % _cell_size) * 1000 / _cell_size;
+            slope_x = Bilinear_I(_slope_x, gx, gy, wx, wy);
+            slope_y = Bilinear_I(_slope_y, gx, gy, wx, wy);
+        }
+
+        /// <summary>
+        /// 预计算顶点坡度场——内部顶点中心差分，边界单侧差分；坡度 = Δh × 1000 / Δx（千分比）。
+        /// </summary>
+        private void Build_Slopes()
+        {
+            int stride = _size_x + 1;
+            for (int vy = 0; vy <= _size_y; vy = vy + 1)
+            {
+                for (int vx = 0; vx <= _size_x; vx = vx + 1)
+                {
+                    int i = vy * stride + vx;
+                    _slope_x[i] = Calc_Slope_X(vx, vy);
+                    _slope_y[i] = Calc_Slope_Y(vx, vy);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 算一个格点的 X 向坡度（千分比）。
+        /// </summary>
+        /// <param name="vx">格点 X 下标。</param>
+        /// <param name="vy">格点 Y 下标。</param>
+        /// <returns>X 向坡度（千分比）。</returns>
+        private int Calc_Slope_X(int vx, int vy)
+        {
+            if (_size_x == 0)
+            {
+                return 0;
+            }
+            if (vx == 0)
+            {
+                long d = (long)Get_Vertex_Height(vx + 1, vy) - Get_Vertex_Height(vx, vy);
+                return (int)(d * 1000 / _cell_size);
+            }
+            if (vx == _size_x)
+            {
+                long d = (long)Get_Vertex_Height(vx, vy) - Get_Vertex_Height(vx - 1, vy);
+                return (int)(d * 1000 / _cell_size);
+            }
+            long dc = (long)Get_Vertex_Height(vx + 1, vy) - Get_Vertex_Height(vx - 1, vy);
+            return (int)(dc * 1000 / (2L * _cell_size));
+        }
+
+        /// <summary>
+        /// 算一个格点的 Y 向坡度（千分比）。
+        /// </summary>
+        /// <param name="vx">格点 X 下标。</param>
+        /// <param name="vy">格点 Y 下标。</param>
+        /// <returns>Y 向坡度（千分比）。</returns>
+        private int Calc_Slope_Y(int vx, int vy)
+        {
+            if (_size_y == 0)
+            {
+                return 0;
+            }
+            if (vy == 0)
+            {
+                long d = (long)Get_Vertex_Height(vx, vy + 1) - Get_Vertex_Height(vx, vy);
+                return (int)(d * 1000 / _cell_size);
+            }
+            if (vy == _size_y)
+            {
+                long d = (long)Get_Vertex_Height(vx, vy) - Get_Vertex_Height(vx, vy - 1);
+                return (int)(d * 1000 / _cell_size);
+            }
+            long dc = (long)Get_Vertex_Height(vx, vy + 1) - Get_Vertex_Height(vx, vy - 1);
+            return (int)(dc * 1000 / (2L * _cell_size));
+        }
+
+        /// <summary>
+        /// 对坡度场做四顶点双线性插值。
+        /// </summary>
+        /// <param name="field">坡度场（长度 (Size_X + 1) × (Size_Y + 1)）。</param>
+        /// <param name="gx">格 X 下标。</param>
+        /// <param name="gy">格 Y 下标。</param>
+        /// <param name="wx">X 内插权重（千分比）。</param>
+        /// <param name="wy">Y 内插权重（千分比）。</param>
+        /// <returns>插值结果。</returns>
+        private long Bilinear_I(int[] field, int gx, int gy, long wx, long wy)
+        {
+            int stride = _size_x + 1;
+            long v00 = field[gy * stride + gx];
+            long v10 = field[gy * stride + gx + 1];
+            long v01 = field[(gy + 1) * stride + gx];
+            long v11 = field[(gy + 1) * stride + gx + 1];
+            Int128 top = (Int128)v00 * (1000 - wx) + (Int128)v10 * wx;
+            Int128 bottom = (Int128)v01 * (1000 - wx) + (Int128)v11 * wx;
+            Int128 value = top * (1000 - wy) + bottom * wy;
+            return (long)(value / 1000000);
         }
 
         /// <summary>

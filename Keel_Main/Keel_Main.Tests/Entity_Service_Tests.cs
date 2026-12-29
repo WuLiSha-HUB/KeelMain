@@ -90,7 +90,7 @@ namespace Keel_Main.Tests
         {
             K_Core core = New_Core();
             KE_Entity_Template[] templates = new KE_Entity_Template[1];
-            templates[0] = new KE_Entity_Template("test.entity.broken", "test.dogs.missing", 1000, "walk");
+            templates[0] = new KE_Entity_Template("test.entity.broken", "test.dogs.missing", 1000, "walk", 2000);
             KE_Entity_Service service = New_Service(core, templates);
 
             int entity_id = 0;
@@ -179,8 +179,8 @@ namespace Keel_Main.Tests
         private static KE_Entity_Template[] Templates()
         {
             KE_Entity_Template[] templates = new KE_Entity_Template[2];
-            templates[0] = new KE_Entity_Template(Entity_A, Probe_Dogs.Key, 5000, "walk");
-            templates[1] = new KE_Entity_Template(Entity_B, Probe_Dogs.Key, 7000, "walk");
+            templates[0] = new KE_Entity_Template(Entity_A, Probe_Dogs.Key, 5000, "walk", 10000);
+            templates[1] = new KE_Entity_Template(Entity_B, Probe_Dogs.Key, 7000, "walk", 14000);
             return templates;
         }
 

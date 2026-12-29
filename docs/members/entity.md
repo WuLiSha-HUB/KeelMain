@@ -35,7 +35,7 @@
 | 类型 | 职责 |
 |:--|:--|
 | `KE_Entity_Service` | Unit 壳（`I_Dogs_Unit`，键 `entity.service`）+ 实体池与门面方法 |
-| `KE_Entity_Template` | 模板：`Entity_Key` / `Unit_Key` / `Radius`（`readonly struct`） |
+| `KE_Entity_Template` | 模板：`Entity_Key` / `Unit_Key` / `Radius` / `Pass_Level` / `Height`（两球心距 · 2026-12-28 增 · `readonly struct`） |
 | `KE_Entity_Blocks` | 块 ID 与槽容量常量 |
 | `KE_Block_Spec` | 块规格（装配层照它建块；不扰动 `KSM_Block_Spec`） |
 | `KE_Create_Result` | `Create_OK` / `Create_Slot_Full` / `Create_Key_Not_Found` / `Create_Unit_Failed` |

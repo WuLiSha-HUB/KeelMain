@@ -120,6 +120,48 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
+        /// 地面高度——四顶点双线性插值；越界返回 0 并出声。
+        /// </summary>
+        [Fact]
+        public void Get_Ground_Z_Should_Interpolate_Bilinear()
+        {
+            KSM_Map_Local local = new KSM_Map_Local(2, 2, Test_Maps.Cell);
+            KSM_SpaceMap system = new KSM_SpaceMap(new KSM_Map_Data(local));
+            local.Set_Vertex_Height(0, 0, 0);
+            local.Set_Vertex_Height(1, 0, 1000);
+            local.Set_Vertex_Height(0, 1, 2000);
+            local.Set_Vertex_Height(1, 1, 3000);
+            Assert.Equal(1500, system.Get_Ground_Z(50, 50));
+            Assert.Equal(0, system.Get_Ground_Z(-1, 0));
+            Assert.Equal(0, system.Get_Ground_Z(200, 0));
+        }
+
+        /// <summary>
+        /// 地面坡度——中心差分 + 双线性插值；越界写出 0。
+        /// </summary>
+        [Fact]
+        public void Get_Ground_Slope_Should_Return_Slope()
+        {
+            KSM_Map_Local local = new KSM_Map_Local(2, 2, Test_Maps.Cell);
+            KSM_SpaceMap system = new KSM_SpaceMap(new KSM_Map_Data(local));
+            for (int vy = 0; vy <= 2; vy = vy + 1)
+            {
+                for (int vx = 0; vx <= 2; vx = vx + 1)
+                {
+                    local.Set_Vertex_Height(vx, vy, vx * 100);
+                }
+            }
+            long sx;
+            long sy;
+            system.Get_Ground_Slope(150, 100, out sx, out sy);
+            Assert.Equal(1000, sx);
+            Assert.Equal(0, sy);
+            system.Get_Ground_Slope(-1, 0, out sx, out sy);
+            Assert.Equal(0, sx);
+            Assert.Equal(0, sy);
+        }
+
+        /// <summary>
         /// 造一张单格带等级的测试地图——整格 4×4 子格统一设等级。
         /// </summary>
         /// <param name="size">边长（格数）。</param>

@@ -123,6 +123,62 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 额定功率——恒定功率定速模型（千分位定点 · 0 = 无驱动）。
+        /// </summary>
+        public long Power
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 加速度上限——低速段的饱和加速度（千分位定点）。
+        /// </summary>
+        public long Accel_Max
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 行走阻力系数 μ——千分比（1000 = 1.0）；仅贴地生效。
+        /// </summary>
+        public long Friction_Mu
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 制动增益 G——闭环限速（1/秒）。
+        /// </summary>
+        public long Brake_Gain
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 到达速度阈值——末节点到达判据（千分位定点）。
+        /// </summary>
+        public long Stop_Speed
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 转身速度——朝向缓动步长（度/秒）。
+        /// </summary>
+        public long Turn_Speed
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 倾斜比例——坡度派生倾斜向法线偏移的千分比（0 = 完全直立 · 1000 = 完全贴合法线）。
+        /// </summary>
+        public long Tilt_Ratio
+        {
+            get;
+        }
+
+        /// <summary>
         /// 构造组类型——形状集与生命周期参数的装配期校验，非法即抛异常拒装。
         /// </summary>
         /// <param name="group_key">组键；空即抛异常。</param>
@@ -137,6 +193,13 @@ namespace Keel_Main
         /// <param name="ball_local_positions">每球每帧局部位置（长度 = 帧数 × 球数 × 3）。</param>
         /// <param name="capsules">胶囊关系表。</param>
         /// <param name="mass">质量（千分位定点 · 0 = 不可推动 · 负值拒）。</param>
+        /// <param name="power">额定功率（千分位定点 · 0 = 无驱动）。</param>
+        /// <param name="accel_max">加速度上限（千分位定点）。</param>
+        /// <param name="friction_mu">行走阻力系数 μ（千分比 · 1000 = 1.0）。</param>
+        /// <param name="brake_gain">制动增益 G（1/秒）。</param>
+        /// <param name="stop_speed">到达速度阈值（千分位定点）。</param>
+        /// <param name="turn_speed">转身速度（度/秒）。</param>
+        /// <param name="tilt_ratio">倾斜比例（千分比 · 0..1000 · 0 = 完全直立 · 缺省 500）。</param>
         public K3D_Group_Type(
             string group_key,
             string kind,
@@ -149,7 +212,14 @@ namespace Keel_Main
             long[] ball_radii,
             long[] ball_local_positions,
             K3D_Capsule_Def[] capsules,
-            long mass)
+            long mass,
+            long power = 0,
+            long accel_max = 0,
+            long friction_mu = 0,
+            long brake_gain = 0,
+            long stop_speed = 0,
+            long turn_speed = 0,
+            long tilt_ratio = 500)
         {
             if (string.IsNullOrEmpty(group_key) == true)
             {
@@ -221,6 +291,41 @@ namespace Keel_Main
             {
                 throw new ArgumentOutOfRangeException("mass", "质量不可为负 ｜ key=" + group_key);
             }
+            if (ball_radii.Length > 2)
+            {
+                throw new ArgumentException("胶囊组形态仅允许单球 / 双球单胶囊 ｜ key=" + group_key + " ｜ ball_count=" + ball_radii.Length.ToString(), "ball_radii");
+            }
+            if (capsules.Length > 1)
+            {
+                throw new ArgumentException("胶囊组形态仅允许最多 1 个胶囊 ｜ key=" + group_key + " ｜ capsule_count=" + capsules.Length.ToString(), "capsules");
+            }
+            if (ball_radii.Length == 2 && capsules.Length != 1)
+            {
+                throw new ArgumentException("双球组须配 1 个胶囊 ｜ key=" + group_key, "capsules");
+            }
+            if (ball_radii.Length == 1 && capsules.Length != 0)
+            {
+                throw new ArgumentException("单球组不可带胶囊 ｜ key=" + group_key, "capsules");
+            }
+            if (mass > 0 && ball_radii.Length == 2)
+            {
+                for (int f = 0; f < frame_count; f = f + 1)
+                {
+                    int frame_base = f * 2 * 3;
+                    if (ball_local_positions[frame_base] != ball_local_positions[frame_base + 3] || ball_local_positions[frame_base + 1] != ball_local_positions[frame_base + 4])
+                    {
+                        throw new ArgumentException("动量体双球胶囊原始形态须直立（两球心 XY 一致）｜ key=" + group_key + " ｜ frame=" + f.ToString(), "ball_local_positions");
+                    }
+                }
+            }
+            if (power < 0 || accel_max < 0 || friction_mu < 0 || brake_gain < 0 || stop_speed < 0 || turn_speed < 0)
+            {
+                throw new ArgumentOutOfRangeException("power", "运动参数不可为负 ｜ key=" + group_key);
+            }
+            if (tilt_ratio < 0 || tilt_ratio > 1000)
+            {
+                throw new ArgumentOutOfRangeException("tilt_ratio", "倾斜比例须在 0..1000 ｜ key=" + group_key);
+            }
             Int128 bound = 0;
             for (int f = 0; f < frame_count; f = f + 1)
             {
@@ -262,6 +367,73 @@ namespace Keel_Main
             Ball_Radii = ball_radii;
             Ball_Local_Positions = ball_local_positions;
             Capsules = capsules;
+            Power = power;
+            Accel_Max = accel_max;
+            Friction_Mu = friction_mu;
+            Brake_Gain = brake_gain;
+            Stop_Speed = stop_speed;
+            Turn_Speed = turn_speed;
+            Tilt_Ratio = tilt_ratio;
+        }
+        /// <summary>
+        /// 由实体模板生成胶囊组类型——模板两参（Radius · Height）派生双球单胶囊直立形态（不烘焙）。
+        /// 下球心 (0,0,R) · 上球心 (0,0,R+H) · 组原点 = 下球底点 · Bound_Radius = H + 2R。
+        /// </summary>
+        /// <param name="group_key">组键；空即抛异常。</param>
+        /// <param name="template">实体模板（取 Radius 与 Height）。</param>
+        /// <param name="mass">质量（千分位定点 · 0 = 不可推动）。</param>
+        /// <param name="power">额定功率（千分位定点）。</param>
+        /// <param name="accel_max">加速度上限（千分位定点）。</param>
+        /// <param name="friction_mu">行走阻力系数 μ（千分比）。</param>
+        /// <param name="brake_gain">制动增益 G（1/秒）。</param>
+        /// <param name="stop_speed">到达速度阈值（千分位定点）。</param>
+        /// <param name="turn_speed">转身速度（度/秒）。</param>
+        /// <param name="tilt_ratio">倾斜比例（千分比 · 缺省 500）。</param>
+        /// <returns>组类型。</returns>
+        public static K3D_Group_Type Build_Entity_Type(
+            string group_key,
+            KE_Entity_Template template,
+            long mass,
+            long power = 0,
+            long accel_max = 0,
+            long friction_mu = 0,
+            long brake_gain = 0,
+            long stop_speed = 0,
+            long turn_speed = 0,
+            long tilt_ratio = 500)
+        {
+            if (template.Height < 0)
+            {
+                throw new ArgumentOutOfRangeException("template", "模板高度不可为负 ｜ group_key=" + group_key);
+            }
+            long[] radii = new long[2];
+            radii[0] = template.Radius;
+            radii[1] = template.Radius;
+            long[] positions = new long[6];
+            positions[2] = template.Radius;
+            positions[5] = template.Radius + template.Height;
+            K3D_Capsule_Def[] capsules = new K3D_Capsule_Def[1];
+            capsules[0] = new K3D_Capsule_Def(0, 1);
+            return new K3D_Group_Type(
+                group_key,
+                "body",
+                true,
+                false,
+                1,
+                true,
+                0,
+                0,
+                radii,
+                positions,
+                capsules,
+                mass,
+                power,
+                accel_max,
+                friction_mu,
+                brake_gain,
+                stop_speed,
+                turn_speed,
+                tilt_ratio);
         }
     }
 }

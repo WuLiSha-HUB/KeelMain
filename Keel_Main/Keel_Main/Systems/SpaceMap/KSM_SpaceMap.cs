@@ -255,6 +255,41 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 取地面高度（千分位定点）——世界坐标 (x, y) 处四顶点双线性插值；越界返回 0 并出声。
+        /// </summary>
+        /// <param name="x">世界 X 坐标（千分位定点）。</param>
+        /// <param name="y">世界 Y 坐标（千分位定点）。</param>
+        /// <returns>地面高度（千分位定点）；越界返回 0。</returns>
+        public long Get_Ground_Z(long x, long y)
+        {
+            if (x < 0 || y < 0 || x >= _map.World_Extent_X || y >= _map.World_Extent_Y)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "地面高度越界 ｜ x=" + x.ToString() + " ｜ y=" + y.ToString() + " ｜ 返回 0");
+                return 0;
+            }
+            return _map.Get_Ground_Z(x, y);
+        }
+
+        /// <summary>
+        /// 取地面坡度（千分比 · 1000 = 1:1）——世界坐标 (x, y) 处双线性插值；越界写出 0 并出声。
+        /// </summary>
+        /// <param name="x">世界 X 坐标（千分位定点）。</param>
+        /// <param name="y">世界 Y 坐标（千分位定点）。</param>
+        /// <param name="slope_x">输出——X 向坡度（千分比）。</param>
+        /// <param name="slope_y">输出——Y 向坡度（千分比）。</param>
+        public void Get_Ground_Slope(long x, long y, out long slope_x, out long slope_y)
+        {
+            if (x < 0 || y < 0 || x >= _map.World_Extent_X || y >= _map.World_Extent_Y)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "地面坡度越界 ｜ x=" + x.ToString() + " ｜ y=" + y.ToString() + " ｜ 写出 0");
+                slope_x = 0;
+                slope_y = 0;
+                return;
+            }
+            _map.Get_Ground_Slope(x, y, out slope_x, out slope_y);
+        }
+
+        /// <summary>
         /// 写一条日志——内核入口未绑定时无处可写，静默丢弃（功能不受影响，装配期已强制绑定）。
         /// </summary>
         /// <param name="level">日志等级。</param>

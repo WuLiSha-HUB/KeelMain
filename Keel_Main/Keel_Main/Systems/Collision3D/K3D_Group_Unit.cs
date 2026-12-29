@@ -38,6 +38,11 @@ namespace Keel_Main
         private K3D_Slot_Sink? _sink;
 
         /// <summary>
+        /// 地图只读面——地面高度 / 坡度来源（贴地判定 · 坡面重力 · 行走阻力）；null = 无地图（不做地面判定）。
+        /// </summary>
+        private I_Map? _map;
+
+        /// <summary>
         /// 实例号——内核创建路径写入。
         /// </summary>
         private int _unit_id;
@@ -141,6 +146,19 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 绑定地图只读面——装配层装配期注入；进程级共享只读，不是演进状态（不进块）。
+        /// </summary>
+        /// <param name="map">地图只读面；null 即抛异常。</param>
+        public void Bind_Map(I_Map map)
+        {
+            if (map == null)
+            {
+                throw new ArgumentNullException("map", "地图只读面不可为 null");
+            }
+            _map = map;
+        }
+
+        /// <summary>
         /// 单元类型键。
         /// </summary>
         public string Unit_Key
@@ -230,6 +248,7 @@ namespace Keel_Main
             }
             I_Data_Space data = _data;
             Slot_Spans spans = Read_Spans(data);
+            Advance_Motion(spans);
 
             for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
             {
@@ -334,6 +353,143 @@ namespace Keel_Main
                 }
                 Clear_Slot(i, spans);
             }
+        }
+
+        /// <summary>
+        /// 动量推进（帧内 0：位移 + 贴地 → 帧内 1：速度变化）——只对质量 &gt; 0 的活跃槽生效。
+        /// 位移用本帧开始的速度；速度改动下一帧生效（一帧延迟）。
+        /// </summary>
+        /// <param name="spans">块视图集。</param>
+        private void Advance_Motion(Slot_Spans spans)
+        {
+            if (_map == null)
+            {
+                return;
+            }
+            // [0] 位移 + 贴地（先位移后算力 · 落点取样）
+            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
+            {
+                if ((spans.Flags[i] & 1) == 0)
+                {
+                    continue;
+                }
+                K3D_Group_Type? type = Find_Slot_Type(i, spans);
+                if (type == null || type.Mass <= 0)
+                {
+                    continue;
+                }
+                long vx = spans.Velocity_X[i];
+                long vy = spans.Velocity_Y[i];
+                long vz = spans.Velocity_Z[i];
+                long ox = spans.Origins[i * 3] + (long)((Int128)vx * 16 / 1000);
+                long oy = spans.Origins[i * 3 + 1] + (long)((Int128)vy * 16 / 1000);
+                long oz = spans.Origins[i * 3 + 2] + (long)((Int128)vz * 16 / 1000);
+                if (_map != null)
+                {
+                    long gz = _map.Get_Ground_Z(ox, oy);
+                    long bottom_offset = Get_Bottom_Offset(type, spans.Slot_Frames[i]);
+                    if (oz + bottom_offset <= gz + K3D_Move_Constants.Ground_Touch_Tolerance)
+                    {
+                        oz = gz - bottom_offset;
+                    }
+                }
+                spans.Origins[i * 3] = ox;
+                spans.Origins[i * 3 + 1] = oy;
+                spans.Origins[i * 3 + 2] = oz;
+            }
+
+            // [1] 速度变化（合力 → 一次积分）
+            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
+            {
+                if ((spans.Flags[i] & 1) == 0)
+                {
+                    continue;
+                }
+                K3D_Group_Type? type = Find_Slot_Type(i, spans);
+                if (type == null || type.Mass <= 0)
+                {
+                    continue;
+                }
+                long ox = spans.Origins[i * 3];
+                long oy = spans.Origins[i * 3 + 1];
+                long oz = spans.Origins[i * 3 + 2];
+                long vx = spans.Velocity_X[i];
+                long vy = spans.Velocity_Y[i];
+                long vz = spans.Velocity_Z[i];
+                bool grounded = false;
+                if (_map != null)
+                {
+                    long gz = _map.Get_Ground_Z(ox, oy);
+                    long bottom_offset = Get_Bottom_Offset(type, spans.Slot_Frames[i]);
+                    grounded = oz + bottom_offset <= gz + K3D_Move_Constants.Ground_Touch_Tolerance;
+                }
+                if (grounded == false)
+                {
+                    vz = vz + (long)((Int128)(-K3D_Move_Constants.Gravity) * 16 / 1000);
+                }
+                else
+                {
+                    long gx = 0;
+                    long gy = 0;
+                    _map!.Get_Ground_Slope(ox, oy, out gx, out gy);
+                    Int128 n2 = (Int128)gx * gx + (Int128)gy * gy + (Int128)1000 * 1000;
+                    Int128 ndot = (Int128)(-K3D_Move_Constants.Gravity) * 1000;
+                    Int128 at_x = 0 - ndot * (-gx) / n2;
+                    Int128 at_y = 0 - ndot * (-gy) / n2;
+                    Int128 at_z = -K3D_Move_Constants.Gravity - ndot * 1000 / n2;
+                    long dvx = (long)(at_x * 16 / 1000);
+                    long dvy = (long)(at_y * 16 / 1000);
+                    long dvz = (long)(at_z * 16 / 1000);
+                    long nmag = K3D_Math.Isqrt((long)n2);
+                    long a_normal_mag = (long)(ndot < 0 ? -ndot : ndot) / nmag;
+                    long f_mag = (long)((Int128)type.Friction_Mu * a_normal_mag / 1000);
+                    long speed_sq = (long)((Int128)vx * vx + (Int128)vy * vy + (Int128)vz * vz);
+                    long speed = K3D_Math.Isqrt(speed_sq);
+                    if (speed > 0 && f_mag > 0)
+                    {
+                        long dv_f = (long)((Int128)f_mag * 16 / 1000);
+                        if (dv_f >= speed)
+                        {
+                            vx = 0;
+                            vy = 0;
+                            vz = 0;
+                        }
+                        else
+                        {
+                            vx = vx - (long)((Int128)dv_f * vx / speed);
+                            vy = vy - (long)((Int128)dv_f * vy / speed);
+                            vz = vz - (long)((Int128)dv_f * vz / speed);
+                        }
+                    }
+                    vx = vx + dvx;
+                    vy = vy + dvy;
+                    vz = vz + dvz;
+                }
+                spans.Velocity_X[i] = vx;
+                spans.Velocity_Y[i] = vy;
+                spans.Velocity_Z[i] = vz;
+            }
+        }
+
+        /// <summary>
+        /// 取组在指定帧的底部偏移——各球「局部 Z − 球半径」的最小值。
+        /// </summary>
+        /// <param name="type">组类型。</param>
+        /// <param name="frame">帧游标。</param>
+        /// <returns>底部相对组原点的高度偏移（千分位定点）。</returns>
+        private static long Get_Bottom_Offset(K3D_Group_Type type, int frame)
+        {
+            long min = long.MaxValue;
+            for (int b = 0; b < type.Ball_Count; b = b + 1)
+            {
+                int pos = (frame * type.Ball_Count + b) * 3;
+                long z = type.Ball_Local_Positions[pos + 2] - type.Ball_Radii[b];
+                if (z < min)
+                {
+                    min = z;
+                }
+            }
+            return min == long.MaxValue ? 0 : min;
         }
 
         /// <summary>
@@ -955,7 +1111,7 @@ namespace Keel_Main
         /// <param name="contact">接触点——首个命中形状对的最近点对中点（未命中为原点）。</param>
         /// <param name="direction">方向——从 A 到 B 的最近点对差向量（未归一化）。</param>
         /// <returns>相交返回 true。</returns>
-        private static bool Overlaps_Group_Pair(
+        private bool Overlaps_Group_Pair(
             K3D_Group_Type type_a,
             int frame_a,
             long ax,
@@ -1040,8 +1196,17 @@ namespace Keel_Main
         /// <param name="oy">组世界原点 Y。</param>
         /// <param name="oz">组世界原点 Z。</param>
         /// <returns>世界球。</returns>
-        private static K3D_Ball Get_World_Ball(K3D_Group_Type type, int frame, int ball_index, long ox, long oy, long oz)
+        private K3D_Ball Get_World_Ball(K3D_Group_Type type, int frame, int ball_index, long ox, long oy, long oz)
         {
+            if (_map != null && type.Mass > 0 && type.Tilt_Ratio > 0 && type.Ball_Count == 2)
+            {
+                long gz = _map.Get_Ground_Z(ox, oy);
+                long bottom_offset = Get_Bottom_Offset(type, frame);
+                if (oz + bottom_offset <= gz + K3D_Move_Constants.Ground_Touch_Tolerance)
+                {
+                    return Get_Tilted_Ball(type, frame, ball_index, ox, oy, oz, bottom_offset);
+                }
+            }
             int offset = (frame * type.Ball_Count + ball_index) * 3;
             long x = type.Ball_Local_Positions[offset] + ox;
             long y = type.Ball_Local_Positions[offset + 1] + oy;
@@ -1059,7 +1224,7 @@ namespace Keel_Main
         /// <param name="oy">组世界原点 Y。</param>
         /// <param name="oz">组世界原点 Z。</param>
         /// <returns>世界胶囊。</returns>
-        private static K3D_Capsule Get_World_Capsule(K3D_Group_Type type, int frame, int capsule_index, long ox, long oy, long oz)
+        private K3D_Capsule Get_World_Capsule(K3D_Group_Type type, int frame, int capsule_index, long ox, long oy, long oz)
         {
             K3D_Capsule_Def def = type.Capsules[capsule_index];
             K3D_Ball a = Get_World_Ball(type, frame, def.Ball_A, ox, oy, oz);
@@ -1137,6 +1302,63 @@ namespace Keel_Main
                 (long)(((Int128)point_a.Y + point_b.Y) / 2),
                 (long)(((Int128)point_a.Z + point_b.Z) / 2));
             direction = new K3D_Point(point_b.X - point_a.X, point_b.Y - point_a.Y, point_b.Z - point_a.Z);
+        }
+        /// <summary>
+        /// 贴地倾斜后某球的世界坐标——支点 = 下球底点 · 轴向 = normalize((1000−r)·ẑ + r·N̂) · 球心 = 支点 + 轴 × d。
+        /// </summary>
+        /// <param name="type">组类型。</param>
+        /// <param name="frame">帧游标。</param>
+        /// <param name="ball_index">球号。</param>
+        /// <param name="ox">组世界原点 X。</param>
+        /// <param name="oy">组世界原点 Y。</param>
+        /// <param name="oz">组世界原点 Z。</param>
+        /// <param name="bottom_offset">底部偏移（局部 Z 最低点相对原点）。</param>
+        /// <returns>倾斜后的世界球。</returns>
+        private K3D_Ball Get_Tilted_Ball(K3D_Group_Type type, int frame, int ball_index, long ox, long oy, long oz, long bottom_offset)
+        {
+            long gx = 0;
+            long gy = 0;
+            _map!.Get_Ground_Slope(ox, oy, out gx, out gy);
+            Int128 n2 = (Int128)gx * gx + (Int128)gy * gy + (Int128)1000 * 1000;
+            long nlen = K3D_Math.Isqrt((long)n2);
+            if (nlen <= 0)
+            {
+                nlen = 1000;
+            }
+            long nx = (long)((Int128)(-gx) * 1000 / nlen);
+            long ny = (long)((Int128)(-gy) * 1000 / nlen);
+            long nz = (long)((Int128)1000 * 1000 / nlen);
+            long r = type.Tilt_Ratio;
+            long bx = (long)((Int128)r * nx / 1000);
+            long by = (long)((Int128)r * ny / 1000);
+            long bz = (1000 - r) + (long)((Int128)r * nz / 1000);
+            long blen = K3D_Math.Isqrt((long)((Int128)bx * bx + (Int128)by * by + (Int128)bz * bz));
+            if (blen <= 0)
+            {
+                blen = 1000;
+            }
+            long ax = (long)((Int128)bx * 1000 / blen);
+            long ay = (long)((Int128)by * 1000 / blen);
+            long az = (long)((Int128)bz * 1000 / blen);
+            int lower = 0;
+            int upper = 1;
+            int base_offset = frame * 2 * 3;
+            if (type.Ball_Local_Positions[base_offset + 2] > type.Ball_Local_Positions[base_offset + 5])
+            {
+                lower = 1;
+                upper = 0;
+            }
+            long radius = type.Ball_Radii[lower];
+            long span = type.Ball_Local_Positions[base_offset + upper * 3 + 2] - type.Ball_Local_Positions[base_offset + lower * 3 + 2];
+            long d = radius;
+            if (ball_index != lower)
+            {
+                d = radius + span;
+            }
+            long x = (long)((Int128)ax * d / 1000) + ox;
+            long y = (long)((Int128)ay * d / 1000) + oy;
+            long z = (long)((Int128)az * d / 1000) + oz + bottom_offset;
+            return new K3D_Ball(new K3D_Point(x, y, z), type.Ball_Radii[ball_index]);
         }
     }
 }

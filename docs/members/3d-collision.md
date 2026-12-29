@@ -11,13 +11,16 @@
 
 | 是 | 不是 |
 |:--|:--|
-| 纯几何判定：球 / 胶囊 / 组的形状集与窄相位查询 | 物理引擎（不做速度积分） |
+| 纯几何判定：球 / 胶囊 / 组的形状集与窄相位查询 | 通用物理引擎（无刚体求解 / 无旋转；只做胶囊动量） |
+| 动量驱动移动（2026-12-28 定案）：速度合力积分 · 位置积分 · 坡面重力 | — |
 | 组 × 组 碰撞：窄相位 + 事件槽位触发 | 游戏规则（弹反 / 伤害 / 架势 → 游戏本体） |
 | 槽位触发的同步请求出口（`K3D_Slot_Sink`） | 事件派发本身（KEV · K142） |
 
 **第一期不做：** 宽相位（全对 O(N²) · 上界筛已定，见 §八）· 世界变换旋转（仅平移）· 阵营过滤（camp 只记录）。
 
 **2026-12-25 定案（批1–批3 已落 · 批4 未落）：** 上界筛 · 台账清除接口 · 接触点 / 方向 · `KEV_Event` 通用载荷（已落 · K156 / K157）· 速度块 4014–4016 与 `Mass`（已落 · K158）· 体积碰撞响应（位置修正 + 动量交换 · 1 轮 · 未落）→ 本文件 §八 · `ccbp:Project/Keel/design-3d.md` §十。
+
+**2026-12-28 定案（未落 · K155）：** 动量驱动移动——合力模型（速度变化 = 输入 / 行走阻力 / 坡面重力 / 碰撞冲量合力）· 恒定功率定速（`V_T = P/(μ·m)`）· 行走阻力仅触地 · 地面高度 `Get_Ground_Z` + 顶点坡度场 · 积分在胶囊体服务内 → 本文件 §五 / §八 · `ccbp:Project/Keel/design-3d.md` §十 10.6 / 10.7。
 
 ## 二、模型
 
@@ -50,6 +53,8 @@
 | `K3D_Query` | 窄相位纯几何查询（`Overlaps_Ball_Ball` / `Overlaps_Ball_Capsule` / `Overlaps_Capsule_Capsule` + 带最近点对的带 out 重载） |
 | `K3D_Point` / `K3D_Ball` / `K3D_Capsule` | 几何值类型（千分位定点） |
 | `K3D_Blocks` | 块 ID 与容量常量（4000–4013 · 槽 4096 / 组对 64） |
+| `K3D_Math` | 定点数学——唯一查表件 `Isqrt(long)`（常量表 1024 + 定点线性插值 · 无三角函数） |
+| `K3D_Move_Constants` | 移动内核常量——`Gravity`（1000000 千分位/秒² = 10 格/秒²）· `Ground_Touch_Tolerance`（5000 千分位 = 5 世界单位） |
 | `K3D_Block_Spec` | 块规格（`Is_Long` / `Is_String` 三类型：int / long / string） |
 | `K3D_Create_Result` | `Create_OK` / `Create_Slot_Full` / `Create_Pack_Not_Found` / `Create_Group_Not_Found` |
 | `K3D_Destroy_Result` | `Destroy_OK` / `Destroy_Not_Found` |
@@ -62,6 +67,15 @@
 | 建 / 销 | `Create_Group(pack_key, group_key, camp, owner, key_born, key_dead, key_hit, out slot)` → `K3D_Create_Result` · `Destroy_Group(slot)` → `K3D_Destroy_Result` |
 | 世界原点 | `Set_Group_Origin(slot, x, y, z)` → bool |
 | 查询 | `Has_Group(slot)` → bool · `Get_Group_Count()` → int · `Get_Group_Frame(slot)` → int · `Get_Group_Origin(slot)` → `K3D_Point` · `Clear_Pair_Records(slot)` → int（清该槽台账条目 · 对称） |
+| 地图 | `Bind_Map(I_Map map)`——地面高度 / 坡度来源（贴地判定 · 坡面重力 · 行走阻力） |
+
+**动量参数增补（2026-12-28 · K155）：** `K3D_Group_Type` 新增可选构造参数（缺省 0）——`Power` · `Accel_Max` · `Friction_Mu` · `Brake_Gain` · `Stop_Speed` · `Turn_Speed` · `Tilt_Ratio`；`KE_Entity_Template` 新增 `Height`（两球心距）。
+
+**形态规范校验（构造期拒装）：** `Ball_Count ≤ 2` · `Capsules.Length ≤ 1` · 双球须同径且直立（两球心 XY 一致、仅 Z 不同）——单球 / 双球单胶囊两种动量形态；多球 / 多胶囊拒装。`Mass > 0` 且活跃的槽进入动量推进（`Advance_Motion`）。
+
+**模板派生（K155 · 2026-12-28）：** `K3D_Group_Type.Build_Entity_Type(group_key, KE_Entity_Template template, mass, power…, tilt_ratio = 500)`——模板两参 `Radius` / `Height` → 双球单胶囊直立形态（下球心 (0,0,R) · 上球心 (0,0,R+H) · 胶囊 (0,1) · 组原点 = 下球底点 · `Bound_Radius = H + 2R`）。
+
+**倾斜（K155 · 2026-12-28）：** 贴地 ∧ `Mass > 0` ∧ `Tilt_Ratio > 0` ∧ 双球 → `Get_World_Ball` 走 `Get_Tilted_Ball`（支点 = 下球底点 · `axis = normalize((1000−r)·ẑ + r·N̂)` · 下球心 = 底点 + R·axis · 上球心 = 下球心 + axis·H）；`Get_World_Capsule` / `Overlaps_Group_Pair` 经 `Get_World_Ball` 同源；`Tilt_Ratio` 缺省 500。
 
 ## 四、数据面
 
@@ -98,8 +112,11 @@
 - **创建** → 查包键 / 组键（未登记拒并出声）→ 取最小空槽（满 → `Create_Slot_Full` 出声）→ 写槽 → 同步触发生成时槽位
 - **销毁** → 同步触发销毁时槽位（Key 先取）→ 清槽（含三 Key）→ 组对台账压缩剔除该槽条目 → 活跃数减一
 - **每帧 Tick（槽号升序 · 硬确定性）：**
-  1. **碰撞结算**——对每对活跃槽 (i < j) 依序短路：活跃 → 帧区间 → 已结算台账 → **上界筛**（原点距平方 > `Bound_Radius` 之和平方即跳过）→ 窄相位（球 × 球 · 胶囊 × 球 · 球 × 胶囊 · 胶囊 × 胶囊）任一命中 → 记组对台账 → 双方碰撞槽位各触发一次（`Other_Slot` = 对方槽号）→ `Collide_Destroy` 为 true 的一方立即销毁（含销毁时槽位）
-  2. **帧推进**——`Slot_Frame` + 1；达帧数：循环 → 回 0；一次性 → 销毁
+  0. **位移 + 贴地**（2026-12-28 定案 · K155 未落）——全部活跃槽按当前速度做位置积分（写回 `Slot_Origin`）；贴地态在落点取地面高度 / 坡度 → z 锁到地面（`底 = gz`）；离地态按落底判据（底 ≤ gz + 容差）转贴地
+  1. **速度变化（合力）**（K155 未落）——路径输入 / 行走阻力 / 坡面重力（向量分解）→ 一次积分 → 写回速度块（下一帧生效）
+  2. **碰撞结算**——对每对活跃槽 (i < j) 依序短路：活跃 → 帧区间 → 已结算台账 → **上界筛**（原点距平方 > `Bound_Radius` 之和平方即跳过）→ 窄相位（球 × 球 · 胶囊 × 球 · 球 × 胶囊 · 胶囊 × 胶囊）任一命中 → 记组对台账 → 双方碰撞槽位各触发一次（`Other_Slot` = 对方槽号）→ `Collide_Destroy` 为 true 的一方立即销毁（含销毁时槽位）
+  3. **位置修正 + 动量交换**（K160 未落 · 1 轮）
+  4. **帧推进**——`Slot_Frame` + 1；达帧数：循环 → 回 0；一次性 → 销毁
 - **槽位触发**：Key 空 = 不响应；非空且接收方未绑定 → 出声（不静默丢弃）；否则转成 `KEV_Event` 同步回调 `K3D_Slot_Sink.On_Slot`——归属实体自 `Slot_Owner` 现取（`0` = 无归属）· 碰撞时槽位带接触点（中点）与方向（带事件方 → 被命中方 · 未归一化）· Born / Dead 几何全零
 - **窄相位**：定点整数 · Int128 中间量 · 截断向零 · 不开方 · 零浮点（相切算相交）
 - **查询语义**：未命中一律返 `0` / 空 / 零坐标且不出声
@@ -131,7 +148,7 @@
 | 1 | ~~带参执行的参数结构~~ → 已定（K141）：`K3D_Slot_Request` 四字段（`Slot` / `Group_Slot` / `Other_Slot` / `Key`）；Key → 方法分派表归事件派发（K142） |
 | 2 | 宽相位是否上——第一期全对（O(N²)）；上宽相位时另定（不影响契约面） |
 | 3 | 世界变换旋转（姿态）——第一期仅平移；后续加旋转需定点三角函数查表（`design-3d.md` §三） |
-| 4 | 体积碰撞响应（位置修正 / 动量传递）——第一期只留 `Volume_Collide` 字段 |
+| 4 | ~~体积碰撞响应（位置修正 / 动量传递）——第一期只留 `Volume_Collide` 字段~~ → 已定（2026-12-25 §10.5 · 2026-12-28 §10.6）· 实现未落（K160） |
 | 5 | ~~烘焙包读取器 `K3D_Pack_Reader` 落码~~ → 已落（2026-12-24）→ `ccbp:Project/Keel/design-3d.md` §五 5.7 |
 
 ---
@@ -187,4 +204,4 @@
 ① 活跃 → ② 帧区间 → ③ 台账 → ④ 上界筛 → ⑤ 窄相位 → ⑥ 记台账 + Hit 槽位 + Collide_Destroy
 ```
 
-**帧内序**：接触对 → 位置修正（1 轮）→ 统一发事件 · 事件顺序 = 槽号升序 + 槽内字符 Ordinal 升序。
+**帧内序**（2026-12-28）：全部胶囊 位移 + 贴地 → 速度变化（合力）→ 接触对 → 位置修正（1 轮）→ 统一发事件 · 事件顺序 = 槽号升序 + 槽内字符 Ordinal 升序 · 速度改动下一帧生效（一帧延迟）。

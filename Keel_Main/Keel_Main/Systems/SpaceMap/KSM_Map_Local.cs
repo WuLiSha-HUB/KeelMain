@@ -389,6 +389,128 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 取地面高度（千分位定点）——世界坐标 (x, y) 处四顶点双线性插值；越界返回 0。
+        /// </summary>
+        /// <param name="x">世界 X 坐标（千分位定点）。</param>
+        /// <param name="y">世界 Y 坐标（千分位定点）。</param>
+        /// <returns>地面高度（千分位定点）；越界返回 0。</returns>
+        public long Get_Ground_Z(long x, long y)
+        {
+            if (x < 0 || y < 0 || x >= World_Extent_X || y >= World_Extent_Y)
+            {
+                return 0;
+            }
+            int gx = (int)(x / _cell_size);
+            int gy = (int)(y / _cell_size);
+            long wx = (x % _cell_size) * 1000 / _cell_size;
+            long wy = (y % _cell_size) * 1000 / _cell_size;
+            long h00 = Get_Vertex_Height(gx, gy);
+            long h10 = Get_Vertex_Height(gx + 1, gy);
+            long h01 = Get_Vertex_Height(gx, gy + 1);
+            long h11 = Get_Vertex_Height(gx + 1, gy + 1);
+            Int128 top = (Int128)h00 * (1000 - wx) + (Int128)h10 * wx;
+            Int128 bottom = (Int128)h01 * (1000 - wx) + (Int128)h11 * wx;
+            Int128 value = top * (1000 - wy) + bottom * wy;
+            return (long)(value / 1000000);
+        }
+
+        /// <summary>
+        /// 取地面坡度（千分比 · 1000 = 1:1）——世界坐标 (x, y) 处双线性插值；越界写出 0。
+        /// </summary>
+        /// <param name="x">世界 X 坐标（千分位定点）。</param>
+        /// <param name="y">世界 Y 坐标（千分位定点）。</param>
+        /// <param name="slope_x">输出——X 向坡度（千分比）。</param>
+        /// <param name="slope_y">输出——Y 向坡度（千分比）。</param>
+        public void Get_Ground_Slope(long x, long y, out long slope_x, out long slope_y)
+        {
+            if (x < 0 || y < 0 || x >= World_Extent_X || y >= World_Extent_Y)
+            {
+                slope_x = 0;
+                slope_y = 0;
+                return;
+            }
+            int gx = (int)(x / _cell_size);
+            int gy = (int)(y / _cell_size);
+            long wx = (x % _cell_size) * 1000 / _cell_size;
+            long wy = (y % _cell_size) * 1000 / _cell_size;
+            slope_x = Bilinear_Slope(true, gx, gy, wx, wy);
+            slope_y = Bilinear_Slope(false, gx, gy, wx, wy);
+        }
+
+        /// <summary>
+        /// 算一个格点的 X 向坡度（千分比）——内部中心差分，边界单侧差分。
+        /// </summary>
+        /// <param name="vx">格点 X 下标。</param>
+        /// <param name="vy">格点 Y 下标。</param>
+        /// <returns>X 向坡度（千分比）。</returns>
+        private long Vertex_Slope_X(int vx, int vy)
+        {
+            if (_size_x == 0)
+            {
+                return 0;
+            }
+            if (vx == 0)
+            {
+                long d = (long)Get_Vertex_Height(vx + 1, vy) - Get_Vertex_Height(vx, vy);
+                return d * 1000 / _cell_size;
+            }
+            if (vx == _size_x)
+            {
+                long d = (long)Get_Vertex_Height(vx, vy) - Get_Vertex_Height(vx - 1, vy);
+                return d * 1000 / _cell_size;
+            }
+            long dc = (long)Get_Vertex_Height(vx + 1, vy) - Get_Vertex_Height(vx - 1, vy);
+            return dc * 1000 / (2L * _cell_size);
+        }
+
+        /// <summary>
+        /// 算一个格点的 Y 向坡度（千分比）——内部中心差分，边界单侧差分。
+        /// </summary>
+        /// <param name="vx">格点 X 下标。</param>
+        /// <param name="vy">格点 Y 下标。</param>
+        /// <returns>Y 向坡度（千分比）。</returns>
+        private long Vertex_Slope_Y(int vx, int vy)
+        {
+            if (_size_y == 0)
+            {
+                return 0;
+            }
+            if (vy == 0)
+            {
+                long d = (long)Get_Vertex_Height(vx, vy + 1) - Get_Vertex_Height(vx, vy);
+                return d * 1000 / _cell_size;
+            }
+            if (vy == _size_y)
+            {
+                long d = (long)Get_Vertex_Height(vx, vy) - Get_Vertex_Height(vx, vy - 1);
+                return d * 1000 / _cell_size;
+            }
+            long dc = (long)Get_Vertex_Height(vx, vy + 1) - Get_Vertex_Height(vx, vy - 1);
+            return dc * 1000 / (2L * _cell_size);
+        }
+
+        /// <summary>
+        /// 对坡度场做四顶点双线性插值（现场从顶点高度差分）。
+        /// </summary>
+        /// <param name="is_x">true = X 向坡度 · false = Y 向坡度。</param>
+        /// <param name="gx">格 X 下标。</param>
+        /// <param name="gy">格 Y 下标。</param>
+        /// <param name="wx">X 内插权重（千分比）。</param>
+        /// <param name="wy">Y 内插权重（千分比）。</param>
+        /// <returns>插值结果。</returns>
+        private long Bilinear_Slope(bool is_x, int gx, int gy, long wx, long wy)
+        {
+            long v00 = is_x ? Vertex_Slope_X(gx, gy) : Vertex_Slope_Y(gx, gy);
+            long v10 = is_x ? Vertex_Slope_X(gx + 1, gy) : Vertex_Slope_Y(gx + 1, gy);
+            long v01 = is_x ? Vertex_Slope_X(gx, gy + 1) : Vertex_Slope_Y(gx, gy + 1);
+            long v11 = is_x ? Vertex_Slope_X(gx + 1, gy + 1) : Vertex_Slope_Y(gx + 1, gy + 1);
+            Int128 top = (Int128)v00 * (1000 - wx) + (Int128)v10 * wx;
+            Int128 bottom = (Int128)v01 * (1000 - wx) + (Int128)v11 * wx;
+            Int128 value = top * (1000 - wy) + bottom * wy;
+            return (long)(value / 1000000);
+        }
+
+        /// <summary>
         /// 按编号取地形属性行。
         /// </summary>
         /// <param name="terrain_id">地形编号（1 起）。</param>

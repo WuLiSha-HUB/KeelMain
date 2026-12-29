@@ -171,6 +171,29 @@ namespace Keel_Main
         {
             return _map.Get_Vertex_Height(vx, vy);
         }
+
+        /// <summary>
+        /// 取地面高度（千分位定点）——世界坐标 (x, y) 处四顶点双线性插值；越界返回 0。
+        /// </summary>
+        /// <param name="x">世界 X 坐标（千分位定点）。</param>
+        /// <param name="y">世界 Y 坐标（千分位定点）。</param>
+        /// <returns>地面高度（千分位定点）；越界返回 0。</returns>
+        public long Get_Ground_Z(long x, long y)
+        {
+            return _map.Get_Ground_Z(x, y);
+        }
+
+        /// <summary>
+        /// 取地面坡度（千分比 · 1000 = 1:1）——世界坐标 (x, y) 处双线性插值；越界写出 0。
+        /// </summary>
+        /// <param name="x">世界 X 坐标（千分位定点）。</param>
+        /// <param name="y">世界 Y 坐标（千分位定点）。</param>
+        /// <param name="slope_x">输出——X 向坡度（千分比）。</param>
+        /// <param name="slope_y">输出——Y 向坡度（千分比）。</param>
+        public void Get_Ground_Slope(long x, long y, out long slope_x, out long slope_y)
+        {
+            _map.Get_Ground_Slope(x, y, out slope_x, out slope_y);
+        }
     }
 }
 

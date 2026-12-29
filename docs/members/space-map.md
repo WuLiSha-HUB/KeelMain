@@ -34,6 +34,7 @@
 |:--|:--|
 | 装配 | `static Get_Block_Spec()`（空数组）· `Bind_Core(I_Core)` |
 | 世界 | `Get_World_Extent_X()` · `Get_World_Extent_Y()` |
+| 地面高度 | `Get_Ground_Z(x, y)` → long（千分位）——四顶点双线性插值 · **越界返回 0 并出声** · `Get_Ground_Slope(x, y, out slope_x, out slope_y)`（千分比 · 同一权重） |
 | 静态查询 | `Get_Pass_Level(sx, sy)` · `Can_Stand(center, radius, pass_level)` |
 | 移动 | `Resolve_Move(from, dx, dy, radius, pass_level, out, out)` → `KSM_Move_Result`——只返回结果，不写回 |
 
@@ -54,7 +55,7 @@
 **住系统字段（结构不是状态、不进快照）：** 地图数据本体住 `I_Map`（运行环境装载、进程级共享、`I_Session.Map` 暴露）；`KSM_Map_Data` 持该只读面并转发查询，不复制数组、不落块。三层满铺数据——通行等级图（子格 4×4）/ 地形编号 / 顶点高度 `(Size_X+1)×(Size_Y+1)`——格式 → `docs/map-file.md`。
 判据：地图变了回放结果会不同吗？会（碰撞依赖它）——但它属**装配配置**，随文件走、随指纹校验，不进块、不进快照。
 
-第一期只消费碰撞层：地形供寻路代价与外观着色，顶点高度只供外观渲染（`Can_Stand` / 移动仍按平面判定）。
+地形供寻路代价与外观着色；顶点高度**进判定**（2026-12-28 定案）——`Get_Ground_Z(x, y)` 地面采样 + 顶点坡度场（装载期预计算 `gx` / `gy` · 不进块不进快照 · `design-3d.md` §十 10.7）；`Can_Stand` / `Resolve_Move` 的平面判定不变（墙体走 2D 通行等级）。
 
 ## 四、行为规格
 
@@ -91,6 +92,6 @@
 
 | 项 | 现状 |
 |:--|:--|
-| 层 / 高度 | 高度数据已可装载（顶点阵列 `(Size_X+1)×(Size_Y+1)`），**不参与判定**——`Can_Stand` / `Resolve_Move` 仍只判平面 |
+| 层 / 高度 | 高度**进判定**（2026-12-28 定案）——`Get_Ground_Z(x, y)` 双线性采样 + 顶点坡度场（`gx` / `gy` 装载期预计算）· `Can_Stand` / `Resolve_Move` 的平面判定不变（墙体走 2D 通行等级）· 详见 `design-3d.md` §十 10.7 |
 | 网格 A* 寻路 | 未上——入参带通行能力 |
 | 动态碰撞响应 | 移交 3D 胶囊体（本系统不再持有占位） |
