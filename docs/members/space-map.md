@@ -29,6 +29,7 @@
 | `KSM_Path_Size` | 半径档枚举（`Size_S` / `Size_M` / `Size_L` — 0.5 / 1.0 / 2.0 米上界） |
 | `KSM_Path_Result` | 寻路结果枚举（`Path_OK` / `Path_Partial` / `Path_Fail_Start` / `Path_Fail_Goal` / `Path_Fail_Unreachable` / `Path_Fail_Budget` / `Path_Fail_Radius`） |
 | `KSM_Path_Buffer` | 航点缓冲区（调用方持有 · 容量 3 点 · `Get_Count` / `Get_Point`） |
+| `KSM_Path_Timing` | 分段计时读数（建图三段 + 查询五段 + 合计与扩展节点数 · 诊断量 · 不进块不进快照 · 单位微秒） |
 | `KSM_Block_Spec` | 块规格类型（`Get_Block_Spec` 返回空数组） |
 | `KSM_Move_Result` | 移动结果枚举 |
 
@@ -41,7 +42,7 @@
 | 地面高度 | `Get_Ground_Z(x, y)` → long（千分位）——四顶点双线性插值 · **越界返回 0 并出声** · `Get_Ground_Slope(x, y, out slope_x, out slope_y)`（千分比 · 同一权重） |
 | 静态查询 | `Get_Pass_Level(sx, sy)` · `Can_Stand(center, radius, pass_level)` |
 | 移动 | `Resolve_Move(from, dx, dy, radius, pass_level, out, out)` → `KSM_Move_Result`——只返回结果，不写回 |
-| 寻路 | `Find_Path(from, to, radius, pass_level, budget, buffer)` → `KSM_Path_Result`（`KSM_SpaceMap` 转发口 → `KSM_Path_Query` 实例 · 首次调用 lazy 建图）· `KSM_Path_Query.Find_Path(from, to, radius, allowed, budget, buffer)`（枚举入口） |
+| 寻路 | `Find_Path(from, to, radius, pass_level, budget, buffer)` → `KSM_Path_Result`（`KSM_SpaceMap` 转发口 → `KSM_Path_Query` 实例 · 首次调用 lazy 建图）· `KSM_Path_Query.Find_Path(from, to, radius, allowed, budget, buffer)`（枚举入口）· `KSM_Path_Query.Get_Timing()` → `KSM_Path_Timing`（分段计时读数） |
 
 **通行等级名（沿用地图枚举）：** `Pass_Free` · `Block_Walk` · `Block_Fly` · `Block_Exist`
 
@@ -87,13 +88,15 @@
 
 - 入口 `KSM_SpaceMap.Find_Path(from, to, radius, pass_level, budget, buffer)` → `KSM_Path_Result`（转发到 `KSM_Path_Query` 实例 · 首次调用 lazy 建图）
 - 半径定档：≤ 0.5 米 → S（节点 子格2×2）· ≤ 1.0 → M（大格）· ≤ 2.0 → L（大格2×2）· 超出 → `Path_Fail_Radius`
-- 节点可通行位图：`Can_Stand(节点中心, 档半径)` 逐节点算（lazy · 每 通行能力 × 档 一张 · 6 张）
+- 节点可通行位图：节点中心圆可站判据（clearance 快判 + 精确回落 · lazy · 每 通行能力 × 档 一张 · 6 张）
 - HPA 两层 · 簇边长 16 节点 · 门户 = 簇界连续可通段的中点（跨簇一对端点）· 簇内 Dijkstra 预计算端点间距离
 - 抽象图加权 A*（w = 2 · 8 向 · 禁切角 · 固定遍历序）· 预算 = 抽象图 A* 扩展节点上限（入参）
 - 起点不可站 → `Path_Fail_Start` · 终点不可站 → 吸附最近可站节点（方环扫描上限 16 节点）
-- 输出航点（不含起点 · 末点 = 终点）· 拉直判据 = 沿线段按 25000 步采样 `Can_Stand(p, 半径 + 25000)` 全程通过
+- 输出航点（不含起点 · 末点 = 终点）· 拉直判据 = 沿线段采样 `Point_Clear(p, 半径 + 余量)` 全程通过（余量分档：段长 ≤ 8 格 0.25 米 / > 8 格 1 格 · 采样步长 2·√(R² − r²) · 地图边界判据只认本体半径——越界判本体、不判余量）
+- 快路径（K167 批 3）：L0 直给（直线可见 → 单航点）· clearance 距离场（子格级 chamfer · 按通行能力各一张 · 派生量）· 开放簇解析（全可走簇 → octile 距离 / 直线节点串）
 - 航点上限 3（`KSM_Path_Buffer` 容量）· 截断或预算尽 → `Path_Partial`
 - 无数据块 · 不进快照 · 不进 Tick
+- 分段计时常驻（K167）：`Get_Timing()` → `KSM_Path_Timing`——建图三段（位图 / HPA / 合计）+ 查询五段（起点簇内 / 终点簇内 / 抽象 A* / 重构 / 拉直输出）+ 合计与扩展节点数 · 单位微秒 · 诊断量（不进块不进快照）· 每次 `Find_Path` 重置查询段 · 建图段取最近一次建图
 
 ## 五、与内核 / 实体服务的关系
 

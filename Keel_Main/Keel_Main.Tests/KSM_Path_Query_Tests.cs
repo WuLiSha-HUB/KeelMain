@@ -115,12 +115,16 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 预算极小时返回部分路径（给了航点但未到终点）。
+        /// 预算极小时返回部分路径（给了航点但未到终点）——对角线中点挡一格（直线不可见 · 走搜索）。
         /// </summary>
         [Fact]
         public void Small_Budget_Should_Return_Partial()
         {
             KSM_Map_Local local = new KSM_Map_Local(64, 64, Cell);
+            for (int gy = 0; gy < 60; gy = gy + 1)
+            {
+                Block_Cell(local, 30, gy, Pass_Level.Block_Walk);
+            }
             KSM_Path_Query query = new KSM_Path_Query(new KSM_Map_Data(local));
             KSM_Path_Buffer buffer = new KSM_Path_Buffer();
             KSM_Point from = new KSM_Point(100000, 100000, 0);
@@ -232,6 +236,73 @@ namespace Keel_Main.Tests
             Assert.Equal(1, buffer.Get_Count());
             Assert.Equal(to.X, buffer.Get_Point(0).X);
             Assert.Equal(to.Y, buffer.Get_Point(0).Y);
+        }
+        /// <summary>
+        /// 分段计时——首次查询触发建图：建图合计大于 0、查询合计非负，各分段非负，扩展节点数非负。
+        /// </summary>
+        [Fact]
+        public void Timing_Should_Report_Build_And_Query_Segments()
+        {
+            KSM_Map_Local local = new KSM_Map_Local(32, 32, Cell);
+            KSM_Path_Query query = new KSM_Path_Query(new KSM_Map_Data(local));
+            KSM_Path_Buffer buffer = new KSM_Path_Buffer();
+            KSM_Point from = new KSM_Point(500000, 500000, 0);
+            KSM_Point to = new KSM_Point(2000000, 2000000, 0);
+            KSM_Path_Result result = query.Find_Path(from, to, 50000, Pass_Level.Pass_Free, 50000, buffer);
+            Assert.Equal(KSM_Path_Result.Path_OK, result);
+            KSM_Path_Timing timing = query.Get_Timing();
+            Assert.True(timing.Build_Total_Us > 0);
+            Assert.True(timing.Build_Bitmap_Us >= 0);
+            Assert.True(timing.Build_Hpa_Us >= 0);
+            Assert.True(timing.Query_Total_Us >= 0);
+            Assert.True(timing.Query_Local_Start_Us >= 0);
+            Assert.True(timing.Query_Local_Goal_Us >= 0);
+            Assert.True(timing.Query_Abstract_Us >= 0);
+            Assert.True(timing.Query_Reconstruct_Us >= 0);
+            Assert.True(timing.Query_Output_Us >= 0);
+            Assert.True(timing.Query_Expand_Count >= 0);
+        }
+        /// <summary>
+        /// L0 直给——大图空旷处跨簇直线可见，直接返终点单航点（不进搜索）。
+        /// </summary>
+        [Fact]
+        public void Far_Open_Line_Should_Return_Goal_Only()
+        {
+            KSM_Map_Local local = new KSM_Map_Local(128, 128, Cell);
+            KSM_Path_Query query = new KSM_Path_Query(new KSM_Map_Data(local));
+            KSM_Path_Buffer buffer = new KSM_Path_Buffer();
+            KSM_Point from = new KSM_Point(2 * Cell, 2 * Cell, 0);
+            KSM_Point to = new KSM_Point(126 * Cell, 126 * Cell, 0);
+            KSM_Path_Result result = query.Find_Path(from, to, 50000, Pass_Level.Pass_Free, 50000, buffer);
+            Assert.Equal(KSM_Path_Result.Path_OK, result);
+            Assert.Equal(1, buffer.Get_Count());
+            Assert.Equal(to.X, buffer.Get_Point(0).X);
+            Assert.Equal(to.Y, buffer.Get_Point(0).Y);
+        }
+        /// <summary>
+        /// 直线被挡墙截断——L0 不成立，回落搜索后仍须绕行抵达（结果合法且末航点对齐终点）。
+        /// </summary>
+        [Fact]
+        public void Blocked_Direct_Line_Should_Fall_Back_To_Search()
+        {
+            KSM_Map_Local local = new KSM_Map_Local(128, 128, Cell);
+            for (int gy = 10; gy < 120; gy = gy + 1)
+            {
+                Block_Cell(local, 64, gy, Pass_Level.Block_Walk);
+            }
+            KSM_Path_Query query = new KSM_Path_Query(new KSM_Map_Data(local));
+            KSM_Path_Buffer buffer = new KSM_Path_Buffer();
+            KSM_Point from = new KSM_Point(2 * Cell, 60 * Cell, 0);
+            KSM_Point to = new KSM_Point(126 * Cell, 60 * Cell, 0);
+            KSM_Path_Result result = query.Find_Path(from, to, 50000, Pass_Level.Pass_Free, 100000, buffer);
+            Assert.True(result == KSM_Path_Result.Path_OK || result == KSM_Path_Result.Path_Partial);
+            Assert.True(buffer.Get_Count() >= 1);
+            if (result == KSM_Path_Result.Path_OK)
+            {
+                KSM_Point last = buffer.Get_Point(buffer.Get_Count() - 1);
+                Assert.Equal(to.X, last.X);
+                Assert.Equal(to.Y, last.Y);
+            }
         }
 
         /// <summary>

@@ -75,10 +75,11 @@ namespace Keel_Main
         /// <returns>块规格数组。</returns>
         public static KE_Block_Spec[] Get_Block_Spec()
         {
-            KE_Block_Spec[] specs = new KE_Block_Spec[3];
+            KE_Block_Spec[] specs = new KE_Block_Spec[4];
             specs[0] = new KE_Block_Spec(KE_Entity_Blocks.Slot_Unit_Id, false, KE_Entity_Blocks.Entity_Slot_Max, "实体槽位单元号");
             specs[1] = new KE_Block_Spec(KE_Entity_Blocks.Slot_Key_Index, false, KE_Entity_Blocks.Entity_Slot_Max, "实体槽位模板序号（下标 + 1）");
             specs[2] = new KE_Block_Spec(KE_Entity_Blocks.Slot_Flags, false, KE_Entity_Blocks.Entity_Slot_Max, "实体槽位标志（bit0 活跃）");
+            specs[3] = new KE_Block_Spec(KE_Entity_Blocks.Slot_Heading, false, KE_Entity_Blocks.Entity_Slot_Max, "实体槽位朝向（千分位定点弧度制，0 = 正面朝 +X）");
             return specs;
         }
 
@@ -233,6 +234,7 @@ namespace Keel_Main
             Span<int> ids = data.Get_Int(KE_Entity_Blocks.Slot_Unit_Id);
             Span<int> keys = data.Get_Int(KE_Entity_Blocks.Slot_Key_Index);
             Span<int> flags = data.Get_Int(KE_Entity_Blocks.Slot_Flags);
+            Span<int> headings = data.Get_Int(KE_Entity_Blocks.Slot_Heading);
             int index = Find_Template(entity_key);
             if (index < 0)
             {
@@ -253,6 +255,7 @@ namespace Keel_Main
             ids[slot] = created.Unit_ID;
             keys[slot] = index + 1;
             flags[slot] = Flag_Active;
+            headings[slot] = 0;
             entity_id = slot_id;
             unit_id = created.Unit_ID;
             if (_listener != null)
@@ -275,6 +278,7 @@ namespace Keel_Main
             Span<int> ids = data.Get_Int(KE_Entity_Blocks.Slot_Unit_Id);
             Span<int> keys = data.Get_Int(KE_Entity_Blocks.Slot_Key_Index);
             Span<int> flags = data.Get_Int(KE_Entity_Blocks.Slot_Flags);
+            Span<int> headings = data.Get_Int(KE_Entity_Blocks.Slot_Heading);
             int slot = entity_id - 1;
             if ((flags[slot] & Flag_Active) == 0)
             {
@@ -288,6 +292,7 @@ namespace Keel_Main
             ids[slot] = 0;
             keys[slot] = 0;
             flags[slot] = 0;
+            headings[slot] = 0;
             _core.Destroy(unit_id);
             return KE_Destroy_Result.Destroy_OK;
         }
@@ -455,6 +460,50 @@ namespace Keel_Main
                 return "";
             }
             return _templates[index].Pass_Level;
+        }
+        /// <summary>
+        /// 按实体槽号取实例朝向（千分位定点弧度制 · 0 = 正面朝 +X）——实体实例参数，住朝向块（本轮预留 · 3D 胶囊将来读）。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>朝向；未命中返回 0。</returns>
+        public int Get_Heading(int entity_id)
+        {
+            if (entity_id <= 0 || entity_id > KE_Entity_Blocks.Entity_Slot_Max)
+            {
+                return 0;
+            }
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> flags = data.Get_Int_Read(KE_Entity_Blocks.Slot_Flags);
+            ReadOnlySpan<int> headings = data.Get_Int_Read(KE_Entity_Blocks.Slot_Heading);
+            int slot = entity_id - 1;
+            if ((flags[slot] & Flag_Active) == 0)
+            {
+                return 0;
+            }
+            return headings[slot];
+        }
+        /// <summary>
+        /// 写实体实例朝向（千分位定点弧度制）——空实体即返回 false。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <param name="heading">朝向（千分位定点弧度制 · 0 = 正面朝 +X）。</param>
+        /// <returns>写入成功返回 true。</returns>
+        public bool Set_Heading(int entity_id, int heading)
+        {
+            if (entity_id <= 0 || entity_id > KE_Entity_Blocks.Entity_Slot_Max)
+            {
+                return false;
+            }
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> flags = data.Get_Int_Read(KE_Entity_Blocks.Slot_Flags);
+            int slot = entity_id - 1;
+            if ((flags[slot] & Flag_Active) == 0)
+            {
+                return false;
+            }
+            Span<int> headings = data.Get_Int(KE_Entity_Blocks.Slot_Heading);
+            headings[slot] = heading;
+            return true;
         }
 
         /// <summary>

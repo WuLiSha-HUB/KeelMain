@@ -52,9 +52,9 @@
 | `K3D_Slot_Sink` | 槽位接收方接口（`On_Slot(KEV_Event)` · 装配层注入 · 载荷是通用事件 `KEV_Event`） |
 | `K3D_Query` | 窄相位纯几何查询（`Overlaps_Ball_Ball` / `Overlaps_Ball_Capsule` / `Overlaps_Capsule_Capsule` + 带最近点对的带 out 重载） |
 | `K3D_Point` / `K3D_Ball` / `K3D_Capsule` | 几何值类型（千分位定点） |
-| `K3D_Blocks` | 块 ID 与容量常量（4000–4013 · 槽 4096 / 组对 64） |
+| `K3D_Blocks` | 块 ID 与容量常量（4000–4019 · 槽 4096 / 组对 64） |
 | `K3D_Math` | 定点数学——唯一查表件 `Isqrt(long)`（常量表 1024 + 定点线性插值 · 无三角函数） |
-| `K3D_Move_Constants` | 移动内核常量——`Gravity`（1000000 千分位/秒² = 10 格/秒²）· `Ground_Touch_Tolerance`（5000 千分位 = 5 世界单位） |
+| `K3D_Move_Constants` | 移动内核常量——`Gravity`（1000000 千分位/秒² = 10 格/秒²）· `Ground_Touch_Tolerance`（5000 千分位 = 5 世界单位）· `Path_Max_Points`（3 点 · 路径块每槽点数） |
 | `K3D_Block_Spec` | 块规格（`Is_Long` / `Is_String` 三类型：int / long / string） |
 | `K3D_Create_Result` | `Create_OK` / `Create_Slot_Full` / `Create_Pack_Not_Found` / `Create_Group_Not_Found` |
 | `K3D_Destroy_Result` | `Destroy_OK` / `Destroy_Not_Found` |
@@ -66,6 +66,7 @@
 | 装配 | `static Get_Block_Spec()` · 构造 `K3D_Group_Unit(K3D_Pack[])` · `Bind_Data(I_Data_Space)` · `Bind_Core(I_Core)` · `Bind_Sink(K3D_Slot_Sink)` |
 | 建 / 销 | `Create_Group(pack_key, group_key, camp, owner, key_born, key_dead, key_hit, out slot)` → `K3D_Create_Result` · `Destroy_Group(slot)` → `K3D_Destroy_Result` |
 | 世界原点 | `Set_Group_Origin(slot, x, y, z)` → bool |
+| 路径 | `Set_Group_Path(slot, K3D_Point[] points, point_count, is_endpoint)` → bool · `Get_Group_Path_Count(slot)` → int（剩余点数 · 0 = 耗尽） |
 | 查询 | `Has_Group(slot)` → bool · `Get_Group_Count()` → int · `Get_Group_Frame(slot)` → int · `Get_Group_Origin(slot)` → `K3D_Point` · `Clear_Pair_Records(slot)` → int（清该槽台账条目 · 对称） |
 | 地图 | `Bind_Map(I_Map map)`——地面高度 / 坡度来源（贴地判定 · 坡面重力 · 行走阻力） |
 
@@ -79,7 +80,7 @@
 
 ## 四、数据面
 
-**住数据区块（随整区打包、进快照）：** 段 `4000–4099`，本批占用 `4000–4016`；登记表 → `docs/data-blocks.md`。
+**住数据区块（随整区打包、进快照）：** 段 `4000–4099`，本批占用 `4000–4019`；登记表 → `docs/data-blocks.md`。
 
 | ID | 名字 | 类型 | 长度 | 含义 |
 |:--:|:--|:--|:--:|:--|
@@ -100,6 +101,9 @@
 | 4014 | `Velocity_X` | long | 4096 | 组槽位速度 X（千分位定点 · 创建 / 清槽归零） |
 | 4015 | `Velocity_Y` | long | 4096 | 组槽位速度 Y |
 | 4016 | `Velocity_Z` | long | 4096 | 组槽位速度 Z |
+| 4017 | `Slot_Path_Points` | long | 36864（4096 × 9） | 路径点（3 点 × X / Y / Z · 千分位定点 · 第 0 点 = 当前目标） |
+| 4018 | `Slot_Path_Count` | int | 4096 | 路径剩余点数（0..3 · 0 = 耗尽无目标） |
+| 4019 | `Slot_Path_End_Flag` | int | 4096 | 剩余末点为真终点（1 = 是 · 制动窗只在此启用） |
 
 - 槽号 `1..4096`，`0` = 空哨兵；取号现扫最小空号（空闲集合不落盘 · 同 Entity / KST 先例）
 - 已结算组对台账：槽销毁时压缩剔除涉及该槽的条目（保序）；满 64 对再现新对 → 出声并拒结算
@@ -114,6 +118,7 @@
 - **每帧 Tick（槽号升序 · 硬确定性）：**
   0. **位移 + 贴地**（K155）——全部活跃槽按当前速度做位置积分（写回 `Slot_Origin`）；贴地态在落点取地面高度 / 坡度 → z 锁到地面（`底 = gz`）；离地态按落底判据（底 ≤ gz + 容差）转贴地
   1. **速度变化（合力）**（K155）——路径输入 / 行走阻力 / 坡面重力（向量分解）→ 一次积分 → 写回速度块（下一帧生效）
+     · **路径输入 a_in（K165）**——仅贴地且剩余点数 > 0 时朝第 0 点推进：到达判据 `d² ≤ Bound_Radius²`（真终点另需 `|v| ≤ Stop_Speed`）→ 吃掉第 0 点、余点左移、剩余点数减一；真终点末点在制动窗内（`d² ≤ D0²` · `D0 = V_T × 1000 / Brake_Gain`）`v_des = d × Brake_Gain`，窗外巡航 `V_T = Power × 1000 × 1000 / (Mass × Friction_Mu × Gravity)`；`a_lim = min(Accel_Max, Power × 1000 / (Mass × max(speed, 1)))`；速度已达 `v_des` 即不推（闭环限速）；耗尽（剩余点数 0）→ `a_in = 0`。朝向（`Slot_Heading`）本轮预留，不消费
   2. **接触对收集**——对每对活跃槽 (i < j) 依序短路：活跃 → 帧区间 → 已结算台账 → **上界筛**（原点距平方 > `Bound_Radius` 之和平方即跳过）→ 窄相位（球 × 球 · 胶囊 × 球 · 球 × 胶囊 · 胶囊 × 胶囊）任一命中 → 记组对台账 + 留存几何（穿透深度 / 单位法线 / 接触点 / 方向）· 本帧接触上限 = `Pair_Capacity` 64（满拒 + 出声）
   3. **位置修正 + 动量交换**（K160 · 1 轮 · 按收集序）——`Fix_Position`：`Volume_Collide` 双方皆 true 才进，质量反比分摊穿透深度沿法线分离（`Mass = 0` 不可推 → 全量推对侧 · 双方皆 0 跳过）；`Exchange_Momentum`：完全非弹性（e = 0）法向冲量（`vn ≥ 0` 跳过 · 无切向冲量 · 无转动 · 几何取收集时定值不回算）
   4. **统一发碰撞时槽位**——事件顺序 = 槽号升序 + 槽内 Key `Ordinal` 升序；方向取收集时定值（对侧取反）

@@ -41,7 +41,7 @@
 | `KE_Create_Result` | `Create_OK` / `Create_Slot_Full` / `Create_Key_Not_Found` / `Create_Unit_Failed` |
 | `KE_Destroy_Result` | `Destroy_OK` / `Destroy_Not_Found` |
 | `KE_Entity_Listener` | 系统的接收面：`On_Created(entity_id, unit_id)` · `On_Destroyed(entity_id)` |
-| `KE_Entity_Source` | 实体服务的查询面（供各系统反查）：`Get_Unit_Id` · `Get_Radius` · `Has_Entity` |
+| `KE_Entity_Source` | 实体服务的查询面（供各系统反查）：`Get_Unit_Id` · `Get_Radius` · `Has_Entity` · `Get_Heading`（K165） |
 
 **方法分组：**
 
@@ -50,18 +50,20 @@
 | 装配 | `static Get_Block_Spec()` · 构造 `(I_Core, KE_Entity_Template[])`（模板装配期注入）· `Bind_Data(I_Data_Space)` · `Bind_Listener(KE_Entity_Listener)` |
 | 池 | `Create_Entity(entity_key, out entity_id, out unit_id)` · `Destroy_Entity(entity_id)` · `Get_Used_Count()` · `Has_Entity(entity_id)` |
 | 查询 | `Get_Entity_Id(unit_id)` · `Get_Unit_Id(entity_id)` · `Get_Entity_Key(entity_id)` · `Get_Radius(entity_id)` |
+| 朝向 | `Get_Heading(entity_id)` → int · `Set_Heading(entity_id, heading)` → bool（K165 · 实体实例参数 · 千分位定点弧度制 · 0 = 正面朝 +X · 本轮预留） |
 
 **查询语义：** 未命中一律返 `0` / 空串且**不出声**——查询命中空集是正常态，不是错误。
 
 ## 四、数据面
 
-**住数据区块（随整区打包、进快照）：** 段 `3000–3099`，本批占用 `3000–3002`（`3003` / `3004` 已退役）。
+**住数据区块（随整区打包、进快照）：** 段 `3000–3099`，本批占用 `3000–3002` · `3005`（`3003` / `3004` 已退役）。
 
 | 块 ID | 名字 | 类型 | 长度 | 含义 |
 |:--:|:--|:--|:--:|:--|
 | 3000 | `Slot_Unit_Id` | int | 4096 | 槽位对应单元实例号，`0` = 空槽 |
 | 3001 | `Slot_Key_Index` | int | 4096 | 模板序号（模板表下标 +1），`0` = 无 |
 | 3002 | `Slot_Flags` | int | 4096 | bit0 = 活跃 |
+| 3005 | `Slot_Heading` | int | 4096 | 实体实例朝向（千分位定点弧度制 · 0 = 正面朝 +X · 创建与销毁归零 · K165 预留参数位） |
 
 **住系统字段（静态，不进快照）：** 模板表 `KE_Entity_Template[]`（装配期注入、只读）+ 模板键下标表（`Entity_Key` → 序号）。
 
@@ -80,7 +82,7 @@
 | 1 | 查模板：`Entity_Key` 未登记 | 返 `Create_Key_Not_Found`，出声 |
 | 2 | 取槽：按 `Slot_Flags` 现扫最小空号（无空号即 0） | 返 `Create_Slot_Full`，出声 |
 | 3 | `core.Create_Dogs(template.Unit_Key)` | 返 null → `Create_Unit_Failed`，出声（槽未占用，无需回退） |
-| 4 | 写 `Slot_Unit_Id` / `Slot_Key_Index` / `Slot_Flags`（活跃） | —— |
+| 4 | 写 `Slot_Unit_Id` / `Slot_Key_Index` / `Slot_Flags`（活跃）· `Slot_Heading` 归零 | —— |
 | 5 | 通知各系统：`On_Created(entity_id, unit_id)` | 系统拒绝时由该系统出声并经 `Destroy_Entity` 回滚 |
 
 - 槽号取**最小空号**——分配序列确定，同输入同结果；空闲集合由 `Slot_Flags` 唯一决定，不维护清单
@@ -92,7 +94,7 @@
 |:--:|:--|
 | 1 | 槽不活跃 → 返 `Destroy_Not_Found` |
 | 2 | 通知各系统 `On_Destroyed(entity_id)`（在清槽**之前**——系统仍可取到该实体的半径与键） |
-| 3 | 清 `Slot_Unit_Id` / `Slot_Key_Index` / `Slot_Flags` |
+| 3 | 清 `Slot_Unit_Id` / `Slot_Key_Index` / `Slot_Flags` / `Slot_Heading` |
 | 4 | `core.Destroy(unit_id)`——单元出表、指令码撤销 |
 
 ### 5.3 注册与通知（`KE_Entity_Listener`）

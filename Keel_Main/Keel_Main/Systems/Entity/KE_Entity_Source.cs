@@ -26,6 +26,12 @@
         /// <param name="entity_id">实体槽号。</param>
         /// <returns>通行能力（walk / fly）；未命中返回空串。</returns>
         string Get_Pass_Level(int entity_id);
+        /// <summary>
+        /// 按实体槽号取实例朝向（千分位定点弧度制 · 0 = 正面朝 +X）——实体实例参数，3D 胶囊将来经归属实体读。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>朝向；未命中返回 0。</returns>
+        int Get_Heading(int entity_id);
 
         /// <summary>
         /// 该槽号当前是否有活跃实体。

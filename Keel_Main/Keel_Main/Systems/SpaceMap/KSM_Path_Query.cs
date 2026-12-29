@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace Keel_Main
 {
@@ -16,9 +17,24 @@ namespace Keel_Main
         private const int Cluster_Size = 16;
 
         /// <summary>
-        /// 拉直余量（千分位定点 · 0.25 米 = 25 世界单位）。
+        /// 拉直余量·近距（千分位定点 · 0.25 米 = 25 世界单位）。
         /// </summary>
-        private const long Margin = 25000;
+        private const long Margin_Near = 25000;
+
+        /// <summary>
+        /// 拉直余量·远距分界（格数）——段长跨过该值改 1 格余量。
+        /// </summary>
+        private const int Far_Span_Cells = 8;
+
+        /// <summary>
+        /// clearance 距离场单位换算——1/10 子格 → 千分位定点。
+        /// </summary>
+        private const long Clear_Unit = 2500;
+
+        /// <summary>
+        /// clearance 快判保守余量——点偏移 + 阻挡子格半对角（≈ 2 × 17678 千分位）。
+        /// </summary>
+        private const long Clear_Slack = 35356;
 
         /// <summary>
         /// 小档半径上界（千分位定点 · 0.5 米）。
@@ -61,11 +77,6 @@ namespace Keel_Main
         private const int Nearest_Limit = 16;
 
         /// <summary>
-        /// 拉直采样步长（千分位定点 · 一个子格 0.25 米）。
-        /// </summary>
-        private const long Sample_Step = 25000;
-
-        /// <summary>
         /// 八邻接 X 偏移（固定顺序 · 确定性）。
         /// </summary>
         private static readonly int[] Dir_DX = new int[8] { 1, -1, 0, 0, 1, 1, -1, -1 };
@@ -89,6 +100,14 @@ namespace Keel_Main
         /// 六张图缓存——下标 = 通行能力（0 walk / 1 fly）× 3 + 档位（0 S / 1 M / 2 L）。
         /// </summary>
         private readonly Sheet?[] _sheets;
+        /// <summary>
+        /// 分段计时读数——最近一次建图与最近一次查询（诊断量 · 不进块 · 不进快照）。
+        /// </summary>
+        private KSM_Path_Timing _timing;
+        /// <summary>
+        /// clearance 距离场缓存——下标 = 通行能力（0 walk / 1 fly）；首次建图时惰性建（派生量）。
+        /// </summary>
+        private readonly KSM_Clearance_Field?[] _clearances = new KSM_Clearance_Field?[2];
 
         /// <summary>
         /// 建一个寻路查询（绑地图数据集；不预建任何图 · 首次寻路才建）。
@@ -149,6 +168,12 @@ namespace Keel_Main
                 throw new ArgumentException("通行能力只接受 Pass_Free / Block_Walk ｜ allowed=" + allowed.ToString(), "allowed");
             }
             buffer.Clear();
+            _timing.Query_Local_Start_Us = 0;
+            _timing.Query_Local_Goal_Us = 0;
+            _timing.Query_Abstract_Us = 0;
+            _timing.Query_Reconstruct_Us = 0;
+            _timing.Query_Output_Us = 0;
+            _timing.Query_Expand_Count = 0;
             int tier;
             if (radius <= Radius_S)
             {
@@ -173,7 +198,327 @@ namespace Keel_Main
                 cached = Build_Sheet(tier, allowed);
                 _sheets[slot] = cached;
             }
-            return Run_Query(cached, from, to, radius, budget, buffer);
+            long t_query = Stopwatch.GetTimestamp();
+            KSM_Path_Result result = Run_Query(cached, from, to, radius, budget, buffer);
+            _timing.Query_Total_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_query);
+            return result;
+        }
+        /// <summary>
+        /// 取最近一次分段计时读数——建图三段 + 查询五段 + 合计与扩展节点数（诊断量 · 不进块 · 不进快照）。
+        /// </summary>
+        /// <returns>计时读数副本。</returns>
+        public KSM_Path_Timing Get_Timing()
+        {
+            return _timing;
+        }
+        /// <summary>
+        /// 时间戳差换算为微秒——Stopwatch 时间戳按频率折算。
+        /// </summary>
+        /// <param name="ticks">时间戳差。</param>
+        /// <returns>微秒数。</returns>
+        private static long Ticks_To_Us(long ticks)
+        {
+            return ticks * 1000000 / Stopwatch.Frequency;
+        }
+        /// <summary>
+        /// 建 clearance 距离场——子格级：阻挡子格置 0，其余两遍 chamfer（正交 10 / 斜 14 个 1/10 子格单位）。
+        /// </summary>
+        /// <param name="allowed">通行能力（可通行最高子格等级）。</param>
+        /// <returns>距离场。</returns>
+        private KSM_Clearance_Field Build_Clearance(Pass_Level allowed)
+        {
+            long cell = _map.Cell_Size;
+            int sub = (int)(cell / I_Map.Sub_Per_Cell);
+            int sx_max = _map.Size_X * I_Map.Sub_Per_Cell;
+            int sy_max = _map.Size_Y * I_Map.Sub_Per_Cell;
+            ushort[] dist = new ushort[sx_max * sy_max];
+            for (int sy = 0; sy < sy_max; sy = sy + 1)
+            {
+                for (int sx = 0; sx < sx_max; sx = sx + 1)
+                {
+                    if ((int)_map.Get_Pass_Level(sx, sy) > (int)allowed)
+                    {
+                        dist[sy * sx_max + sx] = 0;
+                    }
+                    else
+                    {
+                        dist[sy * sx_max + sx] = ushort.MaxValue;
+                    }
+                }
+            }
+            for (int y = 0; y < sy_max; y = y + 1)
+            {
+                for (int x = 0; x < sx_max; x = x + 1)
+                {
+                    int idx = y * sx_max + x;
+                    if (dist[idx] == 0)
+                    {
+                        continue;
+                    }
+                    int best = dist[idx];
+                    if (x > 0)
+                    {
+                        int c = dist[idx - 1] + 10;
+                        if (c < best)
+                        {
+                            best = c;
+                        }
+                    }
+                    if (y > 0)
+                    {
+                        int c = dist[idx - sx_max] + 10;
+                        if (c < best)
+                        {
+                            best = c;
+                        }
+                        if (x > 0)
+                        {
+                            c = dist[idx - sx_max - 1] + 14;
+                            if (c < best)
+                            {
+                                best = c;
+                            }
+                        }
+                        if (x + 1 < sx_max)
+                        {
+                            c = dist[idx - sx_max + 1] + 14;
+                            if (c < best)
+                            {
+                                best = c;
+                            }
+                        }
+                    }
+                    if (best > ushort.MaxValue)
+                    {
+                        best = ushort.MaxValue;
+                    }
+                    dist[idx] = (ushort)best;
+                }
+            }
+            for (int y = sy_max - 1; y >= 0; y = y - 1)
+            {
+                for (int x = sx_max - 1; x >= 0; x = x - 1)
+                {
+                    int idx = y * sx_max + x;
+                    if (dist[idx] == 0)
+                    {
+                        continue;
+                    }
+                    int best = dist[idx];
+                    if (x + 1 < sx_max)
+                    {
+                        int c = dist[idx + 1] + 10;
+                        if (c < best)
+                        {
+                            best = c;
+                        }
+                    }
+                    if (y + 1 < sy_max)
+                    {
+                        int c = dist[idx + sx_max] + 10;
+                        if (c < best)
+                        {
+                            best = c;
+                        }
+                        if (x + 1 < sx_max)
+                        {
+                            c = dist[idx + sx_max + 1] + 14;
+                            if (c < best)
+                            {
+                                best = c;
+                            }
+                        }
+                        if (x > 0)
+                        {
+                            c = dist[idx + sx_max - 1] + 14;
+                            if (c < best)
+                            {
+                                best = c;
+                            }
+                        }
+                    }
+                    if (best > ushort.MaxValue)
+                    {
+                        best = ushort.MaxValue;
+                    }
+                    dist[idx] = (ushort)best;
+                }
+            }
+            KSM_Clearance_Field field = new KSM_Clearance_Field();
+            field.Sub_Size = sub;
+            field.Sub_X = sx_max;
+            field.Sub_Y = sy_max;
+            field.Extent_X = _map.World_Extent_X;
+            field.Extent_Y = _map.World_Extent_Y;
+            field.Dist = dist;
+            return field;
+        }
+        /// <summary>
+        /// 取 clearance 距离场——按通行能力惰性建（首次用到处建一次）。
+        /// </summary>
+        /// <param name="allowed">通行能力。</param>
+        /// <returns>距离场。</returns>
+        private KSM_Clearance_Field Get_Clearance(Pass_Level allowed)
+        {
+            int index = 0;
+            if (allowed == Pass_Level.Block_Walk)
+            {
+                index = 1;
+            }
+            KSM_Clearance_Field? field = _clearances[index];
+            if (field == null)
+            {
+                field = Build_Clearance(allowed);
+                _clearances[index] = field;
+            }
+            return field;
+        }
+        /// <summary>
+        /// 点可站快判——clearance 距离场 O(1) 快过；落在保守阈值带内回落精确 Can_Stand。
+        /// </summary>
+        /// <param name="s">图（取 clearance 场与通行能力）。</param>
+        /// <param name="x">点 X（千分位定点）。</param>
+        /// <param name="y">点 Y（千分位定点）。</param>
+        /// <param name="radius">圆半径（千分位定点 · 含余量）。</param>
+        /// <param name="core_radius">本体半径（千分位定点）——边界判据只认本体半径（越界判本体不判余量）。</param>
+        /// <returns>圆内无阻挡返回 true。</returns>
+        private bool Point_Clear(Sheet s, long x, long y, long radius, long core_radius)
+        {
+            KSM_Clearance_Field? field = s.Clearance;
+            if (field == null)
+            {
+                return KSM_Grid_Query.Can_Stand(_map, new KSM_Point(x, y, 0), radius, s.Allowed);
+            }
+            if (x - core_radius < 0 || y - core_radius < 0)
+            {
+                return false;
+            }
+            if (x + core_radius > field.Extent_X || y + core_radius > field.Extent_Y)
+            {
+                return false;
+            }
+            int sx = (int)(x / field.Sub_Size);
+            int sy = (int)(y / field.Sub_Size);
+            if (sx >= field.Sub_X)
+            {
+                sx = field.Sub_X - 1;
+            }
+            if (sy >= field.Sub_Y)
+            {
+                sy = field.Sub_Y - 1;
+            }
+            long dist = (long)field.Dist[sy * field.Sub_X + sx] * Clear_Unit;
+            if (dist * 97 / 100 > radius + Clear_Slack)
+            {
+                return true;
+            }
+            return KSM_Grid_Query.Can_Stand(_map, new KSM_Point(x, y, 0), radius, s.Allowed);
+        }
+        /// <summary>
+        /// 整数平方根（向下取整）——牛顿迭代。
+        /// </summary>
+        /// <param name="value">非负数。</param>
+        /// <returns>floor(sqrt(value))。</returns>
+        private static long Isqrt(long value)
+        {
+            if (value <= 0)
+            {
+                return 0;
+            }
+            long x = value;
+            long y = (x + 1) / 2;
+            while (y < x)
+            {
+                x = y;
+                y = (x + value / x) / 2;
+            }
+            return x;
+        }
+        /// <summary>
+        /// 采样步长覆盖界——h = 2·√(R² − r²)：该步长下采样圆的并集覆盖半径 r 的扫掠胶囊。
+        /// </summary>
+        /// <param name="radius">单位半径（千分位定点）。</param>
+        /// <param name="check_radius">采样圆半径（单位半径 + 余量）。</param>
+        /// <returns>步长（千分位定点 · 至少 1）。</returns>
+        private static long Coverage_Step(long radius, long check_radius)
+        {
+            long sq = (long)((Int128)(check_radius - radius) * (check_radius + radius));
+            long step = 2 * Isqrt(sq);
+            if (step < 1)
+            {
+                step = 1;
+            }
+            return step;
+        }
+        /// <summary>
+        /// 开放簇解析距离——全可走簇内各节点距离 = 起点的 octile 距离（免 Dijkstra）。
+        /// </summary>
+        /// <param name="s">图。</param>
+        /// <param name="cx">簇 X 下标。</param>
+        /// <param name="cy">簇 Y 下标。</param>
+        /// <param name="start_cell">起点节点。</param>
+        /// <param name="dist">输出——簇内距离数组（长度 ≥ 簇内格数）。</param>
+        private static void Fill_Open_Distances(Sheet s, int cx, int cy, int start_cell, int[] dist)
+        {
+            int x0 = cx * Cluster_Size;
+            int y0 = cy * Cluster_Size;
+            int w = Math.Min(Cluster_Size, s.W - x0);
+            int h = Math.Min(Cluster_Size, s.H - y0);
+            int sx = start_cell % s.W - x0;
+            int sy = start_cell / s.W - y0;
+            for (int ly = 0; ly < h; ly = ly + 1)
+            {
+                for (int lx = 0; lx < w; lx = lx + 1)
+                {
+                    int dx = lx - sx;
+                    int dy = ly - sy;
+                    if (dx < 0)
+                    {
+                        dx = -dx;
+                    }
+                    if (dy < 0)
+                    {
+                        dy = -dy;
+                    }
+                    int mn = dx < dy ? dx : dy;
+                    int mx = dx > dy ? dx : dy;
+                    dist[ly * w + lx] = mn * Diag_Cost + (mx - mn) * Step_Cost;
+                }
+            }
+        }
+        /// <summary>
+        /// 直线节点序列追加——簇内全可走时直接铺出从起点到终点的节点串（不含起点 · 含终点）。
+        /// </summary>
+        /// <param name="s">图。</param>
+        /// <param name="nodes">节点序列（就地追加）。</param>
+        /// <param name="from_cell">段起点节点（已在序列中 · 不重复追加）。</param>
+        /// <param name="to_cell">段终点节点（追加至该点）。</param>
+        private static void Append_Line(Sheet s, List<int> nodes, int from_cell, int to_cell)
+        {
+            int x = from_cell % s.W;
+            int y = from_cell / s.W;
+            int tx = to_cell % s.W;
+            int ty = to_cell / s.W;
+            while (x != tx || y != ty)
+            {
+                if (x < tx)
+                {
+                    x = x + 1;
+                }
+                else if (x > tx)
+                {
+                    x = x - 1;
+                }
+                if (y < ty)
+                {
+                    y = y + 1;
+                }
+                else if (y > ty)
+                {
+                    y = y - 1;
+                }
+                nodes.Add(y * s.W + x);
+            }
         }
 
         /// <summary>
@@ -234,6 +579,12 @@ namespace Keel_Main
                 buffer.Add(goal_point);
                 return KSM_Path_Result.Path_OK;
             }
+            // [0] L0 直给——起终点直线可见即直接出单航点（不进搜索）
+            if (Segment_Clear(s, from, goal_point, radius) == true)
+            {
+                buffer.Add(goal_point);
+                return KSM_Path_Result.Path_OK;
+            }
             int scx = sx / Cluster_Size;
             int scy = sy / Cluster_Size;
             int gcx = gnx / Cluster_Size;
@@ -241,22 +592,58 @@ namespace Keel_Main
             int scluster = scy * s.Cluster_W + scx;
 
             // [1] 起点簇内 Dijkstra
-            Local_Dijkstra(s, scx, scy, sn, s.Dist_A, s.Parent_A);
+            long t_local_start = Stopwatch.GetTimestamp();
+            if (s.Cluster_Open[scluster] == true)
+            {
+                Fill_Open_Distances(s, scx, scy, sn, s.Dist_A);
+            }
+            else
+            {
+                Local_Dijkstra(s, scx, scy, sn, s.Dist_A, s.Parent_A);
+            }
+            _timing.Query_Local_Start_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_local_start);
 
             // [2] 同簇直通——簇内可达即直接出路径
             if (scx == gcx && scy == gcy)
             {
+                if (s.Cluster_Open[scluster] == true)
+                {
+                    long t_open = Stopwatch.GetTimestamp();
+                    List<int> open_nodes = new List<int>();
+                    open_nodes.Add(sn);
+                    Append_Line(s, open_nodes, sn, gn);
+                    _timing.Query_Reconstruct_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_open);
+                    long t_open_out = Stopwatch.GetTimestamp();
+                    KSM_Path_Result open_result = Output_Waypoints(s, open_nodes, from, goal_point, radius, true, buffer, false);
+                    _timing.Query_Output_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_open_out);
+                    return open_result;
+                }
                 if (s.Dist_A[Local_Index(s, scx, scy, gn)] < Inf)
                 {
+                    long t_direct = Stopwatch.GetTimestamp();
                     List<int> direct = Trace_Parent(s, scx, scy, gn, s.Parent_A);
-                    return Output_Waypoints(s, direct, from, goal_point, radius, true, buffer, false);
+                    _timing.Query_Reconstruct_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_direct);
+                    long t_direct_out = Stopwatch.GetTimestamp();
+                    KSM_Path_Result direct_result = Output_Waypoints(s, direct, from, goal_point, radius, true, buffer, false);
+                    _timing.Query_Output_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_direct_out);
+                    return direct_result;
                 }
             }
 
             // [3] 终点簇内 Dijkstra
-            Local_Dijkstra(s, gcx, gcy, gn, s.Dist_G, null);
+            long t_local_goal = Stopwatch.GetTimestamp();
+            if (s.Cluster_Open[gcy * s.Cluster_W + gcx] == true)
+            {
+                Fill_Open_Distances(s, gcx, gcy, gn, s.Dist_G);
+            }
+            else
+            {
+                Local_Dijkstra(s, gcx, gcy, gn, s.Dist_G, null);
+            }
+            _timing.Query_Local_Goal_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_local_goal);
 
             // [4] 抽象图 A*——种子 = 起点簇端点 · 目标访问 = 终点簇端点
+            long t_abstract = Stopwatch.GetTimestamp();
             int stamp = s.Query_Stamp + 1;
             s.Query_Stamp = stamp;
             for (int i = 0; i < s.Endpoint_Count; i = i + 1)
@@ -358,22 +745,35 @@ namespace Keel_Main
                     }
                 }
             }
+            _timing.Query_Abstract_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_abstract);
+            _timing.Query_Expand_Count = expansions;
 
             // [5] 结果分派——完整 / 部分 / 失败
             if (best_endpoint >= 0)
             {
                 List<int> nodes = new List<int>();
-                if (Reconstruct(s, nodes, best_endpoint, sn, gn, scx, scy, gcx, gcy, true) == false)
+                long t_reconstruct = Stopwatch.GetTimestamp();
+                bool reconstructed = Reconstruct(s, nodes, best_endpoint, sn, gn, scx, scy, gcx, gcy, true);
+                _timing.Query_Reconstruct_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_reconstruct);
+                if (reconstructed == false)
                 {
                     return KSM_Path_Result.Path_Fail_Unreachable;
                 }
-                return Output_Waypoints(s, nodes, from, goal_point, radius, true, buffer, false);
+                long t_output = Stopwatch.GetTimestamp();
+                KSM_Path_Result output_result = Output_Waypoints(s, nodes, from, goal_point, radius, true, buffer, false);
+                _timing.Query_Output_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_output);
+                return output_result;
             }
             if (budget_hit == true && best_h_node >= 0)
             {
                 List<int> nodes = new List<int>();
+                long t_reconstruct = Stopwatch.GetTimestamp();
                 Reconstruct(s, nodes, best_h_node, sn, gn, scx, scy, gcx, gcy, false);
-                return Output_Waypoints(s, nodes, from, goal_point, radius, false, buffer, true);
+                _timing.Query_Reconstruct_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_reconstruct);
+                long t_output = Stopwatch.GetTimestamp();
+                KSM_Path_Result output_result = Output_Waypoints(s, nodes, from, goal_point, radius, false, buffer, true);
+                _timing.Query_Output_Us = Ticks_To_Us(Stopwatch.GetTimestamp() - t_output);
+                return output_result;
             }
             if (budget_hit == true)
             {
@@ -465,6 +865,11 @@ namespace Keel_Main
             {
                 return true;
             }
+            if (s.Cluster_Open[cy * s.Cluster_W + cx] == true)
+            {
+                Append_Line(s, nodes, from_cell, to_cell);
+                return true;
+            }
             Local_Dijkstra(s, cx, cy, from_cell, s.Dist_A, s.Parent_A);
             int li = Local_Index(s, cx, cy, to_cell);
             if (s.Dist_A[li] >= Inf)
@@ -546,15 +951,7 @@ namespace Keel_Main
             int i0 = 0;
             while (i0 < n - 1)
             {
-                int j = n - 1;
-                while (j > i0 + 1)
-                {
-                    if (Segment_Clear(s, pts[i0], pts[j], radius) == true)
-                    {
-                        break;
-                    }
-                    j = j - 1;
-                }
+                int j = Find_Farthest_Visible(s, pts, i0, radius);
                 waypoints.Add(pts[j]);
                 i0 = j;
             }
@@ -589,9 +986,8 @@ namespace Keel_Main
             return KSM_Path_Result.Path_Partial;
         }
 
-        /// <summary>
-        /// 线段可走判据——沿线段按固定步长采样，每点以「单位半径 + 余量」做圆可站判定全程通过。
-        /// </summary>
+        /// <summary>线段可走判据——沿线段采样，每点以「单位半径 + 余量」做圆可站判定全程通过（clearance 快判 + 精确回落）。
+        /// 余量分档：段长 ≤ 8 格取 0.25 米，跨过取 1 格；采样步长按覆盖界 2·√(R² − r²)。</summary>
         /// <param name="s">图。</param>
         /// <param name="a">线段起点。</param>
         /// <param name="b">线段终点。</param>
@@ -604,22 +1000,72 @@ namespace Keel_Main
             long adx = dx < 0 ? -dx : dx;
             long ady = dy < 0 ? -dy : dy;
             long span = adx > ady ? adx : ady;
-            int steps = (int)((span + Sample_Step - 1) / Sample_Step);
+            long margin = Margin_Near;
+            if (span > (long)Far_Span_Cells * _map.Cell_Size)
+            {
+                margin = _map.Cell_Size;
+            }
+            long check_radius = radius + margin;
+            long step = Coverage_Step(radius, check_radius);
+            int steps = (int)((span + step - 1) / step);
             if (steps < 1)
             {
                 steps = 1;
             }
-            long check_radius = radius + Margin;
             for (int i = 0; i <= steps; i = i + 1)
             {
                 long x = a.X + (long)((Int128)dx * i / steps);
                 long y = a.Y + (long)((Int128)dy * i / steps);
-                if (KSM_Grid_Query.Can_Stand(_map, new KSM_Point(x, y, 0), check_radius, s.Allowed) == false)
+                if (Point_Clear(s, x, y, check_radius, radius) == false)
                 {
                     return false;
                 }
             }
             return true;
+        }
+        /// <summary>找最远可见点——先验末点（快路径：整段可见即一次成）→ 失败再指数探跳（2 的幂逐级加倍）夹出可见区间 → 二分收口。
+        /// 可见性按沿折线的单调前缀假设；返回值不小于 i0 + 1（相邻点回退语义沿用）。</summary>
+        /// <param name="s">图。</param>
+        /// <param name="pts">候选折线点列。</param>
+        /// <param name="i0">锚点下标。</param>
+        /// <param name="radius">单位半径（千分位定点）。</param>
+        /// <returns>航点下标（大于 i0）。</returns>
+        private int Find_Farthest_Visible(Sheet s, List<KSM_Point> pts, int i0, long radius)
+        {
+            int last = pts.Count - 1;
+            if (Segment_Clear(s, pts[i0], pts[last], radius) == true)
+            {
+                return last;
+            }
+            int lo = i0 + 1;
+            int hi = last;
+            int jump = 2;
+            while (i0 + jump < last)
+            {
+                if (Segment_Clear(s, pts[i0], pts[i0 + jump], radius) == true)
+                {
+                    lo = i0 + jump;
+                    jump = jump * 2;
+                }
+                else
+                {
+                    hi = i0 + jump;
+                    break;
+                }
+            }
+            while (hi - lo > 1)
+            {
+                int mid = lo + (hi - lo) / 2;
+                if (Segment_Clear(s, pts[i0], pts[mid], radius) == true)
+                {
+                    lo = mid;
+                }
+                else
+                {
+                    hi = mid;
+                }
+            }
+            return lo;
         }
 
         /// <summary>
@@ -829,6 +1275,7 @@ namespace Keel_Main
         /// <returns>图。</returns>
         private Sheet Build_Sheet(int tier, Pass_Level allowed)
         {
+            long t_start = Stopwatch.GetTimestamp();
             long cell = _map.Cell_Size;
             long side;
             long tier_radius;
@@ -863,6 +1310,7 @@ namespace Keel_Main
             s.W = w;
             s.H = h;
             s.Walkable = new byte[w * h];
+            s.Clearance = Get_Clearance(allowed);
             long half = side / 2;
             for (int ny = 0; ny < h; ny = ny + 1)
             {
@@ -870,12 +1318,13 @@ namespace Keel_Main
                 for (int nx = 0; nx < w; nx = nx + 1)
                 {
                     long cx = (long)nx * side + half;
-                    if (KSM_Grid_Query.Can_Stand(_map, new KSM_Point(cx, cy, 0), tier_radius, allowed) == true)
+                    if (Point_Clear(s, cx, cy, tier_radius, tier_radius) == true)
                     {
                         s.Walkable[ny * w + nx] = 1;
                     }
                 }
             }
+            long t_bitmap = Stopwatch.GetTimestamp();
             int scratch = Cluster_Size * Cluster_Size;
             s.Dist_A = new int[scratch];
             s.Dist_G = new int[scratch];
@@ -883,6 +1332,10 @@ namespace Keel_Main
             s.Local_Heap = new Min_Heap();
             s.Heap = new Min_Heap();
             Build_Hpa(s);
+            long t_end = Stopwatch.GetTimestamp();
+            _timing.Build_Bitmap_Us = Ticks_To_Us(t_bitmap - t_start);
+            _timing.Build_Hpa_Us = Ticks_To_Us(t_end - t_bitmap);
+            _timing.Build_Total_Us = Ticks_To_Us(t_end - t_start);
             return s;
         }
 
@@ -896,6 +1349,29 @@ namespace Keel_Main
             int ch = (s.H + Cluster_Size - 1) / Cluster_Size;
             s.Cluster_W = cw;
             s.Cluster_H = ch;
+            s.Cluster_Open = new bool[cw * ch];
+            for (int oy = 0; oy < ch; oy = oy + 1)
+            {
+                int oy0 = oy * Cluster_Size;
+                int oy1 = Math.Min(oy0 + Cluster_Size, s.H);
+                for (int ox = 0; ox < cw; ox = ox + 1)
+                {
+                    int ox0 = ox * Cluster_Size;
+                    int ox1 = Math.Min(ox0 + Cluster_Size, s.W);
+                    bool open = true;
+                    for (int y = oy0; y < oy1; y = y + 1)
+                    {
+                        for (int x = ox0; x < ox1; x = x + 1)
+                        {
+                            if (s.Walkable[y * s.W + x] == 0)
+                            {
+                                open = false;
+                            }
+                        }
+                    }
+                    s.Cluster_Open[oy * cw + ox] = open;
+                }
+            }
             List<int> pa = new List<int>();
             List<int> pb = new List<int>();
             List<int> pca = new List<int>();
@@ -1030,7 +1506,14 @@ namespace Keel_Main
                 for (int i = st; i < en; i = i + 1)
                 {
                     int e = s.Cluster_Ep_Items[i];
-                    Local_Dijkstra(s, cx, cy, s.Endpoint_Cell[e], dist, null);
+                    if (s.Cluster_Open[c] == true)
+                    {
+                        Fill_Open_Distances(s, cx, cy, s.Endpoint_Cell[e], dist);
+                    }
+                    else
+                    {
+                        Local_Dijkstra(s, cx, cy, s.Endpoint_Cell[e], dist, null);
+                    }
                     for (int j = st; j < en; j = j + 1)
                     {
                         int f = s.Cluster_Ep_Items[j];
@@ -1116,6 +1599,16 @@ namespace Keel_Main
             /// 可通行位图（1 = 可站 · 0 = 不可站）。
             /// </summary>
             public byte[] Walkable = Array.Empty<byte>();
+
+            /// <summary>
+            /// clearance 距离场（按通行能力共享 · 可能为空）。
+            /// </summary>
+            public KSM_Clearance_Field? Clearance = null;
+
+            /// <summary>
+            /// 簇全可走标志（下标 = 簇下标 · true = 该簇全部节点可走）。
+            /// </summary>
+            public bool[] Cluster_Open = Array.Empty<bool>();
 
             /// <summary>
             /// 簇网格宽。

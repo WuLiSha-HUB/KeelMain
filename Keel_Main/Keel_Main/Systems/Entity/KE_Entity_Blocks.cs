@@ -22,6 +22,11 @@
         public const int Slot_Flags = 3002;
 
         /// <summary>
+        /// 槽位朝向块——int 4096，千分位定点弧度制（0 = 正面朝 +X · 与 I_Deco_Set.Yaw 同形）；实体实例参数，本轮预留不消费。
+        /// </summary>
+        public const int Slot_Heading = 3005;
+
+        /// <summary>
         /// 槽上限——本成员定长池的容量，满则拒绝分配（扩容须开新块 ID）。
         /// </summary>
         public const int Entity_Slot_Max = 4096;

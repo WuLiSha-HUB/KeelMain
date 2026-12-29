@@ -14,5 +14,10 @@
         /// 落地容差——5 世界单位（= 5000 千分位）。
         /// </summary>
         public const long Ground_Touch_Tolerance = 5000;
+
+        /// <summary>
+        /// 路径点上限——路径块每槽可容纳的点数（3 点固定 · 移位消费）。
+        /// </summary>
+        public const int Path_Max_Points = 3;
     }
 }

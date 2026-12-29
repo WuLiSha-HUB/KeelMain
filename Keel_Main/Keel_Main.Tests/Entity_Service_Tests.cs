@@ -161,6 +161,31 @@ namespace Keel_Main.Tests
             Assert.Null(service.Get_Command_Delegate(1));
             core.Dispose();
         }
+        /// <summary>
+        /// 朝向参数位——创建归零、写入可读（经源面同值）、空实体拒绝、销毁归零。
+        /// </summary>
+        [Fact]
+        public void Heading_Should_Round_Trip_And_Zero_On_Destroy()
+        {
+            K_Core core = New_Core();
+            KE_Entity_Service service = New_Service(core, Templates());
+            int entity_id = 0;
+            int unit_id = 0;
+            service.Create_Entity(Entity_A, out entity_id, out unit_id);
+            Assert.Equal(0, service.Get_Heading(entity_id));
+            Assert.True(service.Set_Heading(entity_id, 1500));
+            Assert.Equal(1500, service.Get_Heading(entity_id));
+            KE_Entity_Source source = service;
+            Assert.Equal(1500, source.Get_Heading(entity_id));
+            Assert.False(service.Set_Heading(0, 100));
+            Assert.False(service.Set_Heading(2, 100));
+            Assert.Equal(0, service.Get_Heading(2));
+            Assert.Equal(0, source.Get_Heading(0));
+            Assert.Equal(KE_Destroy_Result.Destroy_OK, service.Destroy_Entity(entity_id));
+            Assert.Equal(0, service.Get_Heading(entity_id));
+            Assert.False(service.Set_Heading(entity_id, 100));
+            core.Dispose();
+        }
 
         /// <summary>
         /// 实体键常量——测试模板用。
