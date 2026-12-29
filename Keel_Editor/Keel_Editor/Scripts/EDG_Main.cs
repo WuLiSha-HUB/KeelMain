@@ -689,6 +689,13 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 地形贴图段未通过";
             }
+            bool seg_terrain_lighting = Run_Smoke_Terrain_Lighting(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "地形受光", seg_terrain_lighting);
+            if (seg_terrain_lighting == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 地形受光段未通过";
+            }
             bool seg_palette = Run_Smoke_Palette(ref detail);
             Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "色号表", seg_palette);
             if (seg_palette == false)
@@ -3562,10 +3569,10 @@ namespace Keel_Editor
             int vertex_center_y = copy_model.Size_Y / 2;
             int vertex_before = copy_model.Get_Vertex_Height(vertex_center_x, vertex_center_y);
             int vertex_neighbor_before = copy_model.Get_Vertex_Height(vertex_center_x + 1, vertex_center_y);
-            int height_value = 1250;
-            if (vertex_before == 1250)
+            int height_value = 500000;
+            if (vertex_before == 500000)
             {
-                height_value = 1500;
+                height_value = 600000;
             }
             copy_prop.Set_Value(height_value);
             copy_edit.On_Stroke(vertex_center_x, vertex_center_y);
@@ -3578,6 +3585,13 @@ namespace Keel_Editor
             {
                 pass = false;
                 detail = detail + " ｜ 邻顶点高度被改";
+            }
+            MeshInstance3D height_surface = _world.GetNode<MeshInstance3D>("EDG_World_Terrain_Surface");
+            float expected_top = (float)height_value / EDG_World.Fixed_Per_Unit * EDG_World.Height_Visual_Scale;
+            if (height_surface.Mesh == null || height_surface.Mesh.GetAabb().End.Y + 0.001f < expected_top)
+            {
+                pass = false;
+                detail = detail + " ｜ 高度层落盘后地形贴图面未跟随顶点高度";
             }
             ED_Workspace height_reloaded = ED_Workspace.Load_From(copy_dir);
             if (height_reloaded.Loaded == false || height_reloaded.Runtime.Map.Get_Vertex_Height(vertex_center_x, vertex_center_y) != height_value)
@@ -3904,7 +3918,133 @@ namespace Keel_Editor
             return pass;
         }
         /// <summary>
-        /// 冒烟·色号表段——载入 res://Assets/palette.txt：色号 10 条可读（含两条定点取值核对）· 10 槽名逐个命中且色号升序 ·
+        /// 冒烟·地形受光段——全局光照节点与配置齐备（主光开阴影 + 环境资源非空）· 地形贴图面材质为受光（逐像素）·
+        /// 每个 surface 带法线数组 · 法线为单位向量且朝上 · 抽样核对法线 == 格点坡度公式 ·
+        /// 九个对照层节点 CastShadow 为 Off（debug 与光照无交互）（K162）。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Terrain_Lighting(ref string detail)
+        {
+            bool pass = true;
+            I_Map? map = _world.Map;
+            if (map == null)
+            {
+                detail = detail + " ｜ 地图为空";
+                return false;
+            }
+            DirectionalLight3D? light = _world.GetNodeOrNull<DirectionalLight3D>("EDG_World_Light");
+            if (light == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 缺主光节点";
+            }
+            else if (light.ShadowEnabled == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 主光未开阴影";
+            }
+            WorldEnvironment? environment = _world.GetNodeOrNull<WorldEnvironment>("EDG_World_Environment");
+            if (environment == null || environment.Environment == null)
+            {
+                pass = false;
+                detail = detail + " ｜ 缺环境节点或环境资源";
+            }
+            string[] no_shadow_names = new string[] { "EDG_World_Terrain_Grid", "EDG_World_Blocks", "EDG_World_Radii", "EDG_World_Heights", "EDG_World_Picks_Box", "EDG_World_Picks_Cylinder", "EDG_World_Pick_Hover_Box", "EDG_World_Pick_Hover_Cylinder", "EDG_World_Brush_Overlay" };
+            int shadow_off_count = 0;
+            for (int i = 0; i < no_shadow_names.Length; i = i + 1)
+            {
+                GeometryInstance3D? no_shadow_node = _world.GetNodeOrNull<GeometryInstance3D>(no_shadow_names[i]);
+                if (no_shadow_node == null || no_shadow_node.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 对照层仍投影 " + no_shadow_names[i];
+                    continue;
+                }
+                shadow_off_count = shadow_off_count + 1;
+            }
+            MeshInstance3D surface = _world.GetNode<MeshInstance3D>("EDG_World_Terrain_Surface");
+            Mesh? mesh = surface.Mesh;
+            if (mesh == null)
+            {
+                detail = detail + " ｜ 贴图面网格为空";
+                return false;
+            }
+            int lit_surfaces = 0;
+            int slope_samples = 0;
+            float cell = (float)map.Cell_Size / EDG_World.Fixed_Per_Unit;
+            float half_x = (float)map.Size_X * cell * 0.5f;
+            float half_y = (float)map.Size_Y * cell * 0.5f;
+            for (int s = 0; s < mesh.GetSurfaceCount(); s = s + 1)
+            {
+                Material? material = mesh.SurfaceGetMaterial(s);
+                StandardMaterial3D? standard = material as StandardMaterial3D;
+                if (standard == null || standard.ShadingMode == BaseMaterial3D.ShadingModeEnum.Unshaded)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 地形材质未受光 surface " + s;
+                }
+                else
+                {
+                    lit_surfaces = lit_surfaces + 1;
+                }
+                Godot.Collections.Array arrays = mesh.SurfaceGetArrays(s);
+                Variant normal_variant = arrays[(int)Mesh.ArrayType.Normal];
+                if (normal_variant.VariantType == Variant.Type.Nil)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 缺法线数组 surface " + s;
+                    continue;
+                }
+                Vector3[] normals = normal_variant.AsVector3Array();
+                Vector3[] vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                if (normals.Length != vertices.Length || normals.Length == 0)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 法线数与顶点数不符 surface " + s;
+                    continue;
+                }
+                for (int k = 0; k < normals.Length; k = k + 1)
+                {
+                    Vector3 n = normals[k];
+                    if (Mathf.Abs(n.Length() - 1.0f) > 0.001f || n.Y <= 0.0f)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 法线非单位或非朝上 surface " + s + " k " + k;
+                        break;
+                    }
+                    if (k % 97 != 0)
+                    {
+                        continue;
+                    }
+                    Vector3 p = vertices[k];
+                    int vx = (int)Mathf.Round((p.X + half_x) / cell);
+                    int vy = (int)Mathf.Round((p.Z + half_y) / cell);
+                    long slope_x = 0;
+                    long slope_y = 0;
+                    map.Get_Vertex_Slope(vx, vy, out slope_x, out slope_y);
+                    Vector3 expected = new Vector3(
+                        -(float)slope_x * EDG_World.Height_Visual_Scale / 1000.0f,
+                        1.0f,
+                        -(float)slope_y * EDG_World.Height_Visual_Scale / 1000.0f);
+                    expected = expected.Normalized();
+                    if (n.DistanceTo(expected) > 0.001f)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 法线与格点坡度公式不符 surface " + s + " k " + k
+                            + " 法线 " + n + " 期望 " + expected;
+                        break;
+                    }
+                    slope_samples = slope_samples + 1;
+                }
+            }
+            GD.Print("editor_smoke_terrain_lighting ｜ 受光面 " + lit_surfaces
+                + " ｜ 坡度抽样 " + slope_samples + " ｜ 对照层无影 " + shadow_off_count + " ｜ "
+                + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·色号表段——载入 res://Assets/palette.txt：色号 16 条可读（1001–1012 默认 · 2001–2004 占位资产 · 含两条定点取值核对）· 10 槽名逐个命中且色号升序 ·
         /// 未登记槽名回中性灰（K153）。
         /// </summary>
         /// <param name="detail">失败明细累加。</param>
@@ -3921,13 +4061,24 @@ namespace Keel_Editor
                 return false;
             }
             int color_count = palette.Color_Count;
-            if (color_count != 10)
+            if (color_count != 16)
             {
                 pass = false;
-                detail = detail + " ｜ 色号数不符 期望 10 实得 " + color_count;
+                detail = detail + " ｜ 色号数不符 期望 16 实得 " + color_count;
             }
             int readable = 0;
-            for (int palette_id = 1001; palette_id <= 1010; palette_id = palette_id + 1)
+            for (int palette_id = 1001; palette_id <= 1012; palette_id = palette_id + 1)
+            {
+                Color color;
+                if (palette.Try_Get_Color(palette_id, out color) == true)
+                {
+                    readable = readable + 1;
+                    continue;
+                }
+                pass = false;
+                detail = detail + " ｜ 色号不可读 " + palette_id;
+            }
+            for (int palette_id = 2001; palette_id <= 2004; palette_id = palette_id + 1)
             {
                 Color color;
                 if (palette.Try_Get_Color(palette_id, out color) == true)

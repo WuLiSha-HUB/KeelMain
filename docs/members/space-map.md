@@ -39,7 +39,7 @@
 |:--|:--|
 | 装配 | `static Get_Block_Spec()`（空数组）· `Bind_Core(I_Core)` |
 | 世界 | `Get_World_Extent_X()` · `Get_World_Extent_Y()` |
-| 地面高度 | `Get_Ground_Z(x, y)` → long（千分位）——四顶点双线性插值 · **越界返回 0 并出声** · `Get_Ground_Slope(x, y, out slope_x, out slope_y)`（千分比 · 同一权重） |
+| 地面高度 | `Get_Ground_Z(x, y)` → long（千分位）——四顶点双线性插值 · **越界返回 0 并出声** · `Get_Ground_Slope(x, y, out slope_x, out slope_y)`（千分比 · 同一权重）· `Get_Vertex_Slope(vx, vy, out slope_x, out slope_y)`（格点坡度 · 千分比 · 越界写 0 · K162） |
 | 静态查询 | `Get_Pass_Level(sx, sy)` · `Can_Stand(center, radius, pass_level)` |
 | 移动 | `Resolve_Move(from, dx, dy, radius, pass_level, out, out)` → `KSM_Move_Result`——只返回结果，不写回 |
 | 寻路 | `Find_Path(from, to, radius, pass_level, budget, buffer)` → `KSM_Path_Result`（`KSM_SpaceMap` 转发口 → `KSM_Path_Query` 实例 · 首次调用 lazy 建图）· `KSM_Path_Query.Find_Path(from, to, radius, allowed, budget, buffer)`（枚举入口）· `KSM_Path_Query.Get_Timing()` → `KSM_Path_Timing`（分段计时读数） |

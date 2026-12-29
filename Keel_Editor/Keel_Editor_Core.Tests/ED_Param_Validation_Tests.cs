@@ -53,11 +53,13 @@ namespace Keel_Editor_Core.Tests
                 + "3:5|pick_shape|b|true\n"
                 + "3:6|pick_radius|i|1000\n"
                 + "3:7|pick_height|i|2000\n"
+                + "3:8|pass_level|s|walk\n"
                 + "4:1|radius|l|1000\n"
                 + "4:2|height|l|2000\n"
                 + "4:3|pick_shape|b|true\n"
                 + "4:4|pick_radius|i|1000\n"
-                + "4:5|pick_height|i|2000\n";
+                + "4:5|pick_height|i|2000\n"
+                + "4:6|pass_level|s|walk\n";
         }
 
         /// <summary>

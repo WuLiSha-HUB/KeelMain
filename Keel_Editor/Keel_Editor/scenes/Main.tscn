@@ -61,6 +61,10 @@ current = true
 fov = 60.0
 script = ExtResource("12_camera")
 
+[node name="EDG_World_Light" type="DirectionalLight3D" parent="EDG_World" unique_id=2026122901]
+
+[node name="EDG_World_Environment" type="WorldEnvironment" parent="EDG_World" unique_id=2026122902]
+
 [node name="EDG_World_Terrain_Grid" type="MeshInstance3D" parent="EDG_World" unique_id=2026121811]
 
 [node name="EDG_World_Terrain_Surface" type="MeshInstance3D" parent="EDG_World" unique_id=2026122401]

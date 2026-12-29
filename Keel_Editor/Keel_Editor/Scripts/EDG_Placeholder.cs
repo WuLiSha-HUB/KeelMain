@@ -27,7 +27,7 @@ namespace Keel_Editor
             cylinder.Height = 1.0f;
             StandardMaterial3D material = new StandardMaterial3D();
             material.AlbedoColor = new Color(1.0f, 1.0f, 1.0f, Deco_Alpha);
-            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel;
             material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
             material.VertexColorUseAsAlbedo = true;
             material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;

@@ -496,3 +496,19 @@ E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2
 - 高度可辨：平地明色种数 1 · 斜坡（0..200000）> 1
 - debug：开 debug 出现紫色阻挡格像素且与关 debug 有差异
 - 透明背景：无地形处 alpha 0
+
+---
+
+## 十六、全局光照与地形受光（K162 · 2026-12-29）
+
+> 定位：GUI 视口的最小受光——单方向主光 + 环境光（固定方向；昼夜对角度的影响后续再说）；CLI 地形渲染（§十五）不在此射程。
+
+| 项 | 口径 |
+|:--|:--|
+| 场景节点 | `Main.tscn` 的 `EDG_World_Light`（DirectionalLight3D）· `EDG_World_Environment`（WorldEnvironment）· 运行期零建树 |
+| 光照常量 | `EDG_World`：`Light_Pitch` −50 · `Light_Yaw` −30 · `Light_Energy` 1.0 · `Light_Color` 暖白 · `Ambient_Color` / `Ambient_Energy` 0.45 · `Background_Color` 深灰 · `Shadow_Distance_Factor` 1.5 · `Shadow_Min_Distance` 50（阴影最大距离 = 地图长边 × 1.5，下限 50 m） |
+| 装配 | `EDG_World.Build_Lighting()`——`Configure` 内调用（每次世界重配重设一遍） |
+| 地形法线 | 每顶点取所在格点坡度（`I_Map.Get_Vertex_Slope`）→ `N = normalize(−slope_x × Height_Visual_Scale / 1000, 1, −slope_y × Height_Visual_Scale / 1000)`（逻辑 Z-up → 引擎 Y-up）· 相邻格共用同一格点法线 → 顶点法线平滑 · 几何不动 |
+| 受光面 | 地形贴图面 `PerPixel` · Roughness 1.0；装饰物（资产材质副本显式 `PerPixel` · 占位柱同）受光；debug 对照层（地形网格线 / 阻挡格 / 半径 / 高度 / 拾取盒 / 笔刷浮层 / hover）保持 `Unshaded` 且 `CastShadow = Off`（不在地形上投影——`EDG_World.Disable_Shadow`） |
+| 高度回显 | `Rebuild_Map(Height)` 重建地形网格 + 地形贴图面（贴图面顶点由顶点高度派生——挖低后贴图随网格走） |
+| 冒烟段 | `editor_smoke_terrain_lighting`——每 surface 带法线数组 · 法线单位且朝上 · 抽样核对 == 格点坡度公式 · 地形材质非 `Unshaded` · 主光（开阴影）与环境节点存在 · 九个对照层节点 `CastShadow = Off`；`editor_smoke_brush_apply` 段 7 断言高度层落盘后地形贴图面 AABB 顶跟随顶点高度 |

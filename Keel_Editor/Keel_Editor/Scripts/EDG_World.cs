@@ -70,6 +70,61 @@ namespace Keel_Editor
         private MeshInstance3D _terrain_surface = null!;
 
         /// <summary>
+        /// 主光节点——固定方向的方向光，阴影最大距离按地图长边配置（K162）。
+        /// </summary>
+        private DirectionalLight3D _light = null!;
+
+        /// <summary>
+        /// 环境节点——背景色 + 环境光 + tonemap（K162）。
+        /// </summary>
+        private WorldEnvironment _environment = null!;
+
+        /// <summary>
+        /// 主光俯仰角（度）——K162 初值。
+        /// </summary>
+        public const float Light_Pitch = -50.0f;
+
+        /// <summary>
+        /// 主光偏航角（度）——K162 初值。
+        /// </summary>
+        public const float Light_Yaw = -30.0f;
+
+        /// <summary>
+        /// 主光能量——K162 初值。
+        /// </summary>
+        public const float Light_Energy = 1.0f;
+
+        /// <summary>
+        /// 阴影最大距离下限（引擎单位 = 米）——小地图不因长边过短而截断阴影。
+        /// </summary>
+        public const float Shadow_Min_Distance = 50.0f;
+
+        /// <summary>
+        /// 阴影最大距离系数——地图长边 × 1.5。
+        /// </summary>
+        public const float Shadow_Distance_Factor = 1.5f;
+
+        /// <summary>
+        /// 环境光能量——K162 初值（贴图为匀光 albedo，环境光给中低强度）。
+        /// </summary>
+        public const float Ambient_Energy = 0.45f;
+
+        /// <summary>
+        /// 主光色——暖白（K162 初值）。
+        /// </summary>
+        public static readonly Color Light_Color = new Color(1.0f, 0.97f, 0.92f);
+
+        /// <summary>
+        /// 背景色——深灰（K162 初值）。
+        /// </summary>
+        public static readonly Color Background_Color = new Color(0.10f, 0.11f, 0.13f);
+
+        /// <summary>
+        /// 环境光色（K162 初值）。
+        /// </summary>
+        public static readonly Color Ambient_Color = new Color(0.62f, 0.66f, 0.74f);
+
+        /// <summary>
         /// 装饰物实例网格节点——承载占位柱；已加载资产的 MultiMesh 节点挂在它下面（同开同关）。
         /// </summary>
         private MultiMeshInstance3D _decos = null!;
@@ -288,6 +343,8 @@ namespace Keel_Editor
             _camera = GetNode<Camera3D>("EDG_World_Camera");
             _terrain_grid = GetNode<MeshInstance3D>("EDG_World_Terrain_Grid");
             _terrain_surface = GetNode<MeshInstance3D>("EDG_World_Terrain_Surface");
+            _light = GetNode<DirectionalLight3D>("EDG_World_Light");
+            _environment = GetNode<WorldEnvironment>("EDG_World_Environment");
             _decos = GetNode<MultiMeshInstance3D>("EDG_World_Decos");
             _blocks = GetNode<MeshInstance3D>("EDG_World_Blocks");
             _radii = GetNode<MultiMeshInstance3D>("EDG_World_Radii");
@@ -297,6 +354,24 @@ namespace Keel_Editor
             _pick_hover_box = GetNode<MultiMeshInstance3D>("EDG_World_Pick_Hover_Box");
             _pick_hover_cylinder = GetNode<MultiMeshInstance3D>("EDG_World_Pick_Hover_Cylinder");
             _brush_overlay = GetNode<EDG_View_Brush_Overlay>("EDG_World_Brush_Overlay");
+            Disable_Shadow(_terrain_grid);
+            Disable_Shadow(_blocks);
+            Disable_Shadow(_radii);
+            Disable_Shadow(_heights);
+            Disable_Shadow(_picks_box);
+            Disable_Shadow(_picks_cylinder);
+            Disable_Shadow(_pick_hover_box);
+            Disable_Shadow(_pick_hover_cylinder);
+            Disable_Shadow(_brush_overlay);
+        }
+
+        /// <summary>
+        /// 关掉对照层的投影——debug 与光照无交互，不在地形 / 实体上留影（K162 修）。
+        /// </summary>
+        /// <param name="node">对照层节点。</param>
+        private static void Disable_Shadow(GeometryInstance3D node)
+        {
+            node.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         }
 
         /// <summary>
@@ -334,6 +409,7 @@ namespace Keel_Editor
             _brush_overlay.Clear_Cells();
             string palette_error = string.Empty;
             _palette = KGV_Palette.Load(Palette_Path, out palette_error);
+            Build_Lighting();
             Build_Terrain_Grid(map);
             Build_Terrain_Surface(map);
             Build_Decos(model);
@@ -344,7 +420,7 @@ namespace Keel_Editor
         }
         /// <summary>
         /// 只重建地图面——按改动层重建对应几何，数据取新装入的地图契约（K124 笔刷落盘后的视图回显）：
-        /// 地形层重建贴图面 · 通行层重建阻挡格 · 高度层重建地形网格。
+        /// 地形层重建贴图面 · 通行层重建阻挡格 · 高度层重建地形网格 + 地形贴图面（贴图面顶点由顶点高度派生）。
         /// 只重放被重建层的可见态；不清选中 / 高亮 / 预选。
         /// </summary>
         /// <param name="map">新装入的地图契约。</param>
@@ -366,6 +442,7 @@ namespace Keel_Editor
             {
                 Build_Terrain_Grid(map);
                 _terrain_grid.Visible = _terrain_grid_on;
+                Build_Terrain_Surface(map);
             }
             else if (layer == ED_Map_Layer.Terrain)
             {
@@ -935,6 +1012,7 @@ namespace Keel_Editor
                 result = new StandardMaterial3D();
             }
             result.VertexColorUseAsAlbedo = true;
+            result.ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel;
             return result;
         }
         /// <summary>
@@ -1848,6 +1926,39 @@ namespace Keel_Editor
         public int Get_Instance_Count()
         {
             return _deco_placed;
+        }
+
+        /// <summary>
+        /// 配全局光照——主光（固定方向 · 开阴影）与环境（背景色 + 环境光 + tonemap）（K162）；
+        /// 阴影最大距离按地图长边 × 1.5（下限 50 米）；昼夜对角度的影响后续再说。
+        /// </summary>
+        private void Build_Lighting()
+        {
+            _light.RotationDegrees = new Vector3(Light_Pitch, Light_Yaw, 0.0f);
+            _light.LightColor = Light_Color;
+            _light.LightEnergy = Light_Energy;
+            _light.ShadowEnabled = true;
+            float longest = _world_x;
+            if (_world_y > longest)
+            {
+                longest = _world_y;
+            }
+            float shadow_distance = longest * Shadow_Distance_Factor;
+            if (shadow_distance < Shadow_Min_Distance)
+            {
+                shadow_distance = Shadow_Min_Distance;
+            }
+            _light.DirectionalShadowMaxDistance = shadow_distance;
+            Godot.Environment environment = new Godot.Environment();
+            environment.BackgroundMode = Godot.Environment.BGMode.Color;
+            environment.BackgroundColor = Background_Color;
+            environment.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+            environment.AmbientLightColor = Ambient_Color;
+            environment.AmbientLightEnergy = Ambient_Energy;
+            environment.TonemapMode = Godot.Environment.ToneMapper.Filmic;
+            _environment.Environment = environment;
+            GD.Print("全局光照 ｜ 主光 " + Light_Pitch + "/" + Light_Yaw + " ｜ 能量 " + Light_Energy
+                + " ｜ 阴影距离 " + shadow_distance.ToString("0.##") + " ｜ 环境光 " + Ambient_Energy);
         }
 
         /// <summary>

@@ -100,7 +100,7 @@
 Protocol:1.4
 Kind:Palette
 #Palette
-Count:10
+Count:16
 1001:flesh_default|245|208|180
 1002:hair_black|32|28|26
 1003:cloth_default|96|110|136
@@ -111,6 +111,12 @@ Count:10
 1008:stone_default|128|128|130
 1009:glass_default|190|215|230
 1010:emissive_default|255|196|92
+1011:soil_default|122|96|66
+1012:rough_metal_default|140|143|147
+2001:knight_cloth|66|68|72
+2002:knight_flesh|227|183|142
+2003:knight_leather|155|90|69
+2004:knight_metal|119|129|134
 ```
 
 | 项 | 规则 |

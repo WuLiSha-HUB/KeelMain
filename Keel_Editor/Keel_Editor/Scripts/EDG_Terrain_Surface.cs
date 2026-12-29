@@ -9,7 +9,8 @@ namespace Keel_Editor
     /// 每地形一张 4 × 4 角形图（槽位 = 图集索引），层序 = 图集索引递增（大者在上），
     /// 角点层号 = 相邻 4 格图集索引的最大者（出界格与未铺设格不参与），格层集合 = 四角层号去重升序；
     /// 最低层 mask = 15 不透明满铺，其余层按 mask 取片 alpha 叠上。
-    /// 每层一个 surface（透明无光照材质，render_priority = 层号保叠序）；缺贴图的层整层跳过（不渲染、不出占位）。
+    /// 每层一个 surface（逐像素受光材质，render_priority = 层号保叠序）；每顶点法线取所在格点坡度场（K162）；
+    /// 缺贴图的层整层跳过（不渲染、不出占位）。
     /// </summary>
     public static class EDG_Terrain_Surface
     {
@@ -128,16 +129,28 @@ namespace Keel_Editor
                     corner_layer[vy * corner_w + vx] = best;
                 }
             }
+            Vector3[] corner_normals = new Vector3[corner_w * corner_h];
+            for (int vy = 0; vy < corner_h; vy = vy + 1)
+            {
+                for (int vx = 0; vx < corner_w; vx = vx + 1)
+                {
+                    corner_normals[vy * corner_w + vx] = Get_Vertex_Normal(map, vx, vy, height_scale);
+                }
+            }
             List<Vector3>[] base_vertices = new List<Vector3>[slot_count];
             List<Vector2>[] base_uvs = new List<Vector2>[slot_count];
+            List<Vector3>[] base_normals = new List<Vector3>[slot_count];
             List<Vector3>[] overlay_vertices = new List<Vector3>[slot_count];
             List<Vector2>[] overlay_uvs = new List<Vector2>[slot_count];
+            List<Vector3>[] overlay_normals = new List<Vector3>[slot_count];
             for (int a = 0; a < slot_count; a = a + 1)
             {
                 base_vertices[a] = new List<Vector3>();
                 base_uvs[a] = new List<Vector2>();
+                base_normals[a] = new List<Vector3>();
                 overlay_vertices[a] = new List<Vector3>();
                 overlay_uvs[a] = new List<Vector2>();
+                overlay_normals[a] = new List<Vector3>();
             }
             float cell = (float)map.Cell_Size / fixed_per_unit;
             float half_x = (float)size_x * cell * 0.5f;
@@ -177,9 +190,13 @@ namespace Keel_Editor
                     Vector3 p10 = new Vector3((float)(gx + 1) * cell - half_x, (float)map.Get_Vertex_Height(gx + 1, gy) / fixed_per_unit * height_scale, (float)gy * cell - half_y);
                     Vector3 p01 = new Vector3((float)gx * cell - half_x, (float)map.Get_Vertex_Height(gx, gy + 1) / fixed_per_unit * height_scale, (float)(gy + 1) * cell - half_y);
                     Vector3 p11 = new Vector3((float)(gx + 1) * cell - half_x, (float)map.Get_Vertex_Height(gx + 1, gy + 1) / fixed_per_unit * height_scale, (float)(gy + 1) * cell - half_y);
+                    Vector3 n00 = corner_normals[gy * corner_w + gx];
+                    Vector3 n10 = corner_normals[gy * corner_w + gx + 1];
+                    Vector3 n01 = corner_normals[(gy + 1) * corner_w + gx];
+                    Vector3 n11 = corner_normals[(gy + 1) * corner_w + gx + 1];
                     if (textures[lowest] != null)
                     {
-                        Append_Quad(base_vertices[lowest], base_uvs[lowest], p00, p10, p01, p11, 15);
+                        Append_Quad(base_vertices[lowest], base_uvs[lowest], base_normals[lowest], p00, p10, p01, p11, n00, n10, n01, n11, 15);
                         quad_count = quad_count + 1;
                     }
                     for (int corner = 0; corner < 4; corner = corner + 1)
@@ -252,7 +269,7 @@ namespace Keel_Editor
                         {
                             continue;
                         }
-                        Append_Quad(overlay_vertices[layer], overlay_uvs[layer], p00 + overlay_lift, p10 + overlay_lift, p01 + overlay_lift, p11 + overlay_lift, mask);
+                        Append_Quad(overlay_vertices[layer], overlay_uvs[layer], overlay_normals[layer], p00 + overlay_lift, p10 + overlay_lift, p01 + overlay_lift, p11 + overlay_lift, n00, n10, n01, n11, mask);
                         quad_count = quad_count + 1;
                     }
                 }
@@ -270,6 +287,7 @@ namespace Keel_Editor
                     Godot.Collections.Array arrays = new Godot.Collections.Array();
                     arrays.Resize((int)Mesh.ArrayType.Max);
                     arrays[(int)Mesh.ArrayType.Vertex] = base_vertices[a].ToArray();
+                    arrays[(int)Mesh.ArrayType.Normal] = base_normals[a].ToArray();
                     arrays[(int)Mesh.ArrayType.TexUV] = base_uvs[a].ToArray();
                     mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
                     mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, Build_Material(texture, a, false));
@@ -279,6 +297,7 @@ namespace Keel_Editor
                     Godot.Collections.Array arrays = new Godot.Collections.Array();
                     arrays.Resize((int)Mesh.ArrayType.Max);
                     arrays[(int)Mesh.ArrayType.Vertex] = overlay_vertices[a].ToArray();
+                    arrays[(int)Mesh.ArrayType.Normal] = overlay_normals[a].ToArray();
                     arrays[(int)Mesh.ArrayType.TexUV] = overlay_uvs[a].ToArray();
                     mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
                     mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, Build_Material(texture, a, true));
@@ -293,12 +312,18 @@ namespace Keel_Editor
         /// </summary>
         /// <param name="vertices">该层的顶点缓冲。</param>
         /// <param name="uvs">该层的 UV 缓冲。</param>
+        /// <param name="normals">该层的法线缓冲。</param>
         /// <param name="p00">低 X 低 Y 角（世界坐标）。</param>
         /// <param name="p10">高 X 低 Y 角。</param>
         /// <param name="p01">低 X 高 Y 角。</param>
         /// <param name="p11">高 X 高 Y 角。</param>
+        /// <param name="n00">低 X 低 Y 角的格点法线。</param>
+        /// <param name="n10">高 X 低 Y 角的格点法线。</param>
+        /// <param name="n01">低 X 高 Y 角的格点法线。</param>
+        /// <param name="n11">高 X 高 Y 角的格点法线。</param>
         /// <param name="mask">角形掩码（0–15）。</param>
-        private static void Append_Quad(List<Vector3> vertices, List<Vector2> uvs, Vector3 p00, Vector3 p10, Vector3 p01, Vector3 p11, int mask)
+        private static void Append_Quad(List<Vector3> vertices, List<Vector2> uvs, List<Vector3> normals,
+            Vector3 p00, Vector3 p10, Vector3 p01, Vector3 p11, Vector3 n00, Vector3 n10, Vector3 n01, Vector3 n11, int mask)
         {
             int row = mask / Atlas_Side;
             int col = mask % Atlas_Side;
@@ -313,20 +338,47 @@ namespace Keel_Editor
             Vector2 uv11 = new Vector2(u1, v0);
             vertices.Add(p00);
             uvs.Add(uv00);
+            normals.Add(n00);
             vertices.Add(p10);
             uvs.Add(uv10);
+            normals.Add(n10);
             vertices.Add(p11);
             uvs.Add(uv11);
+            normals.Add(n11);
             vertices.Add(p00);
             uvs.Add(uv00);
+            normals.Add(n00);
             vertices.Add(p11);
             uvs.Add(uv11);
+            normals.Add(n11);
             vertices.Add(p01);
             uvs.Add(uv01);
+            normals.Add(n01);
         }
 
         /// <summary>
-        /// 地形层材质——贴图 · 无光照 · 双面可见。
+        /// 格点法线——取格点坡度（`I_Map.Get_Vertex_Slope`）按可视高度换算成法线：
+        /// N = normalize(−slope_x × height_scale / 1000, 1, −slope_y × height_scale / 1000)
+        /// （逻辑 Z-up → 引擎 Y-up · 可视放大计入 · 平地得 (0,1,0)）。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="vx">格点 X 下标（0..Size_X）。</param>
+        /// <param name="vy">格点 Y 下标（0..Size_Y）。</param>
+        /// <param name="height_scale">高度可视放大系数。</param>
+        /// <returns>单位法线。</returns>
+        private static Vector3 Get_Vertex_Normal(I_Map map, int vx, int vy, float height_scale)
+        {
+            long slope_x = 0;
+            long slope_y = 0;
+            map.Get_Vertex_Slope(vx, vy, out slope_x, out slope_y);
+            float nx = -(float)slope_x * height_scale / 1000.0f;
+            float nz = -(float)slope_y * height_scale / 1000.0f;
+            Vector3 normal = new Vector3(nx, 1.0f, nz);
+            return normal.Normalized();
+        }
+
+        /// <summary>
+        /// 地形层材质——贴图 · 受光（逐像素 · 粗糙度 1）· 双面可见（K162）。
         /// 底层（overlay = false）不透明：写深度，整片地形受镜头视线遮挡；
         /// 叠层（overlay = true）alpha 混合 · render_priority = 层号 − 16（层内大者在上，且整体低于 0 让 debug 层与笔刷浮层压在上面）。
         /// </summary>
@@ -338,7 +390,8 @@ namespace Keel_Editor
         {
             StandardMaterial3D material = new StandardMaterial3D();
             material.AlbedoTexture = texture;
-            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel;
+            material.Roughness = 1.0f;
             material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
             if (overlay == true)
             {

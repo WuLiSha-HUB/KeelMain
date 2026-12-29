@@ -162,6 +162,40 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
+        /// 格点坡度——内部中心差分、边界单侧差分（含最右一列与最上一行）；越界写出 0。
+        /// </summary>
+        [Fact]
+        public void Get_Vertex_Slope_Should_Return_Slope()
+        {
+            KSM_Map_Local local = new KSM_Map_Local(2, 2, Test_Maps.Cell);
+            for (int vy = 0; vy <= 2; vy = vy + 1)
+            {
+                for (int vx = 0; vx <= 2; vx = vx + 1)
+                {
+                    local.Set_Vertex_Height(vx, vy, vx * 100);
+                }
+            }
+            I_Map map = local;
+            long sx;
+            long sy;
+            map.Get_Vertex_Slope(0, 0, out sx, out sy);
+            Assert.Equal(1000, sx);
+            Assert.Equal(0, sy);
+            map.Get_Vertex_Slope(1, 1, out sx, out sy);
+            Assert.Equal(1000, sx);
+            Assert.Equal(0, sy);
+            map.Get_Vertex_Slope(2, 1, out sx, out sy);
+            Assert.Equal(1000, sx);
+            Assert.Equal(0, sy);
+            map.Get_Vertex_Slope(-1, 0, out sx, out sy);
+            Assert.Equal(0, sx);
+            Assert.Equal(0, sy);
+            map.Get_Vertex_Slope(0, 3, out sx, out sy);
+            Assert.Equal(0, sx);
+            Assert.Equal(0, sy);
+        }
+
+        /// <summary>
         /// 造一张单格带等级的测试地图——整格 4×4 子格统一设等级。
         /// </summary>
         /// <param name="size">边长（格数）。</param>

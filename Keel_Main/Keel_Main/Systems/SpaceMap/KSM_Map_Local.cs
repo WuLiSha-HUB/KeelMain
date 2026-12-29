@@ -438,6 +438,25 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 取格点坡度（千分比 · 1000 = 1:1）——现场从顶点高度差分（内部中心差分、边界单侧差分）；越界写出 0。
+        /// </summary>
+        /// <param name="vx">格点 X 下标（0..Size_X）。</param>
+        /// <param name="vy">格点 Y 下标（0..Size_Y）。</param>
+        /// <param name="slope_x">输出——X 向坡度（千分比）。</param>
+        /// <param name="slope_y">输出——Y 向坡度（千分比）。</param>
+        public void Get_Vertex_Slope(int vx, int vy, out long slope_x, out long slope_y)
+        {
+            if (vx < 0 || vy < 0 || vx > _size_x || vy > _size_y)
+            {
+                slope_x = 0;
+                slope_y = 0;
+                return;
+            }
+            slope_x = Vertex_Slope_X(vx, vy);
+            slope_y = Vertex_Slope_Y(vx, vy);
+        }
+
+        /// <summary>
         /// 算一个格点的 X 向坡度（千分比）——内部中心差分，边界单侧差分。
         /// </summary>
         /// <param name="vx">格点 X 下标。</param>

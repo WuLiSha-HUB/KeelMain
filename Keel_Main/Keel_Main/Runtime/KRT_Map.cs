@@ -462,6 +462,26 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 取格点坡度（千分比 · 1000 = 1:1）——读装载期预计算的坡度场；越界写出 0。
+        /// </summary>
+        /// <param name="vx">格点 X 下标（0..Size_X）。</param>
+        /// <param name="vy">格点 Y 下标（0..Size_Y）。</param>
+        /// <param name="slope_x">输出——X 向坡度（千分比）。</param>
+        /// <param name="slope_y">输出——Y 向坡度（千分比）。</param>
+        public void Get_Vertex_Slope(int vx, int vy, out long slope_x, out long slope_y)
+        {
+            if (vx < 0 || vy < 0 || vx > _size_x || vy > _size_y)
+            {
+                slope_x = 0;
+                slope_y = 0;
+                return;
+            }
+            int offset = vy * (_size_x + 1) + vx;
+            slope_x = _slope_x[offset];
+            slope_y = _slope_y[offset];
+        }
+
+        /// <summary>
         /// 预计算顶点坡度场——内部顶点中心差分，边界单侧差分；坡度 = Δh × 1000 / Δx（千分比）。
         /// </summary>
         private void Build_Slopes()

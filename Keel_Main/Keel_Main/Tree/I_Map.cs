@@ -153,5 +153,14 @@
         /// <param name="slope_x">输出——X 向坡度（千分比）。</param>
         /// <param name="slope_y">输出——Y 向坡度（千分比）。</param>
         void Get_Ground_Slope(long x, long y, out long slope_x, out long slope_y);
+
+        /// <summary>
+        /// 取格点坡度（千分比 · 1000 = 1:1）——内部格点中心差分、边界单侧差分；越界写出 0。
+        /// </summary>
+        /// <param name="vx">格点 X 下标（0..Size_X）。</param>
+        /// <param name="vy">格点 Y 下标（0..Size_Y）。</param>
+        /// <param name="slope_x">输出——X 向坡度（千分比）。</param>
+        /// <param name="slope_y">输出——Y 向坡度（千分比）。</param>
+        void Get_Vertex_Slope(int vx, int vy, out long slope_x, out long slope_y);
     }
 }
