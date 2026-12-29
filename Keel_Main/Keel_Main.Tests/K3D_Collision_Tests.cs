@@ -620,6 +620,164 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
+        /// 位置修正——体积碰撞对按质量反比分摊穿透深度（质量 4:1 → 轻方 4/5、重方 1/5）；法线 A 指向 B；不影响 Y / Z。
+        /// </summary>
+        [Fact]
+        public void Fix_Position_Should_Split_Penetration_By_Mass()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Solid_Group("test.a", 1000, 1000), Make_Solid_Group("test.b", 1000, 4000)), null);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.a", 0, 0, "", "", "", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.b", 0, 0, "", "", "", out slot_b));
+            Assert.True(unit.Set_Group_Origin(slot_b, 1000, 0, 0));
+            Push_Frames(core, 1);
+            Assert.InRange(unit.Get_Group_Origin(slot_a).X, -830, -780);
+            Assert.InRange(unit.Get_Group_Origin(slot_b).X, 1180, 1220);
+            Assert.Equal(0, unit.Get_Group_Origin(slot_a).Y);
+            Assert.Equal(0, unit.Get_Group_Origin(slot_a).Z);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 动量交换——完全非弹性（恢复系数 0）：等质量对撞后双方速度归零（定点近似容差内），位置各让一半。
+        /// </summary>
+        [Fact]
+        public void Exchange_Momentum_Should_Stop_Equal_Mass_Head_On()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Solid_Group("test.a", 1000, 1000), Make_Solid_Group("test.b", 1000, 1000)), null);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.a", 0, 0, "", "", "", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.b", 0, 0, "", "", "", out slot_b));
+            Assert.True(unit.Set_Group_Origin(slot_b, 1000, 0, 0));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_a - 1] = 1000;
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_b - 1] = -1000;
+            Push_Frames(core, 1);
+            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_a - 1], -10, 10);
+            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_b - 1], -10, 10);
+            Assert.InRange(unit.Get_Group_Origin(slot_a).X, -530, -470);
+            Assert.InRange(unit.Get_Group_Origin(slot_b).X, 1470, 1530);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 动量交换——质量 0 = 不可推动：其速度与位置不变，可推动方法向相对速度归零并全量让位。
+        /// </summary>
+        [Fact]
+        public void Momentum_Should_Not_Move_Immovable()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Solid_Group("test.fixed", 1000, 0), Make_Solid_Group("test.body", 1000, 1000)), null);
+            Start_Core(core, unit);
+            int slot_fixed = 0;
+            int slot_body = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.fixed", 0, 0, "", "", "", out slot_fixed));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 0, "", "", "", out slot_body));
+            Assert.True(unit.Set_Group_Origin(slot_body, 1000, 0, 0));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_body - 1] = -1000;
+            Push_Frames(core, 1);
+            Assert.Equal(0, unit.Get_Group_Origin(slot_fixed).X);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_fixed - 1]);
+            Assert.InRange(unit.Get_Group_Origin(slot_body).X, 1990, 2015);
+            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_body - 1], -10, 10);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 分离态无冲量——相对速度沿法线非负时不改速度；位置修正照常（穿透仍按质量分摊）。
+        /// </summary>
+        [Fact]
+        public void Momentum_Should_Skip_Separating_Pair()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Solid_Group("test.a", 1000, 1000), Make_Solid_Group("test.b", 1000, 1000)), null);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.a", 0, 0, "", "", "", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.b", 0, 0, "", "", "", out slot_b));
+            Assert.True(unit.Set_Group_Origin(slot_b, 1000, 0, 0));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_a - 1] = -1000;
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_b - 1] = 1000;
+            Push_Frames(core, 1);
+            Assert.Equal(-1000, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_a - 1]);
+            Assert.Equal(1000, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_b - 1]);
+            Assert.InRange(unit.Get_Group_Origin(slot_a).X, -530, -470);
+            Assert.InRange(unit.Get_Group_Origin(slot_b).X, 1470, 1530);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 统一发事件——事件顺序 = 槽号升序 + 槽内 Key Ordinal 升序；体积碰撞为 false 的组位置不被修正。
+        /// </summary>
+        [Fact]
+        public void Hit_Events_Should_Be_Ordered_By_Slot()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.body", 1000, 3, false, 0, 2, false)), sink);
+            Start_Core(core, unit);
+            int slot_1 = 0;
+            int slot_2 = 0;
+            int slot_3 = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 10, "", "", "hit.1", out slot_1));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 20, "", "", "hit.2", out slot_2));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 30, "", "", "hit.3", out slot_3));
+            Push_Frames(core, 1);
+            Assert.Equal(6, sink.Requests.Count);
+            Assert.Equal(10, sink.Get_Request(0).Source_Entity);
+            Assert.Equal(20, sink.Get_Request(0).Target_Entity);
+            Assert.Equal(10, sink.Get_Request(1).Source_Entity);
+            Assert.Equal(30, sink.Get_Request(1).Target_Entity);
+            Assert.Equal(20, sink.Get_Request(2).Source_Entity);
+            Assert.Equal(10, sink.Get_Request(2).Target_Entity);
+            Assert.Equal(20, sink.Get_Request(3).Source_Entity);
+            Assert.Equal(30, sink.Get_Request(3).Target_Entity);
+            Assert.Equal(30, sink.Get_Request(4).Source_Entity);
+            Assert.Equal(10, sink.Get_Request(4).Target_Entity);
+            Assert.Equal(30, sink.Get_Request(5).Source_Entity);
+            Assert.Equal(20, sink.Get_Request(5).Target_Entity);
+            Assert.Equal(0, unit.Get_Group_Origin(slot_1).X);
+            Assert.Equal(0, unit.Get_Group_Origin(slot_2).X);
+            Assert.Equal(0, unit.Get_Group_Origin(slot_3).X);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 碰撞即毁处置在统一发事件之后——炸弹同时压到两个目标：两个目标都收到碰撞槽位，炸弹随后销毁。
+        /// </summary>
+        [Fact]
+        public void Collide_Destroy_Should_Raise_All_Pair_Hit_Events()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Type bomb = Make_Ball_Group("test.bomb", 1000, 3, false, 0, 2, true);
+            K3D_Group_Type wall = Make_Ball_Group("test.wall", 1000, 3, false, 0, 2, false);
+            K3D_Group_Unit unit = New_Unit(core, Packs(bomb, wall), sink);
+            Start_Core(core, unit);
+            int slot_bomb = 0;
+            int slot_wall_1 = 0;
+            int slot_wall_2 = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.bomb", 0, 0, "", "dead.bomb", "", out slot_bomb));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.wall", 0, 0, "", "", "hit.wall", out slot_wall_1));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.wall", 0, 0, "", "", "hit.wall", out slot_wall_2));
+            Assert.True(unit.Set_Group_Origin(slot_wall_1, -1500, 0, 0));
+            Assert.True(unit.Set_Group_Origin(slot_wall_2, 1500, 0, 0));
+            Push_Frames(core, 1);
+            Assert.False(unit.Has_Group(slot_bomb));
+            Assert.True(unit.Has_Group(slot_wall_1));
+            Assert.True(unit.Has_Group(slot_wall_2));
+            Assert.Equal(2, sink.Count_By_Key("hit.wall"));
+            Assert.Equal(1, sink.Count_By_Key("dead.bomb"));
+            core.Dispose();
+        }
+
+        /// <summary>
         /// 测试包表——单个包"pack.a"装给定组类型。
         /// </summary>
         /// <param name="groups">组类型集。</param>
@@ -664,6 +822,20 @@ namespace Keel_Main.Tests
             long[] radii = new long[1] { radius };
             long[] positions = new long[frame_count * 3];
             return new K3D_Group_Type(key, "body", false, collide_destroy, frame_count, loop, active_start, active_end, radii, positions, Array.Empty<K3D_Capsule_Def>(), 0);
+        }
+
+        /// <summary>
+        /// 构造体积碰撞单球组类型——球位于局部原点、单帧循环、质量给定。
+        /// </summary>
+        /// <param name="key">组键。</param>
+        /// <param name="radius">球半径（千分位定点）。</param>
+        /// <param name="mass">质量（千分位定点 · 0 = 不可推动）。</param>
+        /// <returns>组类型。</returns>
+        private static K3D_Group_Type Make_Solid_Group(string key, long radius, long mass)
+        {
+            long[] radii = new long[1] { radius };
+            long[] positions = new long[3];
+            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, Array.Empty<K3D_Capsule_Def>(), mass);
         }
 
         /// <summary>

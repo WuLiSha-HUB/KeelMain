@@ -236,9 +236,8 @@ namespace Keel_Main
             return null;
         }
 
-        /// <summary>每帧 Tick——先按当前帧游标做组 × 组 结算（槽号升序双循环：活跃 → 帧区间 → 已结算台账 → 上界筛 → 窄相位），再推进帧游标并处理到期销毁。
-        /// 结算一次即记入组对台账（同对一次存在期只结算一次 · 可由 Clear_Pair_Records 清除）；碰撞即毁的组当场销毁；
-        /// 槽位请求在结算点同步回调接收方。</summary>
+        /// <summary>每帧 Tick——位移贴地与速度变化（Advance_Motion）→ 收集接触对（槽号升序双循环：活跃 → 帧区间 → 已结算台账 → 上界筛 → 窄相位，命中即记台账并留存几何）→ 位置修正 + 动量交换（1 轮）→ 统一发碰撞时槽位（槽号升序 + 槽内 Key Ordinal 升序）→ 碰撞即毁处置 → 帧游标推进 / 到期销毁。
+        /// 结算一次即记入组对台账（同对一次存在期只结算一次 · 可由 Clear_Pair_Records 清除）；槽位请求在统一发事件点同步回调接收方。</summary>
         /// <param name="span">本帧入参。</param>
         public void Tick(Frame_Span span)
         {
@@ -250,6 +249,9 @@ namespace Keel_Main
             Slot_Spans spans = Read_Spans(data);
             Advance_Motion(spans);
 
+            // [1] 接触对——槽号升序双循环收集，命中即记台账并留存几何（穿透深度 / 单位法线 / 接触点 / 方向）
+            Span<K3D_Contact> contacts = stackalloc K3D_Contact[K3D_Blocks.Pair_Capacity];
+            int contact_count = 0;
             for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
             {
                 if ((spans.Flags[i] & 1) == 0)
@@ -303,7 +305,9 @@ namespace Keel_Main
                     }
                     K3D_Point contact;
                     K3D_Point direction;
-                    if (Overlaps_Group_Pair(type_a, frame_a, ax, ay, az, type_b, frame_b, bx, by, bz, out contact, out direction) == false)
+                    long penetration;
+                    K3D_Point normal;
+                    if (Overlaps_Group_Pair(type_a, frame_a, ax, ay, az, type_b, frame_b, bx, by, bz, out contact, out direction, out penetration, out normal) == false)
                     {
                         continue;
                     }
@@ -315,20 +319,55 @@ namespace Keel_Main
                         continue;
                     }
                     Add_Pair(spans.Pair_A, spans.Pair_B, spans.Pair_Count, slot_a, j + 1);
-                    Trigger_Slot(spans, slot_a, K3D_Slot_Kind.Hit, j + 1, spans.Keys_Hit[i], contact.X, contact.Y, contact.Z, direction.X, direction.Y, direction.Z);
-                    Trigger_Slot(spans, j + 1, K3D_Slot_Kind.Hit, slot_a, spans.Keys_Hit[j], contact.X, contact.Y, contact.Z, -direction.X, -direction.Y, -direction.Z);
-                    if (type_a.Collide_Destroy == true)
+                    contacts[contact_count] = new K3D_Contact(
+                        slot_a,
+                        j + 1,
+                        contact.X,
+                        contact.Y,
+                        contact.Z,
+                        direction.X,
+                        direction.Y,
+                        direction.Z,
+                        penetration,
+                        normal.X,
+                        normal.Y,
+                        normal.Z);
+                    contact_count = contact_count + 1;
+                }
+            }
+
+            // [2] 位置修正 + 动量交换（1 轮 · 按收集序）
+            Fix_Position(spans, contacts, contact_count);
+            Exchange_Momentum(spans, contacts, contact_count);
+
+            // [3] 统一发碰撞时槽位
+            Raise_Hit_Events(spans, contacts, contact_count);
+
+            // [4] 碰撞即毁处置——事件后按接触对序销毁（已销毁者跳过）
+            for (int k = 0; k < contact_count; k = k + 1)
+            {
+                K3D_Contact contact = contacts[k];
+                int ia = contact.Slot_A - 1;
+                if ((spans.Flags[ia] & 1) != 0)
+                {
+                    K3D_Group_Type? type_a = Find_Slot_Type(ia, spans);
+                    if (type_a != null && type_a.Collide_Destroy == true)
                     {
-                        Clear_Slot(i, spans);
-                        break;
+                        Clear_Slot(ia, spans);
                     }
-                    if (type_b.Collide_Destroy == true)
+                }
+                int ib = contact.Slot_B - 1;
+                if ((spans.Flags[ib] & 1) != 0)
+                {
+                    K3D_Group_Type? type_b = Find_Slot_Type(ib, spans);
+                    if (type_b != null && type_b.Collide_Destroy == true)
                     {
-                        Clear_Slot(j, spans);
+                        Clear_Slot(ib, spans);
                     }
                 }
             }
 
+            // [5] 帧推进——到期销毁
             for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
             {
                 if ((spans.Flags[i] & 1) == 0)
@@ -1111,6 +1150,8 @@ namespace Keel_Main
         /// <param name="contact">接触点——首个命中形状对的最近点对中点（未命中为原点）。</param>
         /// <param name="direction">方向——从 A 到 B 的最近点对差向量（未归一化）。</param>
         /// <returns>相交返回 true。</returns>
+        /// <param name="penetration">穿透深度——首个命中形状对的半径和减最近点距（未命中为 0）。</param>
+        /// <param name="normal">单位法线——A 指向 B（千分位定点；退化取 (0, 0, 1000)）。</param>
         private bool Overlaps_Group_Pair(
             K3D_Group_Type type_a,
             int frame_a,
@@ -1123,10 +1164,14 @@ namespace Keel_Main
             long by,
             long bz,
             out K3D_Point contact,
-            out K3D_Point direction)
+            out K3D_Point direction,
+            out long penetration,
+            out K3D_Point normal)
         {
             contact = new K3D_Point(0, 0, 0);
             direction = new K3D_Point(0, 0, 0);
+            penetration = 0;
+            normal = new K3D_Point(0, 0, 1000);
             for (int a = 0; a < type_a.Ball_Count; a = a + 1)
             {
                 K3D_Ball ball_a = Get_World_Ball(type_a, frame_a, a, ax, ay, az);
@@ -1137,7 +1182,7 @@ namespace Keel_Main
                     K3D_Point point_b;
                     if (K3D_Query.Overlaps_Ball_Ball(ball_a, ball_b, out point_a, out point_b) == true)
                     {
-                        Make_Contact(point_a, point_b, out contact, out direction);
+                        Make_Contact(point_a, point_b, ball_a.Radius + ball_b.Radius, out contact, out direction, out penetration, out normal);
                         return true;
                     }
                 }
@@ -1152,7 +1197,7 @@ namespace Keel_Main
                     K3D_Point point_capsule;
                     if (K3D_Query.Overlaps_Ball_Capsule(ball_b, capsule_a, out point_ball, out point_capsule) == true)
                     {
-                        Make_Contact(point_capsule, point_ball, out contact, out direction);
+                        Make_Contact(point_capsule, point_ball, capsule_a.Radius + ball_b.Radius, out contact, out direction, out penetration, out normal);
                         return true;
                     }
                 }
@@ -1163,7 +1208,7 @@ namespace Keel_Main
                     K3D_Point point_b;
                     if (K3D_Query.Overlaps_Capsule_Capsule(capsule_a, capsule_b, out point_a, out point_b) == true)
                     {
-                        Make_Contact(point_a, point_b, out contact, out direction);
+                        Make_Contact(point_a, point_b, capsule_a.Radius + capsule_b.Radius, out contact, out direction, out penetration, out normal);
                         return true;
                     }
                 }
@@ -1178,7 +1223,7 @@ namespace Keel_Main
                     K3D_Point point_capsule;
                     if (K3D_Query.Overlaps_Ball_Capsule(ball_a, capsule_b, out point_ball, out point_capsule) == true)
                     {
-                        Make_Contact(point_ball, point_capsule, out contact, out direction);
+                        Make_Contact(point_ball, point_capsule, ball_a.Radius + capsule_b.Radius, out contact, out direction, out penetration, out normal);
                         return true;
                     }
                 }
@@ -1288,20 +1333,39 @@ namespace Keel_Main
             /// <summary>槽位速度 Z 块（每槽一个 long）。</summary>
             public Span<long> Velocity_Z;
         }
-        /// <summary>
-        /// 由最近点对生成接触点与方向——接触点取中点，方向取 B 减 A（未归一化）。
-        /// </summary>
+        /// <summary>由最近点对生成接触几何——接触点取中点，方向取 B 减 A（未归一化）；穿透深度 = 半径和 − 最近点距，单位法线 = 方向归一化（最近点重合退化取 (0, 0, 1000)）。</summary>
         /// <param name="point_a">A 侧最近点。</param>
         /// <param name="point_b">B 侧最近点。</param>
         /// <param name="contact">接触点（中点）。</param>
         /// <param name="direction">方向（B 减 A）。</param>
-        private static void Make_Contact(K3D_Point point_a, K3D_Point point_b, out K3D_Point contact, out K3D_Point direction)
+        /// <param name="reach">半径和——命中形状对两半径之和（千分位定点）。</param>
+        /// <param name="penetration">穿透深度（半径和 − 最近点距，负值截 0）。</param>
+        /// <param name="normal">单位法线（A 指向 B · 千分位定点 · 退化取 (0, 0, 1000)）。</param>
+        private static void Make_Contact(K3D_Point point_a, K3D_Point point_b, long reach, out K3D_Point contact, out K3D_Point direction, out long penetration, out K3D_Point normal)
         {
             contact = new K3D_Point(
                 (long)(((Int128)point_a.X + point_b.X) / 2),
                 (long)(((Int128)point_a.Y + point_b.Y) / 2),
                 (long)(((Int128)point_a.Z + point_b.Z) / 2));
             direction = new K3D_Point(point_b.X - point_a.X, point_b.Y - point_a.Y, point_b.Z - point_a.Z);
+            long dx = direction.X;
+            long dy = direction.Y;
+            long dz = direction.Z;
+            long dist = K3D_Math.Isqrt((long)((Int128)dx * dx + (Int128)dy * dy + (Int128)dz * dz));
+            penetration = reach - dist;
+            if (penetration < 0)
+            {
+                penetration = 0;
+            }
+            if (dist <= 0)
+            {
+                normal = new K3D_Point(0, 0, 1000);
+                return;
+            }
+            normal = new K3D_Point(
+                (long)((Int128)dx * 1000 / dist),
+                (long)((Int128)dy * 1000 / dist),
+                (long)((Int128)dz * 1000 / dist));
         }
         /// <summary>
         /// 贴地倾斜后某球的世界坐标——支点 = 下球底点 · 轴向 = normalize((1000−r)·ẑ + r·N̂) · 球心 = 支点 + 轴 × d。
@@ -1359,6 +1423,304 @@ namespace Keel_Main
             long y = (long)((Int128)ay * d / 1000) + oy;
             long z = (long)((Int128)az * d / 1000) + oz + bottom_offset;
             return new K3D_Ball(new K3D_Point(x, y, z), type.Ball_Radii[ball_index]);
+        }
+        /// <summary>
+        /// 位置修正——体积碰撞双方皆 true 的接触对，按质量反比分摊穿透深度并沿法线分离（几何取收集时定值）。
+        /// 质量 0 = 不可推动：一侧为 0 则全量推另一侧；双方皆 0 不修正；法线 A 指向 B，A 沿反方向让位。
+        /// </summary>
+        /// <param name="spans">块视图集。</param>
+        /// <param name="contacts">本帧接触对（收集序）。</param>
+        /// <param name="contact_count">接触对数。</param>
+        private void Fix_Position(Slot_Spans spans, Span<K3D_Contact> contacts, int contact_count)
+        {
+            for (int k = 0; k < contact_count; k = k + 1)
+            {
+                K3D_Contact contact = contacts[k];
+                int ia = contact.Slot_A - 1;
+                int ib = contact.Slot_B - 1;
+                K3D_Group_Type? type_a = Find_Slot_Type(ia, spans);
+                K3D_Group_Type? type_b = Find_Slot_Type(ib, spans);
+                if (type_a == null || type_b == null)
+                {
+                    continue;
+                }
+                if (type_a.Volume_Collide == false || type_b.Volume_Collide == false)
+                {
+                    continue;
+                }
+                long penetration = contact.Penetration;
+                if (penetration <= 0)
+                {
+                    continue;
+                }
+                long mass_a = type_a.Mass;
+                long mass_b = type_b.Mass;
+                if (mass_a == 0 && mass_b == 0)
+                {
+                    continue;
+                }
+                long move_a;
+                long move_b;
+                if (mass_a == 0)
+                {
+                    move_a = 0;
+                    move_b = penetration;
+                }
+                else if (mass_b == 0)
+                {
+                    move_a = penetration;
+                    move_b = 0;
+                }
+                else
+                {
+                    move_b = (long)((Int128)penetration * mass_a / ((Int128)mass_a + mass_b));
+                    move_a = penetration - move_b;
+                }
+                spans.Origins[ia * 3] = spans.Origins[ia * 3] - (long)((Int128)move_a * contact.Normal_X / 1000);
+                spans.Origins[ia * 3 + 1] = spans.Origins[ia * 3 + 1] - (long)((Int128)move_a * contact.Normal_Y / 1000);
+                spans.Origins[ia * 3 + 2] = spans.Origins[ia * 3 + 2] - (long)((Int128)move_a * contact.Normal_Z / 1000);
+                spans.Origins[ib * 3] = spans.Origins[ib * 3] + (long)((Int128)move_b * contact.Normal_X / 1000);
+                spans.Origins[ib * 3 + 1] = spans.Origins[ib * 3 + 1] + (long)((Int128)move_b * contact.Normal_Y / 1000);
+                spans.Origins[ib * 3 + 2] = spans.Origins[ib * 3 + 2] + (long)((Int128)move_b * contact.Normal_Z / 1000);
+            }
+        }
+        /// <summary>
+        /// 动量交换——完全非弹性（恢复系数 0）法向冲量：仅接近中（vn &lt; 0）才解；只改法向速度分量，无切向冲量、无转动。
+        /// 质量 0 = 不可推动（无限质量）：其速度不变，另一侧法向相对速度归零；双方皆 0 不解。
+        /// </summary>
+        /// <param name="spans">块视图集。</param>
+        /// <param name="contacts">本帧接触对（收集序）。</param>
+        /// <param name="contact_count">接触对数。</param>
+        private void Exchange_Momentum(Slot_Spans spans, Span<K3D_Contact> contacts, int contact_count)
+        {
+            for (int k = 0; k < contact_count; k = k + 1)
+            {
+                K3D_Contact contact = contacts[k];
+                int ia = contact.Slot_A - 1;
+                int ib = contact.Slot_B - 1;
+                K3D_Group_Type? type_a = Find_Slot_Type(ia, spans);
+                K3D_Group_Type? type_b = Find_Slot_Type(ib, spans);
+                if (type_a == null || type_b == null)
+                {
+                    continue;
+                }
+                if (type_a.Volume_Collide == false || type_b.Volume_Collide == false)
+                {
+                    continue;
+                }
+                long mass_a = type_a.Mass;
+                long mass_b = type_b.Mass;
+                if (mass_a == 0 && mass_b == 0)
+                {
+                    continue;
+                }
+                long vax = spans.Velocity_X[ia];
+                long vay = spans.Velocity_Y[ia];
+                long vaz = spans.Velocity_Z[ia];
+                long vbx = spans.Velocity_X[ib];
+                long vby = spans.Velocity_Y[ib];
+                long vbz = spans.Velocity_Z[ib];
+                Int128 rel_dot = (Int128)(vbx - vax) * contact.Normal_X
+                    + (Int128)(vby - vay) * contact.Normal_Y
+                    + (Int128)(vbz - vaz) * contact.Normal_Z;
+                long vn = (long)(rel_dot / 1000);
+                if (vn >= 0)
+                {
+                    continue;
+                }
+                if (mass_a == 0)
+                {
+                    spans.Velocity_X[ib] = vbx - (long)((Int128)vn * contact.Normal_X / 1000);
+                    spans.Velocity_Y[ib] = vby - (long)((Int128)vn * contact.Normal_Y / 1000);
+                    spans.Velocity_Z[ib] = vbz - (long)((Int128)vn * contact.Normal_Z / 1000);
+                    continue;
+                }
+                if (mass_b == 0)
+                {
+                    spans.Velocity_X[ia] = vax + (long)((Int128)vn * contact.Normal_X / 1000);
+                    spans.Velocity_Y[ia] = vay + (long)((Int128)vn * contact.Normal_Y / 1000);
+                    spans.Velocity_Z[ia] = vaz + (long)((Int128)vn * contact.Normal_Z / 1000);
+                    continue;
+                }
+                long coef_a = (long)((Int128)mass_b * 1000 / ((Int128)mass_a + mass_b));
+                long coef_b = (long)((Int128)mass_a * 1000 / ((Int128)mass_a + mass_b));
+                long dv_a = (long)((Int128)vn * coef_a / 1000);
+                long dv_b = (long)((Int128)vn * coef_b / 1000);
+                spans.Velocity_X[ia] = vax + (long)((Int128)dv_a * contact.Normal_X / 1000);
+                spans.Velocity_Y[ia] = vay + (long)((Int128)dv_a * contact.Normal_Y / 1000);
+                spans.Velocity_Z[ia] = vaz + (long)((Int128)dv_a * contact.Normal_Z / 1000);
+                spans.Velocity_X[ib] = vbx - (long)((Int128)dv_b * contact.Normal_X / 1000);
+                spans.Velocity_Y[ib] = vby - (long)((Int128)dv_b * contact.Normal_Y / 1000);
+                spans.Velocity_Z[ib] = vbz - (long)((Int128)dv_b * contact.Normal_Z / 1000);
+            }
+        }
+        /// <summary>
+        /// 统一发碰撞时槽位——事件顺序 = 槽号升序 + 槽内 Key Ordinal 升序（每接触对两方各一条）。
+        /// 方向取收集时定值：带事件方指向被命中方（对侧取反）。
+        /// </summary>
+        /// <param name="spans">块视图集。</param>
+        /// <param name="contacts">本帧接触对（收集序）。</param>
+        /// <param name="contact_count">接触对数。</param>
+        private void Raise_Hit_Events(Slot_Spans spans, Span<K3D_Contact> contacts, int contact_count)
+        {
+            int event_count = contact_count * 2;
+            if (event_count == 0)
+            {
+                return;
+            }
+            Span<int> order = stackalloc int[event_count];
+            for (int i = 0; i < event_count; i = i + 1)
+            {
+                order[i] = i;
+            }
+            for (int i = 1; i < event_count; i = i + 1)
+            {
+                int current = order[i];
+                K3D_Contact current_contact = contacts[current >> 1];
+                int current_slot = (current & 1) == 0 ? current_contact.Slot_A : current_contact.Slot_B;
+                int j = i - 1;
+                while (j >= 0)
+                {
+                    int prev = order[j];
+                    K3D_Contact prev_contact = contacts[prev >> 1];
+                    int prev_slot = (prev & 1) == 0 ? prev_contact.Slot_A : prev_contact.Slot_B;
+                    bool greater = false;
+                    if (prev_slot != current_slot)
+                    {
+                        greater = prev_slot > current_slot;
+                    }
+                    else
+                    {
+                        greater = string.CompareOrdinal(spans.Keys_Hit[prev_slot - 1], spans.Keys_Hit[current_slot - 1]) > 0;
+                    }
+                    if (greater == false)
+                    {
+                        break;
+                    }
+                    order[j + 1] = order[j];
+                    j = j - 1;
+                }
+                order[j + 1] = current;
+            }
+            for (int i = 0; i < event_count; i = i + 1)
+            {
+                int index = order[i];
+                K3D_Contact contact = contacts[index >> 1];
+                if ((index & 1) == 0)
+                {
+                    Trigger_Slot(
+                        spans,
+                        contact.Slot_A,
+                        K3D_Slot_Kind.Hit,
+                        contact.Slot_B,
+                        spans.Keys_Hit[contact.Slot_A - 1],
+                        contact.Contact_X,
+                        contact.Contact_Y,
+                        contact.Contact_Z,
+                        contact.Dir_X,
+                        contact.Dir_Y,
+                        contact.Dir_Z);
+                }
+                else
+                {
+                    Trigger_Slot(
+                        spans,
+                        contact.Slot_B,
+                        K3D_Slot_Kind.Hit,
+                        contact.Slot_A,
+                        spans.Keys_Hit[contact.Slot_B - 1],
+                        contact.Contact_X,
+                        contact.Contact_Y,
+                        contact.Contact_Z,
+                        -contact.Dir_X,
+                        -contact.Dir_Y,
+                        -contact.Dir_Z);
+                }
+            }
+        }
+        /// <summary>
+        /// 本帧接触对留存——收集时定死几何（穿透深度 / 单位法线 / 接触点 / 方向），位置修正后不回算。
+        /// </summary>
+        private readonly struct K3D_Contact
+        {
+            /// <summary>组槽号 A（槽号升序较小者）。</summary>
+            public int Slot_A { get; }
+
+            /// <summary>组槽号 B（槽号升序较大者）。</summary>
+            public int Slot_B { get; }
+
+            /// <summary>接触点 X（千分位定点 · 两形状最近点对中点）。</summary>
+            public long Contact_X { get; }
+
+            /// <summary>接触点 Y（千分位定点）。</summary>
+            public long Contact_Y { get; }
+
+            /// <summary>接触点 Z（千分位定点）。</summary>
+            public long Contact_Z { get; }
+
+            /// <summary>方向 X（B 减 A · 未归一化 · 带事件方指向被命中方）。</summary>
+            public long Dir_X { get; }
+
+            /// <summary>方向 Y（未归一化）。</summary>
+            public long Dir_Y { get; }
+
+            /// <summary>方向 Z（未归一化）。</summary>
+            public long Dir_Z { get; }
+
+            /// <summary>穿透深度（千分位定点 · 半径和减最近点距 · ≥ 0）。</summary>
+            public long Penetration { get; }
+
+            /// <summary>单位法线 X（千分位定点 · A 指向 B · 退化取 (0, 0, 1000)）。</summary>
+            public long Normal_X { get; }
+
+            /// <summary>单位法线 Y（千分位定点）。</summary>
+            public long Normal_Y { get; }
+
+            /// <summary>单位法线 Z（千分位定点）。</summary>
+            public long Normal_Z { get; }
+
+            /// <summary>
+            /// 构造接触对留存。
+            /// </summary>
+            /// <param name="slot_a">组槽号 A。</param>
+            /// <param name="slot_b">组槽号 B。</param>
+            /// <param name="contact_x">接触点 X。</param>
+            /// <param name="contact_y">接触点 Y。</param>
+            /// <param name="contact_z">接触点 Z。</param>
+            /// <param name="dir_x">方向 X。</param>
+            /// <param name="dir_y">方向 Y。</param>
+            /// <param name="dir_z">方向 Z。</param>
+            /// <param name="penetration">穿透深度。</param>
+            /// <param name="normal_x">单位法线 X。</param>
+            /// <param name="normal_y">单位法线 Y。</param>
+            /// <param name="normal_z">单位法线 Z。</param>
+            public K3D_Contact(
+                int slot_a,
+                int slot_b,
+                long contact_x,
+                long contact_y,
+                long contact_z,
+                long dir_x,
+                long dir_y,
+                long dir_z,
+                long penetration,
+                long normal_x,
+                long normal_y,
+                long normal_z)
+            {
+                Slot_A = slot_a;
+                Slot_B = slot_b;
+                Contact_X = contact_x;
+                Contact_Y = contact_y;
+                Contact_Z = contact_z;
+                Dir_X = dir_x;
+                Dir_Y = dir_y;
+                Dir_Z = dir_z;
+                Penetration = penetration;
+                Normal_X = normal_x;
+                Normal_Y = normal_y;
+                Normal_Z = normal_z;
+            }
         }
     }
 }

@@ -25,6 +25,10 @@
 | `KSM_Map_Data` | 地图数据集视图：格距 / 矩形尺寸 / 三层格点查询（碰撞 · 地形 · 顶点高度）——数据本体住 `I_Map`，本类只校验与转发 |
 | `KSM_Point` | X-Y 平面 + Z 高度，三个 `long`（千分位定点） |
 | `KSM_Grid_Query` | 纯算法：`Can_Stand` · `Resolve_Move` |
+| `KSM_Path_Query` | 寻路查询（独立实例 · 自持预计算图与工作区 · 构造给 `KSM_Map_Data`）——已落（K161 · 2026-12-29）→ `design-3d.md` §十 10.8 |
+| `KSM_Path_Size` | 半径档枚举（`Size_S` / `Size_M` / `Size_L` — 0.5 / 1.0 / 2.0 米上界） |
+| `KSM_Path_Result` | 寻路结果枚举（`Path_OK` / `Path_Partial` / `Path_Fail_Start` / `Path_Fail_Goal` / `Path_Fail_Unreachable` / `Path_Fail_Budget` / `Path_Fail_Radius`） |
+| `KSM_Path_Buffer` | 航点缓冲区（调用方持有 · 容量 3 点 · `Get_Count` / `Get_Point`） |
 | `KSM_Block_Spec` | 块规格类型（`Get_Block_Spec` 返回空数组） |
 | `KSM_Move_Result` | 移动结果枚举 |
 
@@ -37,6 +41,7 @@
 | 地面高度 | `Get_Ground_Z(x, y)` → long（千分位）——四顶点双线性插值 · **越界返回 0 并出声** · `Get_Ground_Slope(x, y, out slope_x, out slope_y)`（千分比 · 同一权重） |
 | 静态查询 | `Get_Pass_Level(sx, sy)` · `Can_Stand(center, radius, pass_level)` |
 | 移动 | `Resolve_Move(from, dx, dy, radius, pass_level, out, out)` → `KSM_Move_Result`——只返回结果，不写回 |
+| 寻路 | `Find_Path(from, to, radius, pass_level, budget, buffer)` → `KSM_Path_Result`（`KSM_SpaceMap` 转发口 → `KSM_Path_Query` 实例 · 首次调用 lazy 建图）· `KSM_Path_Query.Find_Path(from, to, radius, allowed, budget, buffer)`（枚举入口） |
 
 **通行等级名（沿用地图枚举）：** `Pass_Free` · `Block_Walk` · `Block_Fly` · `Block_Exist`
 
@@ -78,6 +83,18 @@
 
 - `Get_Pass_Level(sx, sy)`——取子格通行等级；越界返回 `Block_Exist`
 
+### 4.4 寻路（`Find_Path` · K161 · 2026-12-29）
+
+- 入口 `KSM_SpaceMap.Find_Path(from, to, radius, pass_level, budget, buffer)` → `KSM_Path_Result`（转发到 `KSM_Path_Query` 实例 · 首次调用 lazy 建图）
+- 半径定档：≤ 0.5 米 → S（节点 子格2×2）· ≤ 1.0 → M（大格）· ≤ 2.0 → L（大格2×2）· 超出 → `Path_Fail_Radius`
+- 节点可通行位图：`Can_Stand(节点中心, 档半径)` 逐节点算（lazy · 每 通行能力 × 档 一张 · 6 张）
+- HPA 两层 · 簇边长 16 节点 · 门户 = 簇界连续可通段的中点（跨簇一对端点）· 簇内 Dijkstra 预计算端点间距离
+- 抽象图加权 A*（w = 2 · 8 向 · 禁切角 · 固定遍历序）· 预算 = 抽象图 A* 扩展节点上限（入参）
+- 起点不可站 → `Path_Fail_Start` · 终点不可站 → 吸附最近可站节点（方环扫描上限 16 节点）
+- 输出航点（不含起点 · 末点 = 终点）· 拉直判据 = 沿线段按 25000 步采样 `Can_Stand(p, 半径 + 25000)` 全程通过
+- 航点上限 3（`KSM_Path_Buffer` 容量）· 截断或预算尽 → `Path_Partial`
+- 无数据块 · 不进快照 · 不进 Tick
+
 ## 五、与内核 / 实体服务的关系
 
 | 面 | 做法 |
@@ -93,5 +110,6 @@
 | 项 | 现状 |
 |:--|:--|
 | 层 / 高度 | 高度**进判定**（2026-12-28 定案）——`Get_Ground_Z(x, y)` 双线性采样 + 顶点坡度场（`gx` / `gy` 装载期预计算）· `Can_Stand` / `Resolve_Move` 的平面判定不变（墙体走 2D 通行等级）· 详见 `design-3d.md` §十 10.7 |
-| 网格 A* 寻路 | 未上——入参带通行能力 |
+| 网格 A* 寻路 | **已落（2026-12-29 · K161）**——子格级 HPA 两层（簇 16 节点）· 三半径档 S 0.5 / M 1.0 / L 2.0 → 节点粒度 子格2×2 / 大格 / 大格2×2 · 节点中心可通行位图（`Can_Stand(节点中心, 档半径)`）· 通行能力 walk / fly × 档 = 6 张图（lazy）· 加权 A*（w = 2）· 航点输出（拉直 + margin 25000）· 详见 `ccbp:Project/Keel/design-3d.md` §十 10.8 |
+| 胶囊 × 墙体截断 | 未落（K166）——`Resolve_Move` 运行期无消费方，墙体截断归胶囊侧 |
 | 动态碰撞响应 | 移交 3D 胶囊体（本系统不再持有占位） |

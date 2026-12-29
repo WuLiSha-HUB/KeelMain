@@ -26,6 +26,11 @@ namespace Keel_Main
         private I_Core? _core;
 
         /// <summary>
+        /// 寻路查询——懒建（首次寻路才建 · 自持预计算图与工作区）。
+        /// </summary>
+        private KSM_Path_Query? _path_query;
+
+        /// <summary>
         /// 实例号——内核创建路径写入。
         /// </summary>
         private int _unit_id;
@@ -214,15 +219,7 @@ namespace Keel_Main
         /// <returns>可站返回 true。</returns>
         public bool Can_Stand(KSM_Point center, long radius, string pass_level)
         {
-            Pass_Level allowed = Pass_Level.Pass_Free;
-            if (string.Equals(pass_level, "fly", StringComparison.Ordinal) == true)
-            {
-                allowed = Pass_Level.Block_Walk;
-            }
-            else if (string.Equals(pass_level, "walk", StringComparison.Ordinal) == false)
-            {
-                Write_Log(Log_Levels.Log_Level_Warn, "可站判定收到未知通行能力 ｜ pass_level=" + pass_level + " ｜ 按 walk 处理");
-            }
+            Pass_Level allowed = Parse_Allowed(pass_level);
             return KSM_Grid_Query.Can_Stand(_map, center, radius, allowed);
         }
 
@@ -246,12 +243,53 @@ namespace Keel_Main
             out long out_dx,
             out long out_dy)
         {
-            Pass_Level allowed = Pass_Level.Pass_Free;
+            Pass_Level allowed = Parse_Allowed(pass_level);
+            return KSM_Grid_Query.Resolve_Move(_map, from, dx, dy, radius, allowed, out out_dx, out out_dy);
+        }
+
+        /// <summary>
+        /// 寻路——静态网格寻路（三半径档 · HPA 两层 · 航点输出）；结果写入调用方缓冲区。
+        /// </summary>
+        /// <param name="from">起点（世界坐标 · 千分位定点）。</param>
+        /// <param name="to">终点（世界坐标 · 千分位定点）。</param>
+        /// <param name="radius">单位半径（千分位定点）。</param>
+        /// <param name="pass_level">通行能力（walk / fly）；其余值按 walk 处理并出声。</param>
+        /// <param name="budget">搜索预算（扩展节点上限）。</param>
+        /// <param name="buffer">航点缓冲区（调用方持有）。</param>
+        /// <returns>寻路结果。</returns>
+        public KSM_Path_Result Find_Path(
+            KSM_Point from,
+            KSM_Point to,
+            long radius,
+            string pass_level,
+            int budget,
+            KSM_Path_Buffer buffer)
+        {
+            if (_path_query == null)
+            {
+                _path_query = new KSM_Path_Query(_map);
+            }
+            Pass_Level allowed = Parse_Allowed(pass_level);
+            return _path_query.Find_Path(from, to, radius, allowed, budget, buffer);
+        }
+
+        /// <summary>
+        /// 通行能力串解析——walk → Pass_Free · fly → Block_Walk · 未知值按 walk 处理并出声。
+        /// </summary>
+        /// <param name="pass_level">通行能力串。</param>
+        /// <returns>通行能力枚举。</returns>
+        private Pass_Level Parse_Allowed(string pass_level)
+        {
             if (string.Equals(pass_level, "fly", StringComparison.Ordinal) == true)
             {
-                allowed = Pass_Level.Block_Walk;
+                return Pass_Level.Block_Walk;
             }
-            return KSM_Grid_Query.Resolve_Move(_map, from, dx, dy, radius, allowed, out out_dx, out out_dy);
+            if (string.Equals(pass_level, "walk", StringComparison.Ordinal) == true)
+            {
+                return Pass_Level.Pass_Free;
+            }
+            Write_Log(Log_Levels.Log_Level_Warn, "可站判定收到未知通行能力 ｜ pass_level=" + pass_level + " ｜ 按 walk 处理");
+            return Pass_Level.Pass_Free;
         }
 
         /// <summary>
