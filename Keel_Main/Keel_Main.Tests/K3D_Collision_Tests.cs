@@ -562,7 +562,7 @@ namespace Keel_Main.Tests
             long[] positions = new long[6] { 0, 0, 500, 0, 0, 1500 };
             K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
             capsule[0] = new K3D_Capsule_Def(0, 1);
-            K3D_Group_Type body = new K3D_Group_Type("test.upright", "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 100, 0, 0, 0, 0);
+            K3D_Group_Type body = new K3D_Group_Type("test.upright", "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 100, 0, 0);
             K3D_Group_Unit unit = New_Unit(core, Packs(body), sink);
             KSM_Map_Local local = new KSM_Map_Local(20, 20, 100);
             unit.Bind_Map(local);
@@ -778,52 +778,34 @@ namespace Keel_Main.Tests
             core.Dispose();
         }
         /// <summary>
-        /// 路径写入——非法参数（null 数组 · 点数越界 · 数组不足 · 槽号越界）拒绝；合法写入后点数与路径块可读，速度块不被清零。
+        /// 方向写入——槽号越界或空槽拒绝；合法写入后方向块可读，速度块不被清零；(0, 0) = 无输入。
         /// </summary>
         [Fact]
-        public void Set_Group_Path_Should_Validate_And_Keep_Velocity()
+        public void Set_Group_Move_Dir_Should_Validate_And_Keep_Velocity()
         {
             K_Core core = New_Core();
             K3D_Group_Unit unit = New_Unit(core, Packs(Make_Walker_Group("test.walker")), null);
             Start_Core(core, unit);
             int slot = 0;
             Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.walker", 0, 0, "", "", "", out slot));
-            K3D_Point[] points = new K3D_Point[3];
-            points[0] = new K3D_Point(1000, 2000, 3000);
-            points[1] = new K3D_Point(4000, 5000, 6000);
-            points[2] = new K3D_Point(7000, 8000, 9000);
-            K3D_Point[] null_points = null!;
-            Assert.False(unit.Set_Group_Path(slot, null_points, 1, true));
-            Assert.False(unit.Set_Group_Path(slot, points, 0, true));
-            Assert.False(unit.Set_Group_Path(slot, points, K3D_Move_Constants.Path_Max_Points + 1, true));
-            K3D_Point[] short_points = new K3D_Point[1];
-            short_points[0] = new K3D_Point(1000, 0, 0);
-            Assert.False(unit.Set_Group_Path(slot, short_points, 2, true));
-            Assert.False(unit.Set_Group_Path(0, points, 1, true));
-            Assert.False(unit.Set_Group_Path(K3D_Blocks.Slot_Capacity + 1, points, 1, true));
+            Assert.False(unit.Set_Group_Move_Dir(0, 1000, 0));
+            Assert.False(unit.Set_Group_Move_Dir(K3D_Blocks.Slot_Capacity + 1, 1000, 0));
+            Assert.False(unit.Set_Group_Move_Dir(2, 1000, 0));
             core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] = 7777;
-            Assert.True(unit.Set_Group_Path(slot, points, 2, true));
-            Assert.Equal(2, unit.Get_Group_Path_Count(slot));
-            Span<long> path_points = core.Data.Get_Long(K3D_Blocks.Slot_Path_Points);
-            int base_index = (slot - 1) * K3D_Move_Constants.Path_Max_Points * 3;
-            Assert.Equal(1000, path_points[base_index]);
-            Assert.Equal(2000, path_points[base_index + 1]);
-            Assert.Equal(4000, path_points[base_index + 3]);
-            Assert.Equal(0, path_points[base_index + 6]);
-            Assert.Equal(1, core.Data.Get_Int(K3D_Blocks.Slot_Path_End_Flag)[slot - 1]);
+            Assert.True(unit.Set_Group_Move_Dir(slot, 600, 800));
+            Assert.Equal(600, core.Data.Get_Int(K3D_Blocks.Slot_Move_Dir_X)[slot - 1]);
+            Assert.Equal(800, core.Data.Get_Int(K3D_Blocks.Slot_Move_Dir_Y)[slot - 1]);
             Assert.Equal(7777, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
-            Assert.True(unit.Set_Group_Path(slot, points, 1, false));
-            Assert.Equal(1, unit.Get_Group_Path_Count(slot));
-            Assert.Equal(0, path_points[base_index + 3]);
-            Assert.Equal(0, core.Data.Get_Int(K3D_Blocks.Slot_Path_End_Flag)[slot - 1]);
-            Assert.Equal(0, unit.Get_Group_Path_Count(0));
+            Assert.True(unit.Set_Group_Move_Dir(slot, 0, 0));
+            Assert.Equal(0, core.Data.Get_Int(K3D_Blocks.Slot_Move_Dir_X)[slot - 1]);
+            Assert.Equal(0, core.Data.Get_Int(K3D_Blocks.Slot_Move_Dir_Y)[slot - 1]);
             core.Dispose();
         }
         /// <summary>
-        /// 路径消费——到达第 0 点即左移（第 1 点变第 0 点 · 剩余点数减一 · 空位清零）。
+        /// 方向推进——方向 (1, 0) 写入后位置沿 +X 推进；方向清回 (0, 0) 后无输入（摩擦减速至停）。
         /// </summary>
         [Fact]
-        public void Path_Should_Consume_And_Shift_On_Reach()
+        public void Advance_Motion_Should_Follow_Move_Dir_Then_Coast()
         {
             K_Core core = New_Core();
             K3D_Group_Unit unit = New_Unit(core, Packs(Make_Walker_Group("test.walker")), null);
@@ -833,47 +815,18 @@ namespace Keel_Main.Tests
             int slot = 0;
             Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.walker", 0, 0, "", "", "", out slot));
             Assert.True(unit.Set_Group_Origin(slot, 0, 0, 0));
-            K3D_Point[] points = new K3D_Point[2];
-            points[0] = new K3D_Point(500, 0, 0);
-            points[1] = new K3D_Point(9000, 0, 0);
-            Assert.True(unit.Set_Group_Path(slot, points, 2, false));
-            Push_Frames(core, 1);
-            Assert.Equal(1, unit.Get_Group_Path_Count(slot));
-            Span<long> path_points = core.Data.Get_Long(K3D_Blocks.Slot_Path_Points);
-            int base_index = (slot - 1) * K3D_Move_Constants.Path_Max_Points * 3;
-            Assert.Equal(9000, path_points[base_index]);
-            Assert.Equal(0, path_points[base_index + 3]);
-            core.Dispose();
-        }
-        /// <summary>
-        /// 路径推进——有目标即受力推进（位置朝目标移动）；到达消耗至剩余点数 0 后不再推进（摩擦力停车）。
-        /// </summary>
-        [Fact]
-        public void Advance_Motion_Should_Follow_Path_Then_Stop()
-        {
-            K_Core core = New_Core();
-            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Walker_Group("test.walker")), null);
-            KSM_Map_Local local = new KSM_Map_Local(20, 20, 100);
-            unit.Bind_Map(local);
-            Start_Core(core, unit);
-            int slot = 0;
-            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.walker", 0, 0, "", "", "", out slot));
-            Assert.True(unit.Set_Group_Origin(slot, 0, 0, 0));
-            K3D_Point[] points = new K3D_Point[1];
-            points[0] = new K3D_Point(9000, 0, 0);
-            Assert.True(unit.Set_Group_Path(slot, points, 1, false));
-            Push_Frames(core, 1);
-            Assert.Equal(1, unit.Get_Group_Path_Count(slot));
-            Push_Frames(core, 60);
-            Assert.Equal(0, unit.Get_Group_Path_Count(slot));
-            long x = unit.Get_Group_Origin(slot).X;
-            Assert.True(x >= 7000);
-            Assert.True(x <= 11000);
+            Assert.True(unit.Set_Group_Move_Dir(slot, 1000, 0));
+            Push_Frames(core, 10);
+            Assert.True(unit.Get_Group_Origin(slot).X > 0);
             Assert.Equal(0, unit.Get_Group_Origin(slot).Y);
+            Assert.True(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] > 0);
+            Assert.True(unit.Set_Group_Move_Dir(slot, 0, 0));
+            Push_Frames(core, 60);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
             core.Dispose();
         }
         /// <summary>
-        /// 构造可移动的直立胶囊组类型——双球单胶囊 · 质量 1000 · 功率 1e10 · 加速度上限 4e6 · 摩擦 1000 · 制动 1000 · 停速 1000。
+        /// 构造可移动的直立胶囊组类型——双球单胶囊 · 质量 1000 · 功率 1e10 · 加速度上限 4e6 · 摩擦 1000 · 停速 1000。
         /// </summary>
         /// <param name="key">组键。</param>
         /// <returns>组类型。</returns>
@@ -883,7 +836,7 @@ namespace Keel_Main.Tests
             long[] positions = new long[6] { 0, 0, 500, 0, 0, 1500 };
             K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
             capsule[0] = new K3D_Capsule_Def(0, 1);
-            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 10000000000, 4000000, 1000, 1000, 1000, 0, 0);
+            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 10000000000, 4000000, 1000, 0, 0);
         }
 
         /// <summary>
@@ -1283,7 +1236,7 @@ namespace Keel_Main.Tests
             K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
             capsule[0] = new K3D_Capsule_Def(0, 1);
             K3D_Group_Type lean = new K3D_Group_Type("test.lean", "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000);
-            K3D_Group_Type upright = new K3D_Group_Type("test.straight", "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 0, 0, 0, 0, 0);
+            K3D_Group_Type upright = new K3D_Group_Type("test.straight", "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 0, 0, 0);
             K3D_Group_Unit unit = New_Unit(core, Packs(lean, upright), null);
             KSM_Map_Local local = new KSM_Map_Local(20, 20, 100000);
             for (int vx = 0; vx <= 20; vx = vx + 1)
@@ -1493,7 +1446,7 @@ namespace Keel_Main.Tests
             long[] positions = new long[6] { 0, 0, 500, 0, 0, 1500 };
             K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
             capsule[0] = new K3D_Capsule_Def(0, 1);
-            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 100, 0, 0, 0, 0);
+            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 100, 0, 0);
         }
 
         /// <summary>
@@ -1507,7 +1460,7 @@ namespace Keel_Main.Tests
             long[] positions = new long[6] { 0, 0, 500, 0, 0, 1500 };
             K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
             capsule[0] = new K3D_Capsule_Def(0, 1);
-            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 0, 0, 0, 0, 0);
+            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 0, 0, 0);
         }
 
         /// <summary>

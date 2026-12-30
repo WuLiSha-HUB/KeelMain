@@ -150,14 +150,7 @@ namespace TG_Game
             int axis_x = row.Axis[0];
             int axis_y = row.Axis[1];
             bool moving = axis_x != 0 || axis_y != 0;
-            if (moving == true)
-            {
-                Move_Hero(axis_x, axis_y);
-            }
-            else
-            {
-                Stop_Hero();
-            }
+            Move_Hero(axis_x, axis_y);
             Follow_Attack_Capsule(span);
             int state = _fsm.Get_State(_slot);
             if (state == TG_Act_Hero_Machine.State_Attack)
@@ -314,44 +307,17 @@ namespace TG_Game
             _hero_group = hero_group;
         }
 
-        /// <summary>角色位移——轴输入归一成方向，写一个前瞻路径点（当前原点 + 方向 × Path_Lookahead）；
-        /// 推进由 3D 判定组的位移贴地 / 能量池完成（角色本体不直接改位置）。</summary>
-        /// <param name="axis_x">X 轴输入（千分位定点）。</param>
-        /// <param name="axis_y">Y 轴输入（千分位定点）。</param>
+        /// <summary>角色移动输入——轴（世界方向矢量 · 模 1000 · 外部宿主已归一 · (0, 0) = 无输入）直写方向块；
+        /// 位移由 3D 判定组的能量池推进（角色本体不直接改位置）。</summary>
+        /// <param name="axis_x">方向 X（千分位定点 · 模 1000）。</param>
+        /// <param name="axis_y">方向 Y（千分位定点 · 模 1000）。</param>
         private void Move_Hero(int axis_x, int axis_y)
         {
             if (_collision == null)
             {
                 return;
             }
-            long length = K3D_Math.Isqrt((long)((Int128)axis_x * axis_x + (Int128)axis_y * axis_y));
-            if (length <= 0)
-            {
-                return;
-            }
-            K3D_Point origin = _collision.Get_Group_Origin(_hero_group);
-            K3D_Point[] points = new K3D_Point[1];
-            points[0] = new K3D_Point(
-                origin.X + (long)axis_x * TG_Act_Scene.Path_Lookahead / length,
-                origin.Y + (long)axis_y * TG_Act_Scene.Path_Lookahead / length,
-                origin.Z);
-            _collision.Set_Group_Path(_hero_group, points, 1, false);
-        }
-
-        /// <summary>松轴——把路径点收回到当前原点：下一帧到达判据即消费（剩余点数归零 → 无输入 → 摩擦减速）。</summary>
-        private void Stop_Hero()
-        {
-            if (_collision == null)
-            {
-                return;
-            }
-            if (_collision.Get_Group_Path_Count(_hero_group) <= 0)
-            {
-                return;
-            }
-            K3D_Point[] points = new K3D_Point[1];
-            points[0] = _collision.Get_Group_Origin(_hero_group);
-            _collision.Set_Group_Path(_hero_group, points, 1, false);
+            _collision.Set_Group_Move_Dir(_hero_group, axis_x, axis_y);
         }
 
         /// <summary>攻击胶囊跟随——攻击胶囊槽位有效且未销毁时，其世界原点跟到角色胶囊的世界原点。</summary>

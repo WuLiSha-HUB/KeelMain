@@ -163,13 +163,15 @@
 | 4014 | `Velocity_X` | long | 4096 | ✅ 已落（K158） |
 | 4015 | `Velocity_Y` | long | 4096 | ✅ 已落（K158） |
 | 4016 | `Velocity_Z` | long | 4096 | ✅ 已落（K158） |
-| 4017 | `Slot_Path_Points` | long | 36864（4096 × 9） | ✅ 已落（K165） |
-| 4018 | `Slot_Path_Count` | int | 4096 | ✅ 已落（K165） |
-| 4019 | `Slot_Path_End_Flag` | int | 4096 | ✅ 已落（K165） |
+| 4017 | `Slot_Path_Points` | long | 36864（4096 × 9） | ⛔ 退役（K170 · ID 不重用） |
+| 4018 | `Slot_Path_Count` | int | 4096 | ⛔ 退役（K170 · ID 不重用） |
+| 4019 | `Slot_Path_End_Flag` | int | 4096 | ⛔ 退役（K170 · ID 不重用） |
+| 4020 | `Slot_Move_Dir_X` | int | 4096 | ✅ 已落（K170） |
+| 4021 | `Slot_Move_Dir_Y` | int | 4096 | ✅ 已落（K170） |
 
 > 说明：本段归属**系统模块**，常量单点在模块侧 `Keel_Main/Keel_Main/Systems/Collision3D/K3D_Blocks.cs`，本表为登记副本。
 > `Velocity_X` / `Velocity_Y` / `Velocity_Z` 组槽位速度（千分位定点 · 创建与清槽归零 · 本轮只落块与归零，解算未落）。
-> `Slot_Path_Points` 每槽 3 点 × X / Y / Z（千分位定点 · 第 0 点 = 当前目标）；`Slot_Path_Count` 剩余点数 0..3（0 = 耗尽无目标）；`Slot_Path_End_Flag` 剩余末点为真终点（1 = 是 · 制动窗只在此启用）。三块经 `K3D_Group_Unit.Set_Group_Path` 写入（写路径 = 覆写点与终点标志、剩余点数置为本次点数、不清速度块），到达第 0 点即左移消费，创建与清槽归零。
+> `Slot_Move_Dir_X` / `Slot_Move_Dir_Y` 单位方向矢量（千分位定点 · 模 1000 · (0, 0) = 无输入）——3D 胶囊系统的唯一输入；经 `K3D_Group_Unit.Set_Group_Move_Dir` 写入（只写方向块、不清速度块），创建与清槽归零。原 4017–4019（路径点 / 剩余点数 / 终点标志 · K165）已退役（K170）。
 > `Slot_Flags` bit0 = 活跃；`Slot_Pack` / `Slot_Type` 每槽包序号与组类型序号（下标 + 1，`0` = 无）；`Slot_Frame` 每槽当前帧游标（0 起）；`Slot_Camp` 阵营（运行时隶属，不参与过滤）；`Slot_Owner` 归属实体 `Entity_ID`（`0` = 无）；`Slot_Origin` 每槽世界原点（X / Y / Z 千分位定点，第一期仅平移）；`Slot_Key_Born` / `Slot_Key_Dead` / `Slot_Key_Hit` 三槽位 Key（创建组实体时注入，空 = 不响应）；`Used_Count` 活跃槽数（免全表扫）；`Pair_A` / `Pair_B` / `Pair_Count` 已结算组对台账（上限 64 对 · 槽销毁即压缩剔除涉及条目）。
 > 槽容量 4096，取号现扫最小空号（同 Entity 先例 · 空闲集合不落盘）；组对台账满 64 对后再现新对出声并拒结算（不重复触发）。
 > 块由**装配层**按 `K3D_Group_Unit.Get_Block_Spec()` 开辟，内容随整区打包进快照。

@@ -147,22 +147,6 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 制动增益 G——闭环限速（1/秒）。
-        /// </summary>
-        public long Brake_Gain
-        {
-            get;
-        }
-
-        /// <summary>
-        /// 到达速度阈值——末节点到达判据（千分位定点）。
-        /// </summary>
-        public long Stop_Speed
-        {
-            get;
-        }
-
-        /// <summary>
         /// 转身速度——朝向缓动步长（度/秒）。
         /// </summary>
         public long Turn_Speed
@@ -196,8 +180,6 @@ namespace Keel_Main
         /// <param name="power">额定功率（千分位定点 · 0 = 无驱动）。</param>
         /// <param name="max_force">最大出力（千分位定点 · 0 = 无驱动）。</param>
         /// <param name="friction_mu">行走阻力系数 μ（千分比 · 1000 = 1.0）。</param>
-        /// <param name="brake_gain">制动增益 G（1/秒）。</param>
-        /// <param name="stop_speed">到达速度阈值（千分位定点）。</param>
         /// <param name="turn_speed">转身速度（度/秒）。</param>
         /// <param name="tilt_ratio">倾斜比例（千分比 · 0..1000 · 0 = 完全直立 · 缺省 500）。</param>
         public K3D_Group_Type(
@@ -216,8 +198,6 @@ namespace Keel_Main
             long power = 0,
             long max_force = 0,
             long friction_mu = 0,
-            long brake_gain = 0,
-            long stop_speed = 0,
             long turn_speed = 0,
             long tilt_ratio = 500)
         {
@@ -318,7 +298,7 @@ namespace Keel_Main
                     }
                 }
             }
-            if (power < 0 || max_force < 0 || friction_mu < 0 || brake_gain < 0 || stop_speed < 0 || turn_speed < 0)
+            if (power < 0 || max_force < 0 || friction_mu < 0 || turn_speed < 0)
             {
                 throw new ArgumentOutOfRangeException("power", "运动参数不可为负 ｜ key=" + group_key);
             }
@@ -370,8 +350,6 @@ namespace Keel_Main
             Power = power;
             Max_Force = max_force;
             Friction_Mu = friction_mu;
-            Brake_Gain = brake_gain;
-            Stop_Speed = stop_speed;
             Turn_Speed = turn_speed;
             Tilt_Ratio = tilt_ratio;
         }
@@ -385,8 +363,6 @@ namespace Keel_Main
         /// <param name="power">额定功率（千分位定点）。</param>
         /// <param name="max_force">最大出力（千分位定点 · 0 = 无驱动）。</param>
         /// <param name="friction_mu">行走阻力系数 μ（千分比）。</param>
-        /// <param name="brake_gain">制动增益 G（1/秒）。</param>
-        /// <param name="stop_speed">到达速度阈值（千分位定点）。</param>
         /// <param name="turn_speed">转身速度（度/秒）。</param>
         /// <param name="tilt_ratio">倾斜比例（千分比 · 缺省 500）。</param>
         /// <returns>组类型。</returns>
@@ -397,8 +373,6 @@ namespace Keel_Main
             long power = 0,
             long max_force = 0,
             long friction_mu = 0,
-            long brake_gain = 0,
-            long stop_speed = 0,
             long turn_speed = 0,
             long tilt_ratio = 500)
         {
@@ -430,8 +404,6 @@ namespace Keel_Main
                 power,
                 max_force,
                 friction_mu,
-                brake_gain,
-                stop_speed,
                 turn_speed,
                 tilt_ratio);
         }

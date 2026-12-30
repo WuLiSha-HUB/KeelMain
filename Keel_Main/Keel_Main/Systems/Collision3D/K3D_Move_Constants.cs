@@ -16,11 +16,6 @@
         public const long Ground_Touch_Tolerance = 5000;
 
         /// <summary>
-        /// 路径点上限——路径块每槽可容纳的点数（3 点固定 · 移位消费）。
-        /// </summary>
-        public const int Path_Max_Points = 3;
-
-        /// <summary>
         /// 静摩擦比例——最大静摩擦力 = 动摩擦力 × 1500 / 1000（1.5 倍 · 动静迟滞）。
         /// </summary>
         public const long Static_Mu_Ratio = 1500;

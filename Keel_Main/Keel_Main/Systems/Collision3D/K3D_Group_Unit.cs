@@ -85,7 +85,7 @@ namespace Keel_Main
         /// <returns>块规格数组。</returns>
         public static K3D_Block_Spec[] Get_Block_Spec()
         {
-            K3D_Block_Spec[] specs = new K3D_Block_Spec[20];
+            K3D_Block_Spec[] specs = new K3D_Block_Spec[19];
             specs[0] = new K3D_Block_Spec(K3D_Blocks.Slot_Flags, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位标志（bit0 = 活跃）");
             specs[1] = new K3D_Block_Spec(K3D_Blocks.Slot_Pack, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位包序号（下标 + 1）");
             specs[2] = new K3D_Block_Spec(K3D_Blocks.Slot_Type, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位组类型序号（包内下标 + 1）");
@@ -103,9 +103,8 @@ namespace Keel_Main
             specs[14] = new K3D_Block_Spec(K3D_Blocks.Velocity_X, true, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位速度 X（千分位定点）");
             specs[15] = new K3D_Block_Spec(K3D_Blocks.Velocity_Y, true, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位速度 Y（千分位定点）");
             specs[16] = new K3D_Block_Spec(K3D_Blocks.Velocity_Z, true, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位速度 Z（千分位定点）");
-            specs[17] = new K3D_Block_Spec(K3D_Blocks.Slot_Path_Points, true, false, K3D_Blocks.Slot_Capacity * K3D_Move_Constants.Path_Max_Points * 3, "3D 判定组槽位路径点（千分位定点 3 点 × X / Y / Z）");
-            specs[18] = new K3D_Block_Spec(K3D_Blocks.Slot_Path_Count, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位路径剩余点数（0 = 耗尽）");
-            specs[19] = new K3D_Block_Spec(K3D_Blocks.Slot_Path_End_Flag, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位路径终点标志（1 = 真终点）");
+            specs[17] = new K3D_Block_Spec(K3D_Blocks.Slot_Move_Dir_X, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位移动方向 X（千分位定点 · 模 1000）");
+            specs[18] = new K3D_Block_Spec(K3D_Blocks.Slot_Move_Dir_Y, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位移动方向 Y（千分位定点 · 模 1000）");
             return specs;
         }
 
@@ -488,7 +487,7 @@ namespace Keel_Main
                     long speed = K3D_Math.Isqrt((long)speed_sq);
                     long a_in_x = 0;
                     long a_in_y = 0;
-                    Apply_Path_Input(spans, i, type, ox, oy, speed, out a_in_x, out a_in_y);
+                    Apply_Move_Input(spans, i, type, out a_in_x, out a_in_y);
                     if (speed == 0)
                     {
                         // 静止分支：力域门槛——最大出力 + 坡面重力切向 vs 最大静摩擦
@@ -596,142 +595,40 @@ namespace Keel_Main
             }
         }
         /// <summary>
-        /// 路径输入 a_in——朝路径第 0 点推进（仅贴地调用）：到达即消费（吃第 0 点 · 左移 · 点数减一）；
-        /// 真终点的末点走闭环限速（制动窗内 v_des = d × Brake_Gain，窗外巡航 V_T）；
-        /// 限幅 a_lim = min(Max_Force × 1000 / Mass, Power × 1000 / (Mass × max(speed, 1)))，速度已达 v_des 即不推（闭环限速）。
+        /// 移动输入 a_in——读方向块（外部给定的单位方向矢量 · 模 1000）：a_in = 方向 × a_max（Max_Force × 1000 / Mass）；
+        /// 方向块 (0, 0) = 无输入；无驱动类型（Power / Max_Force ≤ 0）不给输入。
         /// </summary>
         /// <param name="spans">块视图集。</param>
         /// <param name="index">槽下标（0 起）。</param>
         /// <param name="type">组类型。</param>
-        /// <param name="ox">槽位世界原点 X。</param>
-        /// <param name="oy">槽位世界原点 Y。</param>
-        /// <param name="speed">当前速度模长（千分位定点）。</param>
         /// <param name="a_x">加速度增量 X（出参 · 千分位定点/秒²）。</param>
         /// <param name="a_y">加速度增量 Y（出参）。</param>
-        private void Apply_Path_Input(
+        private void Apply_Move_Input(
             Slot_Spans spans,
             int index,
             K3D_Group_Type type,
-            long ox,
-            long oy,
-            long speed,
             out long a_x,
             out long a_y)
         {
             a_x = 0;
             a_y = 0;
-            int count = spans.Path_Count[index];
-            if (count <= 0)
+            long dir_x = spans.Move_Dir_X[index];
+            long dir_y = spans.Move_Dir_Y[index];
+            if (dir_x == 0 && dir_y == 0)
             {
                 return;
-            }
-            int stride = K3D_Move_Constants.Path_Max_Points * 3;
-            long tx = spans.Path_Points[index * stride];
-            long ty = spans.Path_Points[index * stride + 1];
-            Int128 dx = (Int128)tx - ox;
-            Int128 dy = (Int128)ty - oy;
-            Int128 dist_sq = dx * dx + dy * dy;
-            Int128 r = type.Bound_Radius;
-            bool reached = dist_sq <= r * r;
-            bool true_end = false;
-            if (count == 1 && spans.Path_End_Flag[index] == 1)
-            {
-                true_end = true;
-            }
-            if (reached == true)
-            {
-                if (true_end == false || speed <= type.Stop_Speed)
-                {
-                    Consume_Path_Point(spans, index);
-                    return;
-                }
             }
             if (type.Power <= 0 || type.Max_Force <= 0)
             {
                 return;
             }
-            long dist = K3D_Math.Isqrt((long)dist_sq);
-            if (dist <= 0)
+            long a_max = (long)((Int128)type.Max_Force * 1000 / type.Mass);
+            if (a_max <= 0)
             {
                 return;
             }
-            long v_des = long.MaxValue;
-            long v_t = Compute_Terminal_Speed(type);
-            if (v_t >= 0)
-            {
-                v_des = v_t;
-            }
-            if (true_end == true && type.Brake_Gain > 0 && v_t > 0)
-            {
-                long d0 = (long)((Int128)v_t * 1000 / type.Brake_Gain);
-                if (dist_sq <= (Int128)d0 * d0)
-                {
-                    v_des = (long)((Int128)dist * type.Brake_Gain / 1000);
-                }
-            }
-            if (speed >= v_des)
-            {
-                return;
-            }
-            long a_lim = (long)((Int128)type.Max_Force * 1000 / type.Mass);
-            long speed_floor = speed;
-            if (speed_floor < 1)
-            {
-                speed_floor = 1;
-            }
-            Int128 denom = (Int128)type.Mass * speed_floor;
-            long a_power = (long)((Int128)type.Power * 1000 / denom);
-            if (a_power < a_lim)
-            {
-                a_lim = a_power;
-            }
-            if (a_lim <= 0)
-            {
-                return;
-            }
-            a_x = (long)((Int128)a_lim * dx * 1000 / dist / 1000);
-            a_y = (long)((Int128)a_lim * dy * 1000 / dist / 1000);
-        }
-        /// <summary>
-        /// 吃掉路径第 0 点——左移余点（第 1 点变第 0 点 · 第 2 点变第 1 点 · 空位清零），剩余点数减一；
-        /// 点数归零时终点标志一并清零。
-        /// </summary>
-        /// <param name="spans">块视图集。</param>
-        /// <param name="index">槽下标（0 起）。</param>
-        private static void Consume_Path_Point(Slot_Spans spans, int index)
-        {
-            int stride = K3D_Move_Constants.Path_Max_Points * 3;
-            int base_index = index * stride;
-            for (int p = 0; p < K3D_Move_Constants.Path_Max_Points - 1; p = p + 1)
-            {
-                spans.Path_Points[base_index + p * 3] = spans.Path_Points[base_index + (p + 1) * 3];
-                spans.Path_Points[base_index + p * 3 + 1] = spans.Path_Points[base_index + (p + 1) * 3 + 1];
-                spans.Path_Points[base_index + p * 3 + 2] = spans.Path_Points[base_index + (p + 1) * 3 + 2];
-            }
-            int last = K3D_Move_Constants.Path_Max_Points - 1;
-            spans.Path_Points[base_index + last * 3] = 0;
-            spans.Path_Points[base_index + last * 3 + 1] = 0;
-            spans.Path_Points[base_index + last * 3 + 2] = 0;
-            spans.Path_Count[index] = spans.Path_Count[index] - 1;
-            if (spans.Path_Count[index] <= 0)
-            {
-                spans.Path_End_Flag[index] = 0;
-            }
-        }
-        /// <summary>
-        /// 终端速度 V_T——恒定功率与行走阻力的平衡速度（平地 · 派生量不进块）：
-        /// Power × 1000 × 1000 / (Mass × Friction_Mu × Gravity)；Friction_Mu = 0 时无平衡（返回 -1）。
-        /// </summary>
-        /// <param name="type">组类型。</param>
-        /// <returns>终端速度（千分位定点）；无平衡返回 -1。</returns>
-        private static long Compute_Terminal_Speed(K3D_Group_Type type)
-        {
-            if (type.Friction_Mu <= 0 || type.Mass <= 0)
-            {
-                return -1;
-            }
-            Int128 denom = (Int128)type.Mass * type.Friction_Mu * K3D_Move_Constants.Gravity;
-            return (long)((Int128)type.Power * 1000 * 1000 / denom);
+            a_x = (long)((Int128)a_max * dir_x / 1000);
+            a_y = (long)((Int128)a_max * dir_y / 1000);
         }
 
         /// <summary>
@@ -899,12 +796,8 @@ namespace Keel_Main
             spans.Velocity_X[index] = 0;
             spans.Velocity_Y[index] = 0;
             spans.Velocity_Z[index] = 0;
-            for (int p = 0; p < K3D_Move_Constants.Path_Max_Points * 3; p = p + 1)
-            {
-                spans.Path_Points[index * K3D_Move_Constants.Path_Max_Points * 3 + p] = 0;
-            }
-            spans.Path_Count[index] = 0;
-            spans.Path_End_Flag[index] = 0;
+            spans.Move_Dir_X[index] = 0;
+            spans.Move_Dir_Y[index] = 0;
             spans.Keys_Born[index] = key_born;
             spans.Keys_Dead[index] = key_dead;
             spans.Keys_Hit[index] = key_hit;
@@ -965,25 +858,17 @@ namespace Keel_Main
             return true;
         }
         /// <summary>
-        /// 写组路径——覆写路径点与终点标志，剩余点数置为本次点数（第 0 点即当前目标）；不动速度块。
-        /// 点数越界（1..Path_Max_Points）、数组长度不足、空槽即出声并返回 false。
+        /// 写组移动方向——写方向块（单位方向矢量 · 模 1000 · 千分位定点）；(0, 0) = 无输入；不动速度块。
+        /// 方向由外部搬运（轴输入 / 路径点折算等），本模块只消费方向；空槽即出声并返回 false。
         /// </summary>
         /// <param name="slot">组槽号。</param>
-        /// <param name="points">路径点数组（长度不小于 point_count · 每点 X / Y / Z 千分位定点 · Z 本轮不读）。</param>
-        /// <param name="point_count">有效点数（1..Path_Max_Points）。</param>
-        /// <param name="is_endpoint">末点是否真终点（true = 末点为真终点 · 制动窗启用）。</param>
+        /// <param name="dir_x">方向 X（千分位定点 · 模 1000）。</param>
+        /// <param name="dir_y">方向 Y（千分位定点 · 模 1000）。</param>
         /// <returns>写入成功返回 true。</returns>
-        public bool Set_Group_Path(int slot, K3D_Point[] points, int point_count, bool is_endpoint)
+        public bool Set_Group_Move_Dir(int slot, int dir_x, int dir_y)
         {
             if (slot < 1 || slot > K3D_Blocks.Slot_Capacity)
             {
-                return false;
-            }
-            if (points == null || point_count < 1 || point_count > K3D_Move_Constants.Path_Max_Points || points.Length < point_count)
-            {
-                Write_Log(
-                    Log_Levels.Log_Level_Warn,
-                    "写路径被拒 ｜ 原因=参数非法 ｜ slot=" + slot.ToString() + " ｜ count=" + point_count.ToString());
                 return false;
             }
             I_Data_Space data = Require_Data();
@@ -991,53 +876,12 @@ namespace Keel_Main
             int index = slot - 1;
             if ((flags[index] & 1) == 0)
             {
-                Write_Log(Log_Levels.Log_Level_Warn, "写路径被拒 ｜ 原因=槽位为空 ｜ slot=" + slot.ToString());
+                Write_Log(Log_Levels.Log_Level_Warn, "写移动方向被拒 ｜ 原因=槽位为空 ｜ slot=" + slot.ToString());
                 return false;
             }
-            Span<long> path_points = data.Get_Long(K3D_Blocks.Slot_Path_Points);
-            int stride = K3D_Move_Constants.Path_Max_Points * 3;
-            for (int i = 0; i < K3D_Move_Constants.Path_Max_Points; i = i + 1)
-            {
-                if (i < point_count)
-                {
-                    path_points[index * stride + i * 3] = points[i].X;
-                    path_points[index * stride + i * 3 + 1] = points[i].Y;
-                    path_points[index * stride + i * 3 + 2] = points[i].Z;
-                }
-                else
-                {
-                    path_points[index * stride + i * 3] = 0;
-                    path_points[index * stride + i * 3 + 1] = 0;
-                    path_points[index * stride + i * 3 + 2] = 0;
-                }
-            }
-            Span<int> path_count = data.Get_Int(K3D_Blocks.Slot_Path_Count);
-            path_count[index] = point_count;
-            Span<int> path_end = data.Get_Int(K3D_Blocks.Slot_Path_End_Flag);
-            if (is_endpoint == true)
-            {
-                path_end[index] = 1;
-            }
-            else
-            {
-                path_end[index] = 0;
-            }
+            data.Get_Int(K3D_Blocks.Slot_Move_Dir_X)[index] = dir_x;
+            data.Get_Int(K3D_Blocks.Slot_Move_Dir_Y)[index] = dir_y;
             return true;
-        }
-        /// <summary>
-        /// 读组路径剩余点数——0 表示无目标（耗尽 · 等重填）。
-        /// </summary>
-        /// <param name="slot">组槽号。</param>
-        /// <returns>剩余点数（0..Path_Max_Points）；越界或空槽返回 0。</returns>
-        public int Get_Group_Path_Count(int slot)
-        {
-            if (slot < 1 || slot > K3D_Blocks.Slot_Capacity)
-            {
-                return 0;
-            }
-            I_Data_Space data = Require_Data();
-            ReadOnlySpan<int> counts = data.Get_Int_Read(K3D_Blocks.Slot_Path_Count);
-            return counts[slot - 1];
         }
 
         /// <summary>
@@ -1181,9 +1025,8 @@ namespace Keel_Main
             spans.Velocity_X = data.Get_Long(K3D_Blocks.Velocity_X);
             spans.Velocity_Y = data.Get_Long(K3D_Blocks.Velocity_Y);
             spans.Velocity_Z = data.Get_Long(K3D_Blocks.Velocity_Z);
-            spans.Path_Points = data.Get_Long(K3D_Blocks.Slot_Path_Points);
-            spans.Path_Count = data.Get_Int(K3D_Blocks.Slot_Path_Count);
-            spans.Path_End_Flag = data.Get_Int(K3D_Blocks.Slot_Path_End_Flag);
+            spans.Move_Dir_X = data.Get_Int(K3D_Blocks.Slot_Move_Dir_X);
+            spans.Move_Dir_Y = data.Get_Int(K3D_Blocks.Slot_Move_Dir_Y);
             return spans;
         }
 
@@ -1431,12 +1274,8 @@ namespace Keel_Main
             spans.Velocity_X[index] = 0;
             spans.Velocity_Y[index] = 0;
             spans.Velocity_Z[index] = 0;
-            for (int p = 0; p < K3D_Move_Constants.Path_Max_Points * 3; p = p + 1)
-            {
-                spans.Path_Points[index * K3D_Move_Constants.Path_Max_Points * 3 + p] = 0;
-            }
-            spans.Path_Count[index] = 0;
-            spans.Path_End_Flag[index] = 0;
+            spans.Move_Dir_X[index] = 0;
+            spans.Move_Dir_Y[index] = 0;
             spans.Keys_Born[index] = string.Empty;
             spans.Keys_Dead[index] = string.Empty;
             spans.Keys_Hit[index] = string.Empty;
@@ -1647,14 +1486,11 @@ namespace Keel_Main
             /// <summary>槽位速度 Z 块（每槽一个 long）。</summary>
             public Span<long> Velocity_Z;
 
-            /// <summary>槽位路径点块（每槽 3 点 × 3 轴，千分位定点）。</summary>
-            public Span<long> Path_Points;
+            /// <summary>槽位移动方向 X 块（单位方向矢量 · 模 1000）。</summary>
+            public Span<int> Move_Dir_X;
 
-            /// <summary>槽位路径剩余点数块（0 = 耗尽）。</summary>
-            public Span<int> Path_Count;
-
-            /// <summary>槽位路径终点标志块（1 = 真终点）。</summary>
-            public Span<int> Path_End_Flag;
+            /// <summary>槽位移动方向 Y 块（单位方向矢量 · 模 1000）。</summary>
+            public Span<int> Move_Dir_Y;
         }
         /// <summary>由最近点对生成接触几何——接触点取中点，方向取 B 减 A（未归一化）；穿透深度 = 半径和 − 最近点距，单位法线 = 方向归一化（最近点重合退化取 (0, 0, 1000)）。</summary>
         /// <param name="point_a">A 侧最近点。</param>

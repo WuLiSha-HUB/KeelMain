@@ -88,20 +88,17 @@
         /// </summary>
         public const int Velocity_Z = 4016;
 
-        /// <summary>
-        /// 组槽位路径点块——long 36864（4096 × 3 点 × 3 轴），每槽 3 点 × X / Y / Z 千分位定点；第 0 点 = 当前目标。
-        /// </summary>
-        public const int Slot_Path_Points = 4017;
+        // 块 4017–4019 已退役（原 Slot_Path_Points / Slot_Path_Count / Slot_Path_End_Flag · 路径输入改方向矢量 4020 / 4021）——ID 不重用，墓碑见 docs/data-blocks.md。
 
         /// <summary>
-        /// 组槽位路径剩余点数块——int 4096，0..3，0 表示无目标（耗尽）；到达后左移消费并减一。
+        /// 组槽位移动方向 X 块——int 4096，单位方向矢量 X（模 1000 · 千分位定点）；(0, 0) = 无输入。
         /// </summary>
-        public const int Slot_Path_Count = 4018;
+        public const int Slot_Move_Dir_X = 4020;
 
         /// <summary>
-        /// 组槽位路径终点标志块——int 4096，1 = 剩余末点为真终点（制动窗只在真终点启用）。
+        /// 组槽位移动方向 Y 块——int 4096，单位方向矢量 Y（模 1000 · 千分位定点）。
         /// </summary>
-        public const int Slot_Path_End_Flag = 4019;
+        public const int Slot_Move_Dir_Y = 4021;
 
         /// <summary>
         /// 组槽上限——本成员定长池的容量，满则拒绝分配（扩容须开新块 ID）。

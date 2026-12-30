@@ -80,11 +80,6 @@ namespace TG_Game
         public const string Map_File_Name = "map_act.bin";
 
         /// <summary>
-        /// 路径前瞻距离（千分位定点）——轴输入折算的路径点落在前方这么远（须大于 Bound_Radius 1300）。
-        /// </summary>
-        public const long Path_Lookahead = 10000;
-
-        /// <summary>
         /// 角色额定功率（能量池模型的输入功率）——终端速度 5000 千分位/秒（= 旧 80 千分位/帧）。
         /// </summary>
         public const long Hero_Power = 1000000000;
@@ -98,16 +93,6 @@ namespace TG_Game
         /// 角色行走阻力系数 μ（千分比）——200 = 0.2（最大静摩擦 0.3）。
         /// </summary>
         public const long Hero_Friction_Mu = 200;
-
-        /// <summary>
-        /// 角色制动增益（1/秒）。
-        /// </summary>
-        public const long Hero_Brake_Gain = 1000;
-
-        /// <summary>
-        /// 角色到达速度阈值（千分位定点）。
-        /// </summary>
-        public const long Hero_Stop_Speed = 1000;
 
         /// <summary>
         /// 靶子初始生命（占位）。
@@ -167,9 +152,7 @@ namespace TG_Game
                 1000,
                 Hero_Power,
                 Hero_Max_Force,
-                Hero_Friction_Mu,
-                Hero_Brake_Gain,
-                Hero_Stop_Speed);
+                Hero_Friction_Mu);
         }
 
         /// <summary>
