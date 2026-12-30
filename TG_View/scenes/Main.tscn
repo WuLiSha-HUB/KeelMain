@@ -310,5 +310,7 @@ fov = 50.0
 
 [node name="ActWire" type="MeshInstance3D" parent="ActWorld" unique_id=2100000102]
 
+[node name="ActMap" type="MeshInstance3D" parent="ActWorld" unique_id=2100000104]
+
 [node name="ActEnvironment" type="WorldEnvironment" parent="ActWorld" unique_id=2100000103]
 environment = SubResource("Environment_act")

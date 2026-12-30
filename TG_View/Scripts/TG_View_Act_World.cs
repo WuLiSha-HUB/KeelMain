@@ -67,6 +67,31 @@ namespace TG_View
         private const float Mouse_Pitch_Sensitivity = 0.004f;
 
         /// <summary>
+        /// 地图画面段的段名。
+        /// </summary>
+        private const string Map_Section = "act.map";
+
+        /// <summary>
+        /// 高度渐变的满值（千分位定点 · 山高 750）。
+        /// </summary>
+        private const float Map_Height_Full = 750.0f;
+
+        /// <summary>
+        /// 地面低处颜色（平地）。
+        /// </summary>
+        private static readonly Color Map_Ground_Color = new Color(0.30f, 0.42f, 0.25f);
+
+        /// <summary>
+        /// 地面高处颜色（山顶）。
+        /// </summary>
+        private static readonly Color Map_Hill_Color = new Color(0.62f, 0.50f, 0.32f);
+
+        /// <summary>
+        /// 墙格颜色（外圈不可步行）。
+        /// </summary>
+        private static readonly Color Map_Wall_Color = new Color(0.32f, 0.32f, 0.38f);
+
+        /// <summary>
         /// 组键 → 线框颜色（玩家冷色 · 攻击亮色 · 靶子暖色）。
         /// </summary>
         private static readonly Dictionary<string, Color> Group_Colors = new Dictionary<string, Color>(System.StringComparer.Ordinal)
@@ -95,6 +120,21 @@ namespace TG_View
         /// ImmediateMesh 线框本体——每次刷新整面重建。
         /// </summary>
         private ImmediateMesh _mesh = null!;
+
+        /// <summary>
+        /// 地面网格节点。
+        /// </summary>
+        private MeshInstance3D _map_node = null!;
+
+        /// <summary>
+        /// 地面网格 ImmediateMesh 本体——按 #act.map 段重建。
+        /// </summary>
+        private ImmediateMesh _map_mesh = null!;
+
+        /// <summary>
+        /// 地面材质（顶点色直出 · 不受光 · 双面）——首次用到时建。
+        /// </summary>
+        private StandardMaterial3D? _map_material;
 
         /// <summary>
         /// 组键 → 线框材质（按需建，缓存复用）。
@@ -163,6 +203,9 @@ namespace TG_View
             _wire = GetNode<MeshInstance3D>("ActWire");
             _mesh = new ImmediateMesh();
             _wire.Mesh = _mesh;
+            _map_node = GetNode<MeshInstance3D>("ActMap");
+            _map_mesh = new ImmediateMesh();
+            _map_node.Mesh = _map_mesh;
             Visible = false;
         }
 
@@ -304,7 +347,124 @@ namespace TG_View
                 }
                 _mesh.SurfaceEnd();
             }
+            Rebuild_Map_Mesh(reader);
         }
+
+        /// <summary>
+        /// 按画面帧 #act.map 段重建地面网格——逐格两个三角（顶点高度贴地），顶点色按高度渐变（墙格另色）。
+        /// 缺段即清空（非 3D ACT 态）；网格数据不合形即留空（不猜）。
+        /// </summary>
+        /// <param name="reader">画面帧解析器。</param>
+        private void Rebuild_Map_Mesh(TG_View_Frame_Reader reader)
+        {
+            _map_mesh.ClearSurfaces();
+            if (reader.Has_Section(Map_Section) == false)
+            {
+                return;
+            }
+            int size_x = reader.Get_Int(Map_Section, "尺寸X");
+            int size_y = reader.Get_Int(Map_Section, "尺寸Y");
+            int cell = reader.Get_Int(Map_Section, "格距");
+            string[] height_rows = reader.Get_Rows(Map_Section, "高度");
+            string[] wall_rows = reader.Get_Rows(Map_Section, "墙");
+            if (size_x <= 0 || size_y <= 0 || cell <= 0 || height_rows.Length != size_y + 1 || wall_rows.Length != size_y)
+            {
+                return;
+            }
+            long[][] heights = new long[size_y + 1][];
+            for (int row = 0; row < heights.Length; row = row + 1)
+            {
+                string[] fields = height_rows[row].Split('|');
+                if (fields.Length != size_x + 1)
+                {
+                    return;
+                }
+                heights[row] = new long[size_x + 1];
+                for (int col = 0; col < fields.Length; col = col + 1)
+                {
+                    long value = 0;
+                    if (Try_Parse_Long(fields[col], out value) == false)
+                    {
+                        return;
+                    }
+                    heights[row][col] = value;
+                }
+            }
+            string[][] walls = new string[size_y][];
+            for (int row = 0; row < walls.Length; row = row + 1)
+            {
+                string[] fields = wall_rows[row].Split('|');
+                if (fields.Length != size_x)
+                {
+                    return;
+                }
+                walls[row] = fields;
+            }
+            _map_mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, Get_Map_Material());
+            for (int gy = 0; gy < size_y; gy = gy + 1)
+            {
+                for (int gx = 0; gx < size_x; gx = gx + 1)
+                {
+                    bool wall = walls[gy][gx] == "1";
+                    long h00 = heights[gy][gx];
+                    long h10 = heights[gy][gx + 1];
+                    long h01 = heights[gy + 1][gx];
+                    long h11 = heights[gy + 1][gx + 1];
+                    Vector3 p00 = To_Engine((long)gx * cell, (long)gy * cell, h00);
+                    Vector3 p10 = To_Engine((long)(gx + 1) * cell, (long)gy * cell, h10);
+                    Vector3 p01 = To_Engine((long)gx * cell, (long)(gy + 1) * cell, h01);
+                    Vector3 p11 = To_Engine((long)(gx + 1) * cell, (long)(gy + 1) * cell, h11);
+                    Add_Map_Vertex(wall, p00, h00);
+                    Add_Map_Vertex(wall, p10, h10);
+                    Add_Map_Vertex(wall, p01, h01);
+                    Add_Map_Vertex(wall, p10, h10);
+                    Add_Map_Vertex(wall, p11, h11);
+                    Add_Map_Vertex(wall, p01, h01);
+                }
+            }
+            _map_mesh.SurfaceEnd();
+        }
+
+        /// <summary>
+        /// 追一个地面网格顶点——先设顶点色（墙格另色 · 否则按高度在低高两色间插值）再落坐标。
+        /// </summary>
+        /// <param name="wall">是否墙格。</param>
+        /// <param name="position">引擎坐标。</param>
+        /// <param name="height">顶点高度（千分位定点）。</param>
+        private void Add_Map_Vertex(bool wall, Vector3 position, long height)
+        {
+            Color color;
+            if (wall == true)
+            {
+                color = Map_Wall_Color;
+            }
+            else
+            {
+                float t = Mathf.Clamp((float)height / Map_Height_Full, 0.0f, 1.0f);
+                color = Map_Ground_Color.Lerp(Map_Hill_Color, t);
+            }
+            _map_mesh.SurfaceSetColor(color);
+            _map_mesh.SurfaceAddVertex(position);
+        }
+
+        /// <summary>
+        /// 地面材质——顶点色直出（不受光 · 双面）；首次用到时建，缓存复用。
+        /// </summary>
+        /// <returns>材质。</returns>
+        private StandardMaterial3D Get_Map_Material()
+        {
+            if (_map_material != null)
+            {
+                return _map_material;
+            }
+            StandardMaterial3D material = new StandardMaterial3D();
+            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            material.VertexColorUseAsAlbedo = true;
+            _map_material = material;
+            return material;
+        }
+
         /// <summary>
         /// 按角色位置与 yaw / pitch 摆越肩机位——相机绕肩胸焦点做球面轨道，看向焦点。
         /// </summary>

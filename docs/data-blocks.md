@@ -74,7 +74,7 @@
 | 1010 | `Block_Act_Intent_Flags` | int | 4 | ⛔ 退役（K143 · 未落码 · ID 不重用） |
 | 1011 | `Block_Act_Hit_Count` | int | 1 | ✅ 已落（K144） |
 | 1012 | `Block_Act_Attack_Slot` | int | 1 | ✅ 已落（K144） |
-| 1013 | `Block_Act_Hero_Pos` | long | 3 | ✅ 已落（K144 遗留） |
+| 1013 | `Block_Act_Hero_Pos` | long | 3 | ⛔ 退役（K164 · 位置真源改 3D 组 `Slot_Origin` 4006 · ID 不重用） |
 | 1014 | `Block_Act_Target_Hp` | int | 1 | ✅ 已落（K144 遗留） |
 | 1015 | `Block_Act_Hit_Stop` | int | 1 | ✅ 已落（K144 遗留） |
 

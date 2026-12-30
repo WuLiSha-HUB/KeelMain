@@ -152,8 +152,13 @@ namespace TG_Game
             bool moving = axis_x != 0 || axis_y != 0;
             if (moving == true)
             {
-                Move_Hero(span, axis_x, axis_y);
+                Move_Hero(axis_x, axis_y);
             }
+            else
+            {
+                Stop_Hero();
+            }
+            Follow_Attack_Capsule(span);
             int state = _fsm.Get_State(_slot);
             if (state == TG_Act_Hero_Machine.State_Attack)
             {
@@ -204,12 +209,21 @@ namespace TG_Game
                 return "#dogs.hero\n状态:未绑定\n驻留帧数:0\n";
             }
             int state = _fsm.Get_State(_slot);
-            ReadOnlySpan<long> pos = _core.Data.Get_Long_Read(TG_Data_Ids.Block_Act_Hero_Pos);
+            long px = 0;
+            long py = 0;
+            long pz = 0;
+            if (_collision != null)
+            {
+                K3D_Point origin = _collision.Get_Group_Origin(_hero_group);
+                px = origin.X;
+                py = origin.Y;
+                pz = origin.Z;
+            }
             return "#dogs.hero\n状态:" + TG_Act_Hero_Machine.Get_State_Name(state)
                 + "\n驻留帧数:" + _fsm.Get_State_Frame(_slot).ToString()
-                + "\n位置X:" + pos[0].ToString()
-                + "\n位置Y:" + pos[1].ToString()
-                + "\n位置Z:" + pos[2].ToString() + "\n";
+                + "\n位置X:" + px.ToString()
+                + "\n位置Y:" + py.ToString()
+                + "\n位置Z:" + pz.ToString() + "\n";
         }
 
         /// <summary>
@@ -300,25 +314,61 @@ namespace TG_Game
             _hero_group = hero_group;
         }
 
-        /// <summary>角色位移——轴输入满轴 1000 时每帧移动 Hero_Move_Per_Frame（千分位定点）；推角色胶囊的世界原点，攻击胶囊尚在时一并推（碰撞自毁后槽位为空即不写）。</summary>
-        /// <param name="span">本帧入参（数据区位置块用）。</param>
+        /// <summary>角色位移——轴输入归一成方向，写一个前瞻路径点（当前原点 + 方向 × Path_Lookahead）；
+        /// 推进由 3D 判定组的位移贴地 / 能量池完成（角色本体不直接改位置）。</summary>
         /// <param name="axis_x">X 轴输入（千分位定点）。</param>
         /// <param name="axis_y">Y 轴输入（千分位定点）。</param>
-        private void Move_Hero(Frame_Span span, int axis_x, int axis_y)
+        private void Move_Hero(int axis_x, int axis_y)
         {
-            Span<long> pos = span.Data.Get_Long(TG_Data_Ids.Block_Act_Hero_Pos);
-            pos[0] = pos[0] + (long)axis_x * TG_Act_Scene.Hero_Move_Per_Frame / 1000;
-            pos[1] = pos[1] + (long)axis_y * TG_Act_Scene.Hero_Move_Per_Frame / 1000;
             if (_collision == null)
             {
                 return;
             }
-            _collision.Set_Group_Origin(_hero_group, pos[0], pos[1], pos[2]);
-            Span<int> attack_slot = span.Data.Get_Int(TG_Data_Ids.Block_Act_Attack_Slot);
-            if (attack_slot[0] != 0 && _collision.Has_Group(attack_slot[0]) == true)
+            long length = K3D_Math.Isqrt((long)((Int128)axis_x * axis_x + (Int128)axis_y * axis_y));
+            if (length <= 0)
             {
-                _collision.Set_Group_Origin(attack_slot[0], pos[0], pos[1], pos[2]);
+                return;
             }
+            K3D_Point origin = _collision.Get_Group_Origin(_hero_group);
+            K3D_Point[] points = new K3D_Point[1];
+            points[0] = new K3D_Point(
+                origin.X + (long)axis_x * TG_Act_Scene.Path_Lookahead / length,
+                origin.Y + (long)axis_y * TG_Act_Scene.Path_Lookahead / length,
+                origin.Z);
+            _collision.Set_Group_Path(_hero_group, points, 1, false);
+        }
+
+        /// <summary>松轴——把路径点收回到当前原点：下一帧到达判据即消费（剩余点数归零 → 无输入 → 摩擦减速）。</summary>
+        private void Stop_Hero()
+        {
+            if (_collision == null)
+            {
+                return;
+            }
+            if (_collision.Get_Group_Path_Count(_hero_group) <= 0)
+            {
+                return;
+            }
+            K3D_Point[] points = new K3D_Point[1];
+            points[0] = _collision.Get_Group_Origin(_hero_group);
+            _collision.Set_Group_Path(_hero_group, points, 1, false);
+        }
+
+        /// <summary>攻击胶囊跟随——攻击胶囊槽位有效且未销毁时，其世界原点跟到角色胶囊的世界原点。</summary>
+        /// <param name="span">本帧入参（读攻击胶囊槽号块）。</param>
+        private void Follow_Attack_Capsule(Frame_Span span)
+        {
+            if (_collision == null)
+            {
+                return;
+            }
+            Span<int> attack_slot = span.Data.Get_Int(TG_Data_Ids.Block_Act_Attack_Slot);
+            if (attack_slot[0] == 0 || _collision.Has_Group(attack_slot[0]) == false)
+            {
+                return;
+            }
+            K3D_Point origin = _collision.Get_Group_Origin(_hero_group);
+            _collision.Set_Group_Origin(attack_slot[0], origin.X, origin.Y, origin.Z);
         }
         /// <summary>确保本次攻击有攻击胶囊——攻击态首帧建一次（块内槽号记位）；已有槽号即不重入（胶囊碰撞自毁后槽号保留到离开攻击态——同一次攻击只出一次胶囊）。
         /// 建组失败出声并保持槽号 0（下一帧重试）。</summary>
@@ -343,8 +393,8 @@ namespace TG_Game
                 return;
             }
             attack_slot[0] = slot;
-            Span<long> pos = span.Data.Get_Long(TG_Data_Ids.Block_Act_Hero_Pos);
-            _collision.Set_Group_Origin(slot, pos[0], pos[1], pos[2]);
+            K3D_Point origin = _collision.Get_Group_Origin(_hero_group);
+            _collision.Set_Group_Origin(slot, origin.X, origin.Y, origin.Z);
         }
     }
 }

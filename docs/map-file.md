@@ -102,13 +102,10 @@ Name:deco_base
 
 ```
 宿主启动（TG_Session 构造）
-  ├─ 解析 Data 目录（自可执行目录上溯，最多 10 层）
-  ├─ map_base.bin 缺失 → TG_Map_Gen 确定性生成 → TG_Map_Export 写出（含摘要）
-  ├─ I_Runtime.Load_Map(path) → 失败即抛（不静默降级），成功期地图进程级常驻
-  ├─ deco_base.bin 缺失 → TG_Deco_Gen 生成 → TG_Deco_Export 写出
-  ├─ I_Runtime.Load_Deco_Set(path) → 只读面 `I_Deco_Set`（失败保留原状并出声）
+  ├─ 解析 Data 目录（TG_Data_Locator · 自可执行目录上溯，最多 10 层）
+  ├─ I_Runtime.Load_Map(Data/map_act.bin) → 失败即抛（不静默降级），成功则地图进程级常驻
   ├─ I_Runtime.Open_Session() → 会话携带地图面（I_Session.Map）
-  └─ 装配：KSM_Map_Data(session.Map) · TG_World_Data.Attach(session.Map)
+  └─ 装配：Register_Unit_Types(session, map) → TG_State_3D_Act 构造配方闭包携 map → K3D_Group_Unit.Bind_Map(map)；画面经 #act.map 段送外观层
 ```
 
 - **一次性装载、内核按需拉取**：Runtime 持地图，内核与系统模块经 `I_Session.Map` 取只读面

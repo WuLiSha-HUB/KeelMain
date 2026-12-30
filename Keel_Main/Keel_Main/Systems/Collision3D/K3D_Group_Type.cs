@@ -131,9 +131,9 @@ namespace Keel_Main
         }
 
         /// <summary>
-        /// 加速度上限——低速段的饱和加速度（千分位定点）。
+        /// 最大出力——最大加速度 a_max = Max_Force × 1000 / Mass（千分位定点 · 0 = 无驱动）。
         /// </summary>
-        public long Accel_Max
+        public long Max_Force
         {
             get;
         }
@@ -194,7 +194,7 @@ namespace Keel_Main
         /// <param name="capsules">胶囊关系表。</param>
         /// <param name="mass">质量（千分位定点 · 0 = 不可推动 · 负值拒）。</param>
         /// <param name="power">额定功率（千分位定点 · 0 = 无驱动）。</param>
-        /// <param name="accel_max">加速度上限（千分位定点）。</param>
+        /// <param name="max_force">最大出力（千分位定点 · 0 = 无驱动）。</param>
         /// <param name="friction_mu">行走阻力系数 μ（千分比 · 1000 = 1.0）。</param>
         /// <param name="brake_gain">制动增益 G（1/秒）。</param>
         /// <param name="stop_speed">到达速度阈值（千分位定点）。</param>
@@ -214,7 +214,7 @@ namespace Keel_Main
             K3D_Capsule_Def[] capsules,
             long mass,
             long power = 0,
-            long accel_max = 0,
+            long max_force = 0,
             long friction_mu = 0,
             long brake_gain = 0,
             long stop_speed = 0,
@@ -318,7 +318,7 @@ namespace Keel_Main
                     }
                 }
             }
-            if (power < 0 || accel_max < 0 || friction_mu < 0 || brake_gain < 0 || stop_speed < 0 || turn_speed < 0)
+            if (power < 0 || max_force < 0 || friction_mu < 0 || brake_gain < 0 || stop_speed < 0 || turn_speed < 0)
             {
                 throw new ArgumentOutOfRangeException("power", "运动参数不可为负 ｜ key=" + group_key);
             }
@@ -368,7 +368,7 @@ namespace Keel_Main
             Ball_Local_Positions = ball_local_positions;
             Capsules = capsules;
             Power = power;
-            Accel_Max = accel_max;
+            Max_Force = max_force;
             Friction_Mu = friction_mu;
             Brake_Gain = brake_gain;
             Stop_Speed = stop_speed;
@@ -383,7 +383,7 @@ namespace Keel_Main
         /// <param name="template">实体模板（取 Radius 与 Height）。</param>
         /// <param name="mass">质量（千分位定点 · 0 = 不可推动）。</param>
         /// <param name="power">额定功率（千分位定点）。</param>
-        /// <param name="accel_max">加速度上限（千分位定点）。</param>
+        /// <param name="max_force">最大出力（千分位定点 · 0 = 无驱动）。</param>
         /// <param name="friction_mu">行走阻力系数 μ（千分比）。</param>
         /// <param name="brake_gain">制动增益 G（1/秒）。</param>
         /// <param name="stop_speed">到达速度阈值（千分位定点）。</param>
@@ -395,7 +395,7 @@ namespace Keel_Main
             KE_Entity_Template template,
             long mass,
             long power = 0,
-            long accel_max = 0,
+            long max_force = 0,
             long friction_mu = 0,
             long brake_gain = 0,
             long stop_speed = 0,
@@ -428,7 +428,7 @@ namespace Keel_Main
                 capsules,
                 mass,
                 power,
-                accel_max,
+                max_force,
                 friction_mu,
                 brake_gain,
                 stop_speed,

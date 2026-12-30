@@ -54,7 +54,7 @@
 | `K3D_Point` / `K3D_Ball` / `K3D_Capsule` | 几何值类型（千分位定点） |
 | `K3D_Blocks` | 块 ID 与容量常量（4000–4019 · 槽 4096 / 组对 64） |
 | `K3D_Math` | 定点数学——唯一查表件 `Isqrt(long)`（常量表 1024 + 定点线性插值 · 无三角函数） |
-| `K3D_Move_Constants` | 移动内核常量——`Gravity`（1000000 千分位/秒² = 10 格/秒²）· `Ground_Touch_Tolerance`（5000 千分位 = 5 世界单位）· `Path_Max_Points`（3 点 · 路径块每槽点数） |
+| `K3D_Move_Constants` | 移动内核常量——`Gravity`（1000000 千分位/秒² = 10 格/秒²）· `Ground_Touch_Tolerance`（5000 千分位 = 5 世界单位）· `Path_Max_Points`（3 点 · 路径块每槽点数）· `Static_Mu_Ratio`（1500 · 最大静摩擦 = 动摩擦 × 1.5） |
 | `K3D_Block_Spec` | 块规格（`Is_Long` / `Is_String` 三类型：int / long / string） |
 | `K3D_Create_Result` | `Create_OK` / `Create_Slot_Full` / `Create_Pack_Not_Found` / `Create_Group_Not_Found` |
 | `K3D_Destroy_Result` | `Destroy_OK` / `Destroy_Not_Found` |
@@ -70,7 +70,7 @@
 | 查询 | `Has_Group(slot)` → bool · `Get_Group_Count()` → int · `Get_Group_Frame(slot)` → int · `Get_Group_Origin(slot)` → `K3D_Point` · `Clear_Pair_Records(slot)` → int（清该槽台账条目 · 对称） |
 | 地图 | `Bind_Map(I_Map map)`——地面高度 / 坡度来源（贴地判定 · 坡面重力 · 行走阻力） |
 
-**动量参数增补（2026-12-28 · K155）：** `K3D_Group_Type` 新增可选构造参数（缺省 0）——`Power` · `Accel_Max` · `Friction_Mu` · `Brake_Gain` · `Stop_Speed` · `Turn_Speed` · `Tilt_Ratio`；`KE_Entity_Template` 新增 `Height`（两球心距）。
+**动量参数增补（2026-12-28 · K155 · K164 改名）：** `K3D_Group_Type` 新增可选构造参数（缺省 0）——`Power` · `Max_Force`（最大出力 · `a_max = Max_Force × 1000 / Mass` · K164 由 `Accel_Max` 改名）· `Friction_Mu` · `Brake_Gain` · `Stop_Speed` · `Turn_Speed` · `Tilt_Ratio`；`KE_Entity_Template` 新增 `Height`（两球心距）。
 
 **形态规范校验（构造期拒装）：** `Ball_Count ≤ 2` · `Capsules.Length ≤ 1` · 双球须同径且直立（两球心 XY 一致、仅 Z 不同）——单球 / 双球单胶囊两种动量形态；多球 / 多胶囊拒装。`Mass > 0` 且活跃的槽进入动量推进（`Advance_Motion`）。
 
@@ -117,8 +117,8 @@
 - **销毁** → 同步触发销毁时槽位（Key 先取）→ 清槽（含三 Key）→ 组对台账压缩剔除该槽条目 → 活跃数减一
 - **每帧 Tick（槽号升序 · 硬确定性）：**
   0. **位移 + 贴地**（K155）——全部活跃槽按当前速度做位置积分（写回 `Slot_Origin`）；贴地态在落点取地面高度 / 坡度 → z 锁到地面（`底 = gz`）；离地态按落底判据（底 ≤ gz + 容差）转贴地
-  1. **速度变化（合力）**（K155）——路径输入 / 行走阻力 / 坡面重力（向量分解）→ 一次积分 → 写回速度块（下一帧生效）
-     · **路径输入 a_in（K165）**——仅贴地且剩余点数 > 0 时朝第 0 点推进：到达判据 `d² ≤ Bound_Radius²`（真终点另需 `|v| ≤ Stop_Speed`）→ 吃掉第 0 点、余点左移、剩余点数减一；真终点末点在制动窗内（`d² ≤ D0²` · `D0 = V_T × 1000 / Brake_Gain`）`v_des = d × Brake_Gain`，窗外巡航 `V_T = Power × 1000 × 1000 / (Mass × Friction_Mu × Gravity)`；`a_lim = min(Accel_Max, Power × 1000 / (Mass × max(speed, 1)))`；速度已达 `v_des` 即不推（闭环限速）；耗尽（剩余点数 0）→ `a_in = 0`。朝向（`Slot_Heading`）本轮预留，不消费
+  1. **速度变化（静止门槛 / 能量池 · K164）**——贴地分两支：`speed == 0` → 静止分支（力域门槛：`F_tot = Max_Force·û + Mass·a_t` 与 `F_s = μ_s·Mass·g_n/1000` 比，超了才给瞬时初速 `dv = (|F_tot| − F_s)×16/Mass` 沿 `F_tot` 方向）；`speed > 0` → 能量池（`Δv² = 输入项 − 2·Gravity·Δh − 2·f_mag·d` → `v_new = Isqrt(v² + Δv²)`，≤ 0 → v = 0；方向 `v_try = v + (a_in + a_t)×16/1000` 归一后乘 `v_new`；`Δv² == 0` 且试探为零 → 自由滑行不改写）。离地只加重力。写回速度块（下一帧生效）
+     · **路径输入 a_in（K165）**——仅贴地且剩余点数 > 0 时朝第 0 点推进：到达判据 `d² ≤ Bound_Radius²`（真终点另需 `|v| ≤ Stop_Speed`）→ 吃掉第 0 点、余点左移、剩余点数减一；真终点末点在制动窗内（`d² ≤ D0²` · `D0 = V_T × 1000 / Brake_Gain`）`v_des = d × Brake_Gain`，窗外巡航 `V_T = Power × 1000 × 1000 / (Mass × Friction_Mu × Gravity)`；`a_lim = min(Max_Force × 1000 / Mass, Power × 1000 / (Mass × max(speed, 1)))`；速度已达 `v_des` 即不推（闭环限速）；耗尽（剩余点数 0）→ `a_in = 0`。朝向（`Slot_Heading`）本轮预留，不消费
   2. **接触对收集**——对每对活跃槽 (i < j) 依序短路：活跃 → 帧区间 → 已结算台账 → **上界筛**（原点距平方 > `Bound_Radius` 之和平方即跳过）→ 窄相位（球 × 球 · 胶囊 × 球 · 球 × 胶囊 · 胶囊 × 胶囊）任一命中 → 记组对台账 + 留存几何（穿透深度 / 单位法线 / 接触点 / 方向）· 本帧接触上限 = `Pair_Capacity` 64（满拒 + 出声）
   3. **位置修正 + 动量交换**（K160 · 1 轮 · 按收集序）——`Fix_Position`：`Volume_Collide` 双方皆 true 才进，质量反比分摊穿透深度沿法线分离（`Mass = 0` 不可推 → 全量推对侧 · 双方皆 0 跳过）；`Exchange_Momentum`：完全非弹性（e = 0）法向冲量（`vn ≥ 0` 跳过 · 无切向冲量 · 无转动 · 几何取收集时定值不回算）
   4. **统一发碰撞时槽位**——事件顺序 = 槽号升序 + 槽内 Key `Ordinal` 升序；方向取收集时定值（对侧取反）

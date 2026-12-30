@@ -35,9 +35,11 @@ namespace TG_Game
                 error = "帧序列读取失败 ｜ " + frames_result.ToString();
                 return string.Empty;
             }
-            I_Runtime runtime = new KRT_Runtime(false);
+            I_File_IO file_io = new KRT_File_IO();
+            I_Runtime runtime = new KRT_Runtime(file_io, false);
+            TG_Session.Load_Map(runtime, file_io);
             KRT_Session session = (KRT_Session)runtime.Open_Session();
-            TG_Session.Register_Unit_Types(session);
+            TG_Session.Register_Unit_Types(session, runtime.Map);
             I_Core core = TG_Session.Build_Core(session, Core_Start.From_Snapshot(Core_Snapshot.Of(-1, start_text)));
             core.Start();
             if (rows.Length > 0)

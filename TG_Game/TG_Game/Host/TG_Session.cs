@@ -41,12 +41,33 @@ namespace TG_Game
             _pump = new TG_Frame_Pump();
             I_File_IO file_io = new KRT_File_IO();
             I_Runtime runtime = new KRT_Runtime(file_io, true);
+            Load_Map(runtime, file_io);
             KRT_Session session = (KRT_Session)runtime.Open_Session();
-            Register_Unit_Types(session);
+            Register_Unit_Types(session, runtime.Map);
             _session = session;
             _core = Build_Core(session, Core_Start.New_Game("tg_demo", TG_State_Boot.Key));
             _core.Start();
         }
+
+        /// <summary>
+        /// 装载测试场景地图——宿主启动时一次（须在 Open_Session 之前：会话在构造时取走当时的地图引用）；
+        /// 定位失败或装载失败即抛（失败必须可见 · 不静默降级）。
+        /// </summary>
+        /// <param name="runtime">运行环境。</param>
+        /// <param name="file_io">文件 IO 服务。</param>
+        internal static void Load_Map(I_Runtime runtime, I_File_IO file_io)
+        {
+            string? path = TG_Data_Locator.Find_File(file_io, TG_Act_Scene.Map_File_Name);
+            if (path == null)
+            {
+                throw new InvalidOperationException("地图装载失败 ｜ 未找到数据文件 ｜ file=" + TG_Act_Scene.Map_File_Name);
+            }
+            if (runtime.Load_Map(path) == false)
+            {
+                throw new InvalidOperationException("地图装载失败 ｜ " + runtime.Map_Last_Error);
+            }
+        }
+
         /// <summary>
         /// 会话——内核对运行环境的唯一窗口；与内核同生命周期，内核先停、会话后关。
         /// </summary>
@@ -144,14 +165,15 @@ namespace TG_Game
         /// 登记本游戏全部单元类型——装配由代码承载：类型键 → 构造配方。
         /// </summary>
         /// <param name="session">会话（登记面不上树，宿主直引运行环境具体类）。</param>
-        internal static void Register_Unit_Types(KRT_Session session)
+        /// <param name="map">地图只读面——随 3D ACT 测试态的构造配方注入（装配层 Bind_Map 用）。</param>
+        internal static void Register_Unit_Types(KRT_Session session, I_Map map)
         {
             session.Register_State(TG_State_Boot.Key, Create_Boot);
             session.Register_State(TG_State_Main_Menu.Key, Create_Main_Menu);
             session.Register_State(TG_State_Test_List.Key, Create_Test_List);
             session.Register_Modal(TG_Modal_Info.Key, Create_Info);
             session.Register_Cats(TG_Cats_Cmd.Key, Create_Cmd);
-            session.Register_State(TG_State_3D_Act.Key, Create_3D_Act);
+            session.Register_State(TG_State_3D_Act.Key, (I_Core core) => new TG_State_3D_Act(core, map));
             session.Register_Dogs(KST_Fsm_Service.Key, Create_Fsm);
             session.Register_Dogs(TG_Dogs_Hero.Key, Create_Hero);
             session.Register_Dogs(K3D_Group_Unit.Key, Create_Collision);
@@ -201,13 +223,6 @@ namespace TG_Game
         private static I_Tick_Unit Create_Cmd(I_Core core)
         {
             return new TG_Cats_Cmd();
-        }
-        /// <summary>3D ACT 测试态配方。</summary>
-        /// <param name="core">内核入口。</param>
-        /// <returns>新实例。</returns>
-        private static I_Tick_Unit Create_3D_Act(I_Core core)
-        {
-            return new TG_State_3D_Act(core);
         }
         /// <summary>状态机服务配方（角色状态机模板注入）。</summary>
         /// <param name="core">内核入口。</param>

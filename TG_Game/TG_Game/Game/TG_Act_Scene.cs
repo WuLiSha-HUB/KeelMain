@@ -30,9 +30,29 @@ namespace TG_Game
         public const string Group_Target = "target";
 
         /// <summary>
-        /// 靶子世界原点 X（千分位定点）——落在攻击胶囊（800..1800）覆盖之内。
+        /// 角色初始原点 X（千分位定点）——内圈平地（山地之外）。
         /// </summary>
-        public const long Target_Origin_X = 1500;
+        public const long Hero_Start_X = 3000;
+
+        /// <summary>
+        /// 角色初始原点 Y（千分位定点）。
+        /// </summary>
+        public const long Hero_Start_Y = 3000;
+
+        /// <summary>
+        /// 角色初始原点 Z（千分位定点）——贴地由物理推进拉到地面。
+        /// </summary>
+        public const long Hero_Start_Z = 0;
+
+        /// <summary>
+        /// 靶子世界原点 X（千分位定点）= 角色初始 X + 1500，落在攻击胶囊（800..1800）覆盖之内。
+        /// </summary>
+        public const long Target_Origin_X = 4500;
+
+        /// <summary>
+        /// 靶子世界原点 Y（千分位定点）——与角色初始 Y 同行。
+        /// </summary>
+        public const long Target_Origin_Y = 3000;
 
         /// <summary>
         /// 攻击胶囊近端 X（千分位定点）——距角色胶囊轴 800（> 600 = 双方半径和），不与角色胶囊相碰。
@@ -55,9 +75,39 @@ namespace TG_Game
         public const long Target_Radius = 500;
 
         /// <summary>
-        /// 角色移动量（千分位定点 / 帧 · 满轴 1000）——80 × 62.5 帧/秒 = 5 米/秒。
+        /// 测试场景地图文件名——仓库 Data/ 下的 16×16 测试图（外圈墙 · 中心山 · 格距 1000）；由宿主经 I_Runtime.Load_Map 装载。
         /// </summary>
-        public const long Hero_Move_Per_Frame = 80;
+        public const string Map_File_Name = "map_act.bin";
+
+        /// <summary>
+        /// 路径前瞻距离（千分位定点）——轴输入折算的路径点落在前方这么远（须大于 Bound_Radius 1300）。
+        /// </summary>
+        public const long Path_Lookahead = 10000;
+
+        /// <summary>
+        /// 角色额定功率（能量池模型的输入功率）——终端速度 5000 千分位/秒（= 旧 80 千分位/帧）。
+        /// </summary>
+        public const long Hero_Power = 1000000000;
+
+        /// <summary>
+        /// 角色最大出力——a_max = Max_Force × 1000 / Mass = 600000（0.6 g）。
+        /// </summary>
+        public const long Hero_Max_Force = 600000;
+
+        /// <summary>
+        /// 角色行走阻力系数 μ（千分比）——200 = 0.2（最大静摩擦 0.3）。
+        /// </summary>
+        public const long Hero_Friction_Mu = 200;
+
+        /// <summary>
+        /// 角色制动增益（1/秒）。
+        /// </summary>
+        public const long Hero_Brake_Gain = 1000;
+
+        /// <summary>
+        /// 角色到达速度阈值（千分位定点）。
+        /// </summary>
+        public const long Hero_Stop_Speed = 1000;
 
         /// <summary>
         /// 靶子初始生命（占位）。
@@ -102,7 +152,24 @@ namespace TG_Game
             positions[5] = 1000;
             K3D_Capsule_Def[] capsules = new K3D_Capsule_Def[1];
             capsules[0] = new K3D_Capsule_Def(0, 1);
-            return new K3D_Group_Type(Group_Hero, "body", false, false, 1, true, 0, 0, radii, positions, capsules, 1000);
+            return new K3D_Group_Type(
+                Group_Hero,
+                "body",
+                false,
+                false,
+                1,
+                true,
+                0,
+                0,
+                radii,
+                positions,
+                capsules,
+                1000,
+                Hero_Power,
+                Hero_Max_Force,
+                Hero_Friction_Mu,
+                Hero_Brake_Gain,
+                Hero_Stop_Speed);
         }
 
         /// <summary>

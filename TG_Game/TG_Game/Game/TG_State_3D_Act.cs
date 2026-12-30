@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Text;
 using Keel_Main;
 
 namespace TG_Game
@@ -19,6 +20,11 @@ namespace TG_Game
         /// 内核入口——装配与驻留帧读用（注入依赖，不是演进状态）。
         /// </summary>
         private readonly I_Core _core;
+
+        /// <summary>
+        /// 地图只读面——测试场景地形（装配层 Bind_Map 用 · 亦供 #act.map 画面段）。
+        /// </summary>
+        private readonly I_Map _map;
 
         /// <summary>
         /// 是否已装配——只装配一次。
@@ -54,9 +60,11 @@ namespace TG_Game
         /// 构造 3D ACT 测试态。
         /// </summary>
         /// <param name="core">内核入口。</param>
-        public TG_State_3D_Act(I_Core core)
+        /// <param name="map">地图只读面——装配层 Bind_Map 用（进程级共享 · 非演进状态）。</param>
+        public TG_State_3D_Act(I_Core core, I_Map map)
         {
             _core = core;
+            _map = map;
         }
 
         /// <summary>
@@ -131,7 +139,55 @@ namespace TG_Game
             ReadOnlySpan<int> ticks = _core.Data.Get_Int_Read(TG_Data_Ids.Block_Act_Ticks);
             ReadOnlySpan<int> hits = _core.Data.Get_Int_Read(TG_Data_Ids.Block_Act_Hit_Count);
             ReadOnlySpan<int> hp = _core.Data.Get_Int_Read(TG_Data_Ids.Block_Act_Target_Hp);
-            return "#state.3d_act\n阶段:3D_Act\n驻留帧数:" + ticks[0].ToString() + "\n命中数:" + hits[0].ToString() + "\n靶生命:" + hp[0].ToString() + "\n";
+            return "#state.3d_act\n阶段:3D_Act\n驻留帧数:" + ticks[0].ToString() + "\n命中数:" + hits[0].ToString() + "\n靶生命:" + hp[0].ToString() + "\n" + Build_Map_View();
+        }
+
+        /// <summary>
+        /// 地图画面段——`#act.map`：尺寸X / 尺寸Y / 格距 + 高度行（逐行 `高度:` · | 分隔 · 顶点高度千分位）+ 墙行（逐行 `墙:` · 1 = 不可步行）。
+        /// 供外观层画地面网格（TG_View 对 Keel 零依赖，只解析本段）。
+        /// </summary>
+        /// <returns>View 串。</returns>
+        private string Build_Map_View()
+        {
+            StringBuilder builder = new StringBuilder();
+            builder.Append("#act.map\n");
+            builder.Append("尺寸X:").Append(_map.Size_X).Append('\n');
+            builder.Append("尺寸Y:").Append(_map.Size_Y).Append('\n');
+            builder.Append("格距:").Append(_map.Cell_Size).Append('\n');
+            for (int vy = 0; vy <= _map.Size_Y; vy = vy + 1)
+            {
+                builder.Append("高度:");
+                for (int vx = 0; vx <= _map.Size_X; vx = vx + 1)
+                {
+                    if (vx > 0)
+                    {
+                        builder.Append('|');
+                    }
+                    builder.Append(_map.Get_Vertex_Height(vx, vy));
+                }
+                builder.Append('\n');
+            }
+            for (int gy = 0; gy < _map.Size_Y; gy = gy + 1)
+            {
+                builder.Append("墙:");
+                for (int gx = 0; gx < _map.Size_X; gx = gx + 1)
+                {
+                    if (gx > 0)
+                    {
+                        builder.Append('|');
+                    }
+                    if (_map.Get_Pass_Level(gx * I_Map.Sub_Per_Cell, gy * I_Map.Sub_Per_Cell) == Pass_Level.Pass_Free)
+                    {
+                        builder.Append('0');
+                    }
+                    else
+                    {
+                        builder.Append('1');
+                    }
+                }
+                builder.Append('\n');
+            }
+            return builder.ToString();
         }
 
         /// <summary>首帧装配——建块 → 建状态机服务 → 建 3D 判定与事件派发 → 摆场景组（角色胶囊 / 靶子）→ 建角色本体并注入。
@@ -188,7 +244,6 @@ namespace TG_Game
             }
             _core.Data.Add_Block_Int(TG_Data_Ids.Block_Act_Hit_Count, 1, "3D ACT 靶子命中计数");
             _core.Data.Add_Block_Int(TG_Data_Ids.Block_Act_Attack_Slot, 1, "3D ACT 当前攻击胶囊槽号");
-            _core.Data.Add_Block_Long(TG_Data_Ids.Block_Act_Hero_Pos, 3, "3D ACT 角色位置");
             _core.Data.Add_Block_Int(TG_Data_Ids.Block_Act_Target_Hp, 1, "3D ACT 靶子生命");
             _core.Data.Add_Block_Int(TG_Data_Ids.Block_Act_Hit_Stop, 1, "3D ACT 顿帧剩余帧数");
             _core.Data.Get_Int(TG_Data_Ids.Block_Act_Target_Hp)[0] = TG_Act_Scene.Target_Hp_Max;
@@ -201,6 +256,7 @@ namespace TG_Game
             _collision = collision;
             collision.Bind_Data(_core.Data);
             collision.Bind_Core(_core);
+            collision.Bind_Map(_map);
             KEV_Dispatch_Unit? dispatch = _core.Create_Dogs(KEV_Dispatch_Unit.Key) as KEV_Dispatch_Unit;
             if (dispatch == null)
             {
@@ -217,6 +273,11 @@ namespace TG_Game
                 Write_Log("装配失败 ｜ 原因=角色胶囊创建被拒 ｜ 结果=" + hero_group_result.ToString());
                 return;
             }
+            if (collision.Set_Group_Origin(hero_group, TG_Act_Scene.Hero_Start_X, TG_Act_Scene.Hero_Start_Y, TG_Act_Scene.Hero_Start_Z) == false)
+            {
+                Write_Log("装配失败 ｜ 原因=角色胶囊原点设置被拒");
+                return;
+            }
             int target_group = 0;
             K3D_Create_Result target_result = collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Target, 1, 0, "", "", TG_Act_Events.Hit_Target, out target_group);
             if (target_result != K3D_Create_Result.Create_OK)
@@ -224,7 +285,7 @@ namespace TG_Game
                 Write_Log("装配失败 ｜ 原因=靶子创建被拒 ｜ 结果=" + target_result.ToString());
                 return;
             }
-            if (collision.Set_Group_Origin(target_group, TG_Act_Scene.Target_Origin_X, 0, 0) == false)
+            if (collision.Set_Group_Origin(target_group, TG_Act_Scene.Target_Origin_X, TG_Act_Scene.Target_Origin_Y, 0) == false)
             {
                 Write_Log("装配失败 ｜ 原因=靶子原点设置被拒");
                 return;
@@ -311,7 +372,6 @@ namespace TG_Game
             _core.Data.Release_Block(TG_Data_Ids.Block_Act_Ticks);
             _core.Data.Release_Block(TG_Data_Ids.Block_Act_Hit_Count);
             _core.Data.Release_Block(TG_Data_Ids.Block_Act_Attack_Slot);
-            _core.Data.Release_Block(TG_Data_Ids.Block_Act_Hero_Pos);
             _core.Data.Release_Block(TG_Data_Ids.Block_Act_Target_Hp);
             _core.Data.Release_Block(TG_Data_Ids.Block_Act_Hit_Stop);
         }

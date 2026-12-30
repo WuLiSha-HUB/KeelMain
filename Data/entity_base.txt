@@ -1,5 +1,5 @@
 #Keel
-Protocol:1.4
+Protocol:2.0
 Kind:Entity_Set
 #EntitySet
 Name:base

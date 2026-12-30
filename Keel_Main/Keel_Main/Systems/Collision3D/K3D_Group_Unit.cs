@@ -399,6 +399,8 @@ namespace Keel_Main
 
         /// <summary>
         /// 动量推进（帧内 0：位移 + 贴地 → 帧内 1：速度变化）——只对质量 &gt; 0 的活跃槽生效。
+        /// 贴地：速度 0 走静止分支（力域门槛：最大出力 + 坡面重力切向 vs 最大静摩擦 → 瞬时初速）；
+        /// 速度 &gt; 0 走能量池（功-能定模长：输入功 + 重力功 − 摩擦功）＋矢量试探定方向。
         /// 位移用本帧开始的速度；速度改动下一帧生效（一帧延迟）。
         /// </summary>
         /// <param name="spans">块视图集。</param>
@@ -440,7 +442,7 @@ namespace Keel_Main
                 spans.Origins[i * 3 + 2] = oz;
             }
 
-            // [1] 速度变化（合力 → 一次积分）
+            // [1] 速度变化（静止门槛 / 能量池）
             for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
             {
                 if ((spans.Flags[i] & 1) == 0)
@@ -471,46 +473,122 @@ namespace Keel_Main
                 }
                 else
                 {
+                    I_Map map = _map!;
                     long gx = 0;
                     long gy = 0;
-                    _map!.Get_Ground_Slope(ox, oy, out gx, out gy);
+                    map.Get_Ground_Slope(ox, oy, out gx, out gy);
                     Int128 n2 = (Int128)gx * gx + (Int128)gy * gy + (Int128)1000 * 1000;
                     Int128 ndot = (Int128)(-K3D_Move_Constants.Gravity) * 1000;
                     Int128 at_x = 0 - ndot * (-gx) / n2;
                     Int128 at_y = 0 - ndot * (-gy) / n2;
                     Int128 at_z = -K3D_Move_Constants.Gravity - ndot * 1000 / n2;
-                    long dvx = (long)(at_x * 16 / 1000);
-                    long dvy = (long)(at_y * 16 / 1000);
-                    long dvz = (long)(at_z * 16 / 1000);
                     long nmag = K3D_Math.Isqrt((long)n2);
                     long a_normal_mag = (long)(ndot < 0 ? -ndot : ndot) / nmag;
-                    long f_mag = (long)((Int128)type.Friction_Mu * a_normal_mag / 1000);
-                    long speed_sq = (long)((Int128)vx * vx + (Int128)vy * vy + (Int128)vz * vz);
-                    long speed = K3D_Math.Isqrt(speed_sq);
-                    if (speed > 0 && f_mag > 0)
+                    Int128 speed_sq = (Int128)vx * vx + (Int128)vy * vy + (Int128)vz * vz;
+                    long speed = K3D_Math.Isqrt((long)speed_sq);
+                    long a_in_x = 0;
+                    long a_in_y = 0;
+                    Apply_Path_Input(spans, i, type, ox, oy, speed, out a_in_x, out a_in_y);
+                    if (speed == 0)
                     {
-                        long dv_f = (long)((Int128)f_mag * 16 / 1000);
-                        if (dv_f >= speed)
+                        // 静止分支：力域门槛——最大出力 + 坡面重力切向 vs 最大静摩擦
+                        Int128 mu_s_num = (Int128)type.Friction_Mu * K3D_Move_Constants.Static_Mu_Ratio;
+                        Int128 f_static = mu_s_num * type.Mass * a_normal_mag / 1000000000;
+                        Int128 ft_x = (Int128)type.Mass * at_x / 1000;
+                        Int128 ft_y = (Int128)type.Mass * at_y / 1000;
+                        Int128 ft_z = (Int128)type.Mass * at_z / 1000;
+                        if (a_in_x != 0 || a_in_y != 0)
+                        {
+                            Int128 dot = (Int128)a_in_x * (-gx) + (Int128)a_in_y * (-gy);
+                            Int128 u_x = (Int128)a_in_x - dot * (-gx) / n2;
+                            Int128 u_y = (Int128)a_in_y - dot * (-gy) / n2;
+                            Int128 u_z = 0 - dot * 1000 / n2;
+                            long u_mag = K3D_Math.Isqrt((long)(u_x * u_x + u_y * u_y + u_z * u_z));
+                            if (u_mag > 0)
+                            {
+                                ft_x = ft_x + (Int128)type.Max_Force * u_x / u_mag;
+                                ft_y = ft_y + (Int128)type.Max_Force * u_y / u_mag;
+                                ft_z = ft_z + (Int128)type.Max_Force * u_z / u_mag;
+                            }
+                        }
+                        long ft_sq = (long)(ft_x * ft_x + ft_y * ft_y + ft_z * ft_z);
+                        long ft_mag = K3D_Math.Isqrt(ft_sq);
+                        if (ft_mag > 0 && (Int128)ft_mag > f_static)
+                        {
+                            Int128 f_net = (Int128)ft_mag - f_static;
+                            long dv = (long)(f_net * 16 / type.Mass);
+                            vx = (long)(ft_x * dv / ft_mag);
+                            vy = (long)(ft_y * dv / ft_mag);
+                            vz = (long)(ft_z * dv / ft_mag);
+                        }
+                        else
                         {
                             vx = 0;
                             vy = 0;
                             vz = 0;
                         }
-                        else
+                    }
+                    else
+                    {
+                        // 运动分支：能量池定模长（功-能）· 矢量试探定方向
+                        long f_mag = (long)((Int128)type.Friction_Mu * a_normal_mag / 1000);
+                        long old_ox = ox - (long)((Int128)vx * 16 / 1000);
+                        long old_oy = oy - (long)((Int128)vy * 16 / 1000);
+                        long gz_old = map.Get_Ground_Z(old_ox, old_oy);
+                        long gz_new = map.Get_Ground_Z(ox, oy);
+                        long delta_h = gz_new - gz_old;
+                        long ddx = ox - old_ox;
+                        long ddy = oy - old_oy;
+                        long d_len = K3D_Math.Isqrt((long)((Int128)ddx * ddx + (Int128)ddy * ddy + (Int128)delta_h * delta_h));
+                        Int128 dv2 = 0;
+                        if (a_in_x != 0 || a_in_y != 0)
                         {
-                            vx = vx - (long)((Int128)dv_f * vx / speed);
-                            vy = vy - (long)((Int128)dv_f * vy / speed);
-                            vz = vz - (long)((Int128)dv_f * vz / speed);
+                            Int128 dv2_in = (Int128)type.Power * 16 * 2 / type.Mass;
+                            Int128 a_max = (Int128)type.Max_Force * 1000 / type.Mass;
+                            Int128 dv2_cap = a_max * 2 * d_len;
+                            if (dv2_cap < dv2_in)
+                            {
+                                dv2_in = dv2_cap;
+                            }
+                            dv2 = dv2 + dv2_in;
+                        }
+                        dv2 = dv2 - (Int128)2 * K3D_Move_Constants.Gravity * delta_h;
+                        dv2 = dv2 - (Int128)2 * f_mag * d_len;
+                        Int128 probe_x = (Int128)a_in_x + at_x;
+                        Int128 probe_y = (Int128)a_in_y + at_y;
+                        Int128 probe_z = at_z;
+                        bool glide = dv2 == 0 && probe_x == 0 && probe_y == 0 && probe_z == 0;
+                        if (glide == false)
+                        {
+                            Int128 v2_new = speed_sq + dv2;
+                            if (v2_new <= 0)
+                            {
+                                vx = 0;
+                                vy = 0;
+                                vz = 0;
+                            }
+                            else
+                            {
+                                long v_new = K3D_Math.Isqrt((long)v2_new);
+                                Int128 tx = (Int128)vx + probe_x * 16 / 1000;
+                                Int128 ty = (Int128)vy + probe_y * 16 / 1000;
+                                Int128 tz = (Int128)vz + probe_z * 16 / 1000;
+                                long tn = K3D_Math.Isqrt((long)(tx * tx + ty * ty + tz * tz));
+                                if (tn > 0)
+                                {
+                                    vx = (long)(tx * v_new / tn);
+                                    vy = (long)(ty * v_new / tn);
+                                    vz = (long)(tz * v_new / tn);
+                                }
+                                else
+                                {
+                                    vx = (long)((Int128)vx * v_new / speed);
+                                    vy = (long)((Int128)vy * v_new / speed);
+                                    vz = (long)((Int128)vz * v_new / speed);
+                                }
+                            }
                         }
                     }
-                    long a_in_x = 0;
-                    long a_in_y = 0;
-                    Apply_Path_Input(spans, i, type, ox, oy, speed, out a_in_x, out a_in_y);
-                    dvx = dvx + (long)((Int128)a_in_x * 16 / 1000);
-                    dvy = dvy + (long)((Int128)a_in_y * 16 / 1000);
-                    vx = vx + dvx;
-                    vy = vy + dvy;
-                    vz = vz + dvz;
                 }
                 spans.Velocity_X[i] = vx;
                 spans.Velocity_Y[i] = vy;
@@ -520,7 +598,7 @@ namespace Keel_Main
         /// <summary>
         /// 路径输入 a_in——朝路径第 0 点推进（仅贴地调用）：到达即消费（吃第 0 点 · 左移 · 点数减一）；
         /// 真终点的末点走闭环限速（制动窗内 v_des = d × Brake_Gain，窗外巡航 V_T）；
-        /// 限幅 a_lim = min(Accel_Max, Power × 1000 / (Mass × max(speed, 1)))，速度已达 v_des 即不推（闭环限速）。
+        /// 限幅 a_lim = min(Max_Force × 1000 / Mass, Power × 1000 / (Mass × max(speed, 1)))，速度已达 v_des 即不推（闭环限速）。
         /// </summary>
         /// <param name="spans">块视图集。</param>
         /// <param name="index">槽下标（0 起）。</param>
@@ -568,7 +646,7 @@ namespace Keel_Main
                     return;
                 }
             }
-            if (type.Power <= 0 || type.Accel_Max <= 0)
+            if (type.Power <= 0 || type.Max_Force <= 0)
             {
                 return;
             }
@@ -595,7 +673,7 @@ namespace Keel_Main
             {
                 return;
             }
-            long a_lim = type.Accel_Max;
+            long a_lim = (long)((Int128)type.Max_Force * 1000 / type.Mass);
             long speed_floor = speed;
             if (speed_floor < 1)
             {

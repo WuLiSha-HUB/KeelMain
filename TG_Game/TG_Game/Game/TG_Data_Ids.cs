@@ -115,10 +115,7 @@
         /// </summary>
         public const int Block_Act_Attack_Slot = 1012;
 
-        /// <summary>
-        /// 块：3D ACT 角色位置（long × 3）——X / Y / Z 千分位定点；状态演进量，随快照复原。
-        /// </summary>
-        public const int Block_Act_Hero_Pos = 1013;
+        // 块 1013 已退役（原 Block_Act_Hero_Pos · 位置真源改 3D 判定组 Slot_Origin 4006）——ID 不重用，墓碑见 docs/data-blocks.md。
 
         /// <summary>
         /// 块：3D ACT 靶子生命（int，1）——命中效果扣减，随快照复原。

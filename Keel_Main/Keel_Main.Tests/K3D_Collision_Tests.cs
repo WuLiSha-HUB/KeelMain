@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using Keel_Main;
 using Xunit;
@@ -1387,6 +1388,144 @@ namespace Keel_Main.Tests
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// 静止分支——缓坡（tanθ 在 μ 与 μ_s 之间）上静止不下滑：静摩擦门槛挡住（速度与位置均不变）。
+        /// </summary>
+        [Fact]
+        public void Static_Branch_Should_Hold_On_Gentle_Slope()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Static_Body("test.hold")), null);
+            KSM_Map_Local slope = Make_Slope_Map(12);
+            long slope_x = 0;
+            long slope_y = 0;
+            slope.Get_Ground_Slope(500, 500, out slope_x, out slope_y);
+            Assert.Equal(120, slope_x);
+            unit.Bind_Map(slope);
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.hold", 0, 0, "", "", "", out slot));
+            Assert.True(unit.Set_Group_Origin(slot, 500, 500, 60));
+            Push_Frames(core, 30);
+            K3D_Point at = unit.Get_Group_Origin(slot);
+            Assert.Equal(500, at.X);
+            Assert.Equal(500, at.Y);
+            Assert.Equal(60, at.Z);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1]);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1]);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 静止分支——陡坡（tanθ 超过 μ_s）上重力切向大于最大静摩擦 → 起步下滑（首帧给初速度）。
+        /// </summary>
+        [Fact]
+        public void Static_Branch_Should_Slide_On_Steep_Slope()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Static_Body("test.slide")), null);
+            unit.Bind_Map(Make_Slope_Map(50));
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.slide", 0, 0, "", "", "", out slot));
+            Assert.True(unit.Set_Group_Origin(slot, 500, 500, 250));
+            Push_Frames(core, 1);
+            Assert.True(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] < 0);
+            Push_Frames(core, 1);
+            Assert.True(unit.Get_Group_Origin(slot).X < 500);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 运动分支——无外力无摩擦（能量零变动）时自由滑行：速度矢量不被改写（长跑不漂移）。
+        /// </summary>
+        [Fact]
+        public void Motion_Branch_Should_Glide_Without_Rewrite()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Glide_Body("test.glide")), null);
+            unit.Bind_Map(new KSM_Map_Local(20, 20, 100));
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.glide", 0, 0, "", "", "", out slot));
+            Assert.True(unit.Set_Group_Origin(slot, 0, 0, 0));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] = 7777;
+            Push_Frames(core, 10);
+            Assert.Equal(7777, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1]);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1]);
+            Assert.Equal(1240, unit.Get_Group_Origin(slot).X);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 定点运算性能——单帧能量账量级（Int128 乘除 + Isqrt）：20 万轮在预算内完成。
+        /// </summary>
+        [Fact]
+        public void Fixed_Point_Motion_Math_Should_Be_Fast()
+        {
+            Stopwatch watch = Stopwatch.StartNew();
+            long total = 0;
+            for (int i = 1; i <= 200000; i = i + 1)
+            {
+                Int128 v2 = (Int128)i * i;
+                long v = K3D_Math.Isqrt((long)v2);
+                Int128 dv2 = (Int128)2 * 1000000 * (i % 7) - (Int128)2 * 100000 * 16 / 1000;
+                long v_next = K3D_Math.Isqrt((long)(v2 + dv2));
+                total = total + v + v_next;
+            }
+            watch.Stop();
+            Assert.True(total > 0);
+            Assert.True(watch.ElapsedMilliseconds < 2000, "20 万轮耗时 " + watch.ElapsedMilliseconds.ToString() + " ms");
+        }
+
+        /// <summary>
+        /// 构造静止门槛用组类型——质量 1000 · 无驱动（Power / Max_Force 均 0）· 摩擦 100。
+        /// </summary>
+        /// <param name="key">组键。</param>
+        /// <returns>组类型。</returns>
+        private static K3D_Group_Type Make_Static_Body(string key)
+        {
+            long[] radii = new long[2] { 500, 500 };
+            long[] positions = new long[6] { 0, 0, 500, 0, 0, 1500 };
+            K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
+            capsule[0] = new K3D_Capsule_Def(0, 1);
+            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 100, 0, 0, 0, 0);
+        }
+
+        /// <summary>
+        /// 构造自由滑行用组类型——质量 1000 · 无驱动 · 无摩擦。
+        /// </summary>
+        /// <param name="key">组键。</param>
+        /// <returns>组类型。</returns>
+        private static K3D_Group_Type Make_Glide_Body(string key)
+        {
+            long[] radii = new long[2] { 500, 500 };
+            long[] positions = new long[6] { 0, 0, 500, 0, 0, 1500 };
+            K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
+            capsule[0] = new K3D_Capsule_Def(0, 1);
+            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 0, 0, 0, 0, 0, 0, 0);
+        }
+
+        /// <summary>
+        /// 构造沿 X 的斜坡地图——格距 100 · 顶点高度 = vx × step（坡度 = step × 10 千分比）。
+        /// </summary>
+        /// <param name="step">每格 X 的顶点高度增量（千分位定点）。</param>
+        /// <returns>地图。</returns>
+        private static KSM_Map_Local Make_Slope_Map(int step)
+        {
+            KSM_Map_Local local = new KSM_Map_Local(20, 20, 100);
+            for (int vx = 0; vx <= 20; vx = vx + 1)
+            {
+                for (int vy = 0; vy <= 20; vy = vy + 1)
+                {
+                    local.Set_Vertex_Height(vx, vy, vx * step);
+                }
+            }
+            return local;
         }
     }
 }
