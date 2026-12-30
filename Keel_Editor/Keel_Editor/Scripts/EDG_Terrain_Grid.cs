@@ -1,4 +1,5 @@
-﻿using Godot;
+﻿using System.Collections.Generic;
+using Godot;
 using Keel_Main;
 
 namespace Keel_Editor
@@ -123,6 +124,94 @@ void fragment()
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
             mesh.SurfaceSetMaterial(0, Build_Material());
             return mesh;
+        }
+
+        /// <summary>
+        /// 按块切出地形网格线——先按全图建一份线框（同一套线段），再按线段中点所属 32 米块分桶；
+        /// 块边界的顶点列只归一侧块，全图线段不重不漏；材质全块共享同一份（`viewport_size` 设一处即全块生效）（K150）。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="fixed_per_unit">世界单位到引擎单位的换算。</param>
+        /// <param name="height_scale">高度可视放大系数。</param>
+        /// <param name="segment_counts">输出：逐块线段数（下标 = 块号）。</param>
+        /// <returns>逐块线框网格（空块为 null；下标 = 块号）。</returns>
+        public static ArrayMesh?[] Build_Chunk_Meshes(I_Map map, float fixed_per_unit, float height_scale, out int[] segment_counts)
+        {
+            ArrayMesh whole = Build_Mesh(map, fixed_per_unit, height_scale);
+            int chunk_x = EDG_Chunk_Grid.Get_Count_X(map.Size_X);
+            int chunk_y = EDG_Chunk_Grid.Get_Count_Y(map.Size_Y);
+            int chunk_count = chunk_x * chunk_y;
+            segment_counts = new int[chunk_count];
+            List<Vector3>?[] chunk_points = new List<Vector3>?[chunk_count];
+            List<Vector2>?[] chunk_other_xz = new List<Vector2>?[chunk_count];
+            List<Vector2>?[] chunk_other_y_side = new List<Vector2>?[chunk_count];
+            Godot.Collections.Array arrays = whole.SurfaceGetArrays(0);
+            Vector3[] points = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            Vector2[] other_xz = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+            Vector2[] other_y_side = arrays[(int)Mesh.ArrayType.TexUV2].AsVector2Array();
+            float cell = (float)map.Cell_Size / fixed_per_unit;
+            float half_x = (float)map.Size_X * cell * 0.5f;
+            float half_y = (float)map.Size_Y * cell * 0.5f;
+            float chunk_size = (float)EDG_Chunk_Grid.Cells * cell;
+            for (int p = 0; p + 1 < points.Length; p = p + 2)
+            {
+                float middle_x = (points[p].X + points[p + 1].X) * 0.5f;
+                float middle_z = (points[p].Z + points[p + 1].Z) * 0.5f;
+                int cx = (int)Mathf.Floor((middle_x + half_x) / chunk_size);
+                int cy = (int)Mathf.Floor((middle_z + half_y) / chunk_size);
+                if (cx < 0)
+                {
+                    cx = 0;
+                }
+                if (cx >= chunk_x)
+                {
+                    cx = chunk_x - 1;
+                }
+                if (cy < 0)
+                {
+                    cy = 0;
+                }
+                if (cy >= chunk_y)
+                {
+                    cy = chunk_y - 1;
+                }
+                int chunk_index = EDG_Chunk_Grid.Get_Index(cx, cy, chunk_x);
+                segment_counts[chunk_index] = segment_counts[chunk_index] + 1;
+                List<Vector3>? bucket = chunk_points[chunk_index];
+                if (bucket == null)
+                {
+                    bucket = new List<Vector3>();
+                    chunk_points[chunk_index] = bucket;
+                    chunk_other_xz[chunk_index] = new List<Vector2>();
+                    chunk_other_y_side[chunk_index] = new List<Vector2>();
+                }
+                bucket.Add(points[p]);
+                bucket.Add(points[p + 1]);
+                chunk_other_xz[chunk_index]!.Add(other_xz[p]);
+                chunk_other_xz[chunk_index]!.Add(other_xz[p + 1]);
+                chunk_other_y_side[chunk_index]!.Add(other_y_side[p]);
+                chunk_other_y_side[chunk_index]!.Add(other_y_side[p + 1]);
+            }
+            ArrayMesh?[] result = new ArrayMesh?[chunk_count];
+            Material? material = whole.SurfaceGetMaterial(0);
+            for (int chunk_index = 0; chunk_index < chunk_count; chunk_index = chunk_index + 1)
+            {
+                List<Vector3>? bucket = chunk_points[chunk_index];
+                if (bucket == null || bucket.Count == 0)
+                {
+                    continue;
+                }
+                Godot.Collections.Array chunk_arrays = new Godot.Collections.Array();
+                chunk_arrays.Resize((int)Mesh.ArrayType.Max);
+                chunk_arrays[(int)Mesh.ArrayType.Vertex] = bucket.ToArray();
+                chunk_arrays[(int)Mesh.ArrayType.TexUV] = chunk_other_xz[chunk_index]!.ToArray();
+                chunk_arrays[(int)Mesh.ArrayType.TexUV2] = chunk_other_y_side[chunk_index]!.ToArray();
+                ArrayMesh mesh = new ArrayMesh();
+                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, chunk_arrays);
+                mesh.SurfaceSetMaterial(0, material);
+                result[chunk_index] = mesh;
+            }
+            return result;
         }
 
         /// <summary>

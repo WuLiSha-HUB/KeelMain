@@ -512,3 +512,22 @@ E2 全程无内核（§三 依赖边界不改）；E3 才放开内核运行。E2
 | 受光面 | 地形贴图面 `PerPixel` · Roughness 1.0；装饰物（资产材质副本显式 `PerPixel` · 占位柱同）受光；debug 对照层（地形网格线 / 阻挡格 / 半径 / 高度 / 拾取盒 / 笔刷浮层 / hover）保持 `Unshaded` 且 `CastShadow = Off`（不在地形上投影——`EDG_World.Disable_Shadow`） |
 | 高度回显 | `Rebuild_Map(Height)` 重建地形网格 + 地形贴图面（贴图面顶点由顶点高度派生——挖低后贴图随网格走） |
 | 冒烟段 | `editor_smoke_terrain_lighting`——每 surface 带法线数组 · 法线单位且朝上 · 抽样核对 == 格点坡度公式 · 地形材质非 `Unshaded` · 主光（开阴影）与环境节点存在 · 九个对照层节点 `CastShadow = Off`；`editor_smoke_brush_apply` 段 7 断言高度层落盘后地形贴图面 AABB 顶跟随顶点高度 |
+
+
+---
+
+## 十七、镜头距离裁切（K150 · 2026-12-29）
+
+> 定位：32 m 分块 + Godot 原生 `VisibilityRange`——相机可视区外不渲染、区内不缺。视锥由 Godot 按块 AABB 自动剔除；距离由 `GeometryInstance3D.VisibilityRangeEnd` 管。
+
+| 项 | 口径 |
+|:--|:--|
+| 块网格 | `EDG_Chunk_Grid`——`Cells = 32`（块 = 32 格 = 32 m · 块号行主序 `cy × 块列数 + cx`）· `Get_Count_X` / `Get_Count_Y` 向上取整 · `Get_Box` 世界包围盒（Y 取 ±64 高度余量） |
+| 参与层 | 地形贴图面 · 地形网格线 · 阻挡格 · 装饰物（四个容器节点下按块建子节点 `EDG_World_<层>_Chunk_<块号>`）；半径 / 高度 / 点击盒 / hover / 笔刷浮层暂不分块 |
+| 分块法 | 全图先按原规则建一份，再按面片 / 线段中点所属块分桶（材质沿用同一份对象）；块边界对齐格线、无跨块面片 |
+| 视锥 | Godot 按块 AABB 自动剔除——块 AABB 逐块收紧（装饰物 `MultiMesh.CustomAabb` 取块盒，不再用全图 `Build_Bounds`） |
+| 距离 | `VisibilityRangeEnd = View_Distance`（`ED_Camera_State.View_Distance` · 绝对距离 · 默认 500 m · 钳 32–2000 m）· `VisibilityRangeBegin` 留 0；`View_Distance` 变更时 `EDG_World._Process` 重算并 `Apply_Visibility_Range` |
+| 配置入口 | setting 窗口第 4 条「镜头裁剪距离：500 m」——默认值取 `ED_Camera_State.View_Distance_Default` |
+| 层开关 | 容器 `Visible` 管祖先可见性（`Set_Debug_Layers` 不变）——与 `VisibilityRangeEnd` 取与 |
+| 读面 | `Get_Chunk_Count` · `Get_Chunk_Box` · `Get_Chunk_Visible_Range` · `Apply_Visibility_Range` |
+| 冒烟段 | `editor_smoke_chunk_cull`——块数 == 块网格口径 · 四个块层挂出块节点 · 每块 `VisibilityRangeEnd` == 当前可见距离 · 可见距离 == `View_Distance`（绝对距离）· 改 `View_Distance` 后再跑一帧见距离跟随 · 逐块包围盒面积和 == 地图面积 |

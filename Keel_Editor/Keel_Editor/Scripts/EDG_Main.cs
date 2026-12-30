@@ -696,6 +696,13 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 地形受光段未通过";
             }
+            bool seg_chunk_cull = Run_Smoke_Chunk_Cull(ref detail);
+            Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "块裁切", seg_chunk_cull);
+            if (seg_chunk_cull == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 块裁切段未通过";
+            }
             bool seg_palette = Run_Smoke_Palette(ref detail);
             Append_Assembly(ref assembly, ref seg_total, ref seg_pass, "色号表", seg_palette);
             if (seg_palette == false)
@@ -1412,10 +1419,11 @@ namespace Keel_Editor
             spec.Title = "设置";
             spec.Width = Window_Default_Width;
             spec.Height = Window_Default_Height;
-            ED_Window_Item[] items = new ED_Window_Item[3];
+            ED_Window_Item[] items = new ED_Window_Item[4];
             items[0] = Build_Setting_Item("initial_state", "初始位形：默认", null);
             items[1] = Build_Setting_Item("theme", "主题：ch4-dark", null);
             items[2] = Build_Setting_Item("camera_default", "相机默认：距离 500 · 俯仰 30° · 偏航 0°", null);
+            items[3] = Build_Setting_Item("cull_distance", "镜头裁剪距离：" + (ED_Camera_State.View_Distance_Default / 1000) + " m", null);
             spec.Items = items;
             _windows.Open_Window(spec);
         }
@@ -1493,10 +1501,10 @@ namespace Keel_Editor
                 int listed = box.GetChildCount();
                 if (key == Setting_Window_Key)
                 {
-                    if (listed != 3)
+                    if (listed != 4)
                     {
                         pass = false;
-                        detail = detail + " ｜ 设置窗条目 " + listed + "/3";
+                        detail = detail + " ｜ 设置窗条目 " + listed + "/4";
                     }
                     continue;
                 }
@@ -1607,7 +1615,7 @@ namespace Keel_Editor
             GD.Print("editor_smoke_left ｜ 钮 " + EDG_Left_Column.Button_Keys.Length
                 + " ｜ 窗口 " + All_Window_Keys.Length
                 + " ｜ 条目 " + total_items
-                + " ｜ 设置 3 ｜ 弹位 " + mouse.X + "," + mouse.Y
+                + " ｜ 设置 4 ｜ 弹位 " + mouse.X + "," + mouse.Y
                 + " ｜ " + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }
@@ -2160,6 +2168,18 @@ namespace Keel_Editor
             if (single != null)
             {
                 shape = single.Mesh;
+            }
+            if (shape == null)
+            {
+                for (int child = 0; child < node.GetChildCount(); child = child + 1)
+                {
+                    MeshInstance3D? chunk = node.GetChild(child) as MeshInstance3D;
+                    if (chunk != null && chunk.Mesh != null)
+                    {
+                        shape = chunk.Mesh;
+                        break;
+                    }
+                }
             }
             MultiMeshInstance3D? multi = node as MultiMeshInstance3D;
             if (multi != null)
@@ -3586,9 +3606,25 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 邻顶点高度被改";
             }
-            MeshInstance3D height_surface = _world.GetNode<MeshInstance3D>("EDG_World_Terrain_Surface");
+            Node3D height_surface = _world.GetNode<Node3D>("EDG_World_Terrain_Surface");
             float expected_top = (float)height_value / EDG_World.Fixed_Per_Unit * EDG_World.Height_Visual_Scale;
-            if (height_surface.Mesh == null || height_surface.Mesh.GetAabb().End.Y + 0.001f < expected_top)
+            float height_surface_top = float.MinValue;
+            bool height_surface_any = false;
+            for (int child = 0; child < height_surface.GetChildCount(); child = child + 1)
+            {
+                MeshInstance3D? chunk = height_surface.GetChild(child) as MeshInstance3D;
+                if (chunk == null || chunk.Mesh == null)
+                {
+                    continue;
+                }
+                height_surface_any = true;
+                float top = chunk.Mesh.GetAabb().End.Y;
+                if (top > height_surface_top)
+                {
+                    height_surface_top = top;
+                }
+            }
+            if (height_surface_any == false || height_surface_top + 0.001f < expected_top)
             {
                 pass = false;
                 detail = detail + " ｜ 高度层落盘后地形贴图面未跟随顶点高度";
@@ -3889,20 +3925,40 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 缺贴图 " + _world.Get_Terrain_Texture_Absent_Count();
             }
-            MeshInstance3D surface = _world.GetNode<MeshInstance3D>("EDG_World_Terrain_Surface");
+            Node3D surface = _world.GetNode<Node3D>("EDG_World_Terrain_Surface");
             if (surface.Visible == false)
             {
                 pass = false;
                 detail = detail + " ｜ 贴图面节点不可见";
             }
-            if (surface.Mesh == null)
+            int surface_chunk_count = 0;
+            bool has_surface_box = false;
+            Aabb box = new Aabb();
+            for (int child = 0; child < surface.GetChildCount(); child = child + 1)
+            {
+                MeshInstance3D? chunk = surface.GetChild(child) as MeshInstance3D;
+                if (chunk == null || chunk.Mesh == null)
+                {
+                    continue;
+                }
+                surface_chunk_count = surface_chunk_count + 1;
+                if (has_surface_box == false)
+                {
+                    box = chunk.Mesh.GetAabb();
+                    has_surface_box = true;
+                }
+                else
+                {
+                    box = box.Merge(chunk.Mesh.GetAabb());
+                }
+            }
+            if (surface_chunk_count == 0)
             {
                 pass = false;
                 detail = detail + " ｜ 贴图面网格为空";
             }
             else
             {
-                Aabb box = surface.Mesh.GetAabb();
                 float world_x = (float)map.Size_X * (float)map.Cell_Size / EDG_World.Fixed_Per_Unit;
                 float world_y = (float)map.Size_Y * (float)map.Cell_Size / EDG_World.Fixed_Per_Unit;
                 if (Mathf.IsEqualApprox(box.Size.X, world_x) == false || Mathf.IsEqualApprox(box.Size.Z, world_y) == false)
@@ -3963,9 +4019,17 @@ namespace Keel_Editor
                 }
                 shadow_off_count = shadow_off_count + 1;
             }
-            MeshInstance3D surface = _world.GetNode<MeshInstance3D>("EDG_World_Terrain_Surface");
-            Mesh? mesh = surface.Mesh;
-            if (mesh == null)
+            Node3D surface = _world.GetNode<Node3D>("EDG_World_Terrain_Surface");
+            List<Mesh> chunk_meshes = new List<Mesh>();
+            for (int child = 0; child < surface.GetChildCount(); child = child + 1)
+            {
+                MeshInstance3D? chunk = surface.GetChild(child) as MeshInstance3D;
+                if (chunk != null && chunk.Mesh != null)
+                {
+                    chunk_meshes.Add(chunk.Mesh);
+                }
+            }
+            if (chunk_meshes.Count == 0)
             {
                 detail = detail + " ｜ 贴图面网格为空";
                 return false;
@@ -3975,71 +4039,182 @@ namespace Keel_Editor
             float cell = (float)map.Cell_Size / EDG_World.Fixed_Per_Unit;
             float half_x = (float)map.Size_X * cell * 0.5f;
             float half_y = (float)map.Size_Y * cell * 0.5f;
-            for (int s = 0; s < mesh.GetSurfaceCount(); s = s + 1)
+            for (int c = 0; c < chunk_meshes.Count; c = c + 1)
             {
-                Material? material = mesh.SurfaceGetMaterial(s);
-                StandardMaterial3D? standard = material as StandardMaterial3D;
-                if (standard == null || standard.ShadingMode == BaseMaterial3D.ShadingModeEnum.Unshaded)
+                Mesh mesh = chunk_meshes[c];
+                for (int s = 0; s < mesh.GetSurfaceCount(); s = s + 1)
                 {
-                    pass = false;
-                    detail = detail + " ｜ 地形材质未受光 surface " + s;
-                }
-                else
-                {
-                    lit_surfaces = lit_surfaces + 1;
-                }
-                Godot.Collections.Array arrays = mesh.SurfaceGetArrays(s);
-                Variant normal_variant = arrays[(int)Mesh.ArrayType.Normal];
-                if (normal_variant.VariantType == Variant.Type.Nil)
-                {
-                    pass = false;
-                    detail = detail + " ｜ 缺法线数组 surface " + s;
-                    continue;
-                }
-                Vector3[] normals = normal_variant.AsVector3Array();
-                Vector3[] vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-                if (normals.Length != vertices.Length || normals.Length == 0)
-                {
-                    pass = false;
-                    detail = detail + " ｜ 法线数与顶点数不符 surface " + s;
-                    continue;
-                }
-                for (int k = 0; k < normals.Length; k = k + 1)
-                {
-                    Vector3 n = normals[k];
-                    if (Mathf.Abs(n.Length() - 1.0f) > 0.001f || n.Y <= 0.0f)
+                    Material? material = mesh.SurfaceGetMaterial(s);
+                    StandardMaterial3D? standard = material as StandardMaterial3D;
+                    if (standard == null || standard.ShadingMode == BaseMaterial3D.ShadingModeEnum.Unshaded)
                     {
                         pass = false;
-                        detail = detail + " ｜ 法线非单位或非朝上 surface " + s + " k " + k;
-                        break;
+                        detail = detail + " ｜ 地形材质未受光 surface " + s;
                     }
-                    if (k % 97 != 0)
+                    else
                     {
+                        lit_surfaces = lit_surfaces + 1;
+                    }
+                    Godot.Collections.Array arrays = mesh.SurfaceGetArrays(s);
+                    Variant normal_variant = arrays[(int)Mesh.ArrayType.Normal];
+                    if (normal_variant.VariantType == Variant.Type.Nil)
+                    {
+                        pass = false;
+                        detail = detail + " ｜ 缺法线数组 surface " + s;
                         continue;
                     }
-                    Vector3 p = vertices[k];
-                    int vx = (int)Mathf.Round((p.X + half_x) / cell);
-                    int vy = (int)Mathf.Round((p.Z + half_y) / cell);
-                    long slope_x = 0;
-                    long slope_y = 0;
-                    map.Get_Vertex_Slope(vx, vy, out slope_x, out slope_y);
-                    Vector3 expected = new Vector3(
-                        -(float)slope_x * EDG_World.Height_Visual_Scale / 1000.0f,
-                        1.0f,
-                        -(float)slope_y * EDG_World.Height_Visual_Scale / 1000.0f);
-                    expected = expected.Normalized();
-                    if (n.DistanceTo(expected) > 0.001f)
+                    Vector3[] normals = normal_variant.AsVector3Array();
+                    Vector3[] vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                    if (normals.Length != vertices.Length || normals.Length == 0)
                     {
                         pass = false;
-                        detail = detail + " ｜ 法线与格点坡度公式不符 surface " + s + " k " + k
-                            + " 法线 " + n + " 期望 " + expected;
-                        break;
+                        detail = detail + " ｜ 法线数与顶点数不符 surface " + s;
+                        continue;
                     }
-                    slope_samples = slope_samples + 1;
+                    for (int k = 0; k < normals.Length; k = k + 1)
+                    {
+                        Vector3 n = normals[k];
+                        if (Mathf.Abs(n.Length() - 1.0f) > 0.001f || n.Y <= 0.0f)
+                        {
+                            pass = false;
+                            detail = detail + " ｜ 法线非单位或非朝上 surface " + s + " k " + k;
+                            break;
+                        }
+                        if (k % 97 != 0)
+                        {
+                            continue;
+                        }
+                        Vector3 p = vertices[k];
+                        int vx = (int)Mathf.Round((p.X + half_x) / cell);
+                        int vy = (int)Mathf.Round((p.Z + half_y) / cell);
+                        long slope_x = 0;
+                        long slope_y = 0;
+                        map.Get_Vertex_Slope(vx, vy, out slope_x, out slope_y);
+                        Vector3 expected = new Vector3(
+                            -(float)slope_x * EDG_World.Height_Visual_Scale / 1000.0f,
+                            1.0f,
+                            -(float)slope_y * EDG_World.Height_Visual_Scale / 1000.0f);
+                        expected = expected.Normalized();
+                        if (n.DistanceTo(expected) > 0.001f)
+                        {
+                            pass = false;
+                            detail = detail + " ｜ 法线与格点坡度公式不符 surface " + s + " k " + k
+                                + " 法线 " + n + " 期望 " + expected;
+                            break;
+                        }
+                        slope_samples = slope_samples + 1;
+                    }
                 }
             }
             GD.Print("editor_smoke_terrain_lighting ｜ 受光面 " + lit_surfaces
                 + " ｜ 坡度抽样 " + slope_samples + " ｜ 对照层无影 " + shadow_off_count + " ｜ "
+                + (pass == true ? "PASS" : "FAIL") + detail);
+            return pass;
+        }
+        /// <summary>
+        /// 冒烟·块裁切段——32 米分块与镜头距离裁切（K150）：块数 == 块网格口径 · 四个块层都挂出块节点 ·
+        /// 每块节点 VisibilityRangeEnd == 当前块可见距离 · 可见距离 == 镜头裁剪距离（View_Distance · 绝对距离）·
+        /// 改镜头裁剪距离后再跑一帧见距离跟着变 · 逐块包围盒拼起来与地图同宽。
+        /// </summary>
+        /// <param name="detail">失败明细累加。</param>
+        /// <returns>全通过返回 true。</returns>
+        private bool Run_Smoke_Chunk_Cull(ref string detail)
+        {
+            bool pass = true;
+            I_Map? map = _world.Map;
+            if (map == null)
+            {
+                detail = detail + " ｜ 地图为空";
+                return false;
+            }
+            int count_x = EDG_Chunk_Grid.Get_Count_X(map.Size_X);
+            int count_y = EDG_Chunk_Grid.Get_Count_Y(map.Size_Y);
+            int expected_chunks = count_x * count_y;
+            if (_world.Get_Chunk_Count() != expected_chunks)
+            {
+                pass = false;
+                detail = detail + " ｜ 块数不符 期望 " + expected_chunks + " 实得 " + _world.Get_Chunk_Count();
+            }
+            string[] layer_names = new string[] { "EDG_World_Terrain_Surface", "EDG_World_Terrain_Grid", "EDG_World_Blocks", "EDG_World_Decos" };
+            int chunk_nodes = 0;
+            for (int l = 0; l < layer_names.Length; l = l + 1)
+            {
+                Node layer = _world.GetNode(layer_names[l]);
+                if (layer.GetChildCount() == 0)
+                {
+                    pass = false;
+                    detail = detail + " ｜ 块层无子节点 " + layer_names[l];
+                }
+                chunk_nodes = chunk_nodes + layer.GetChildCount();
+            }
+            EDG_Camera_Orbit? orbit = _world.GetNodeOrNull<EDG_Camera_Orbit>("EDG_World_Camera");
+            if (orbit == null)
+            {
+                detail = detail + " ｜ 缺相机节点";
+                return false;
+            }
+            ED_Camera_State state = orbit.Get_State();
+            _world._Process(0.0);
+            float expected_range = (float)state.View_Distance / 1000.0f;
+            if (Mathf.IsEqualApprox(_world.Get_Chunk_Visible_Range(), expected_range) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 块可见距离与镜头裁剪距离不符 期望 " + expected_range.ToString("0.###")
+                    + " 实得 " + _world.Get_Chunk_Visible_Range().ToString("0.###");
+            }
+            int range_bad = 0;
+            for (int l = 0; l < layer_names.Length; l = l + 1)
+            {
+                Node layer = _world.GetNode(layer_names[l]);
+                for (int c = 0; c < layer.GetChildCount(); c = c + 1)
+                {
+                    GeometryInstance3D? node = layer.GetChild(c) as GeometryInstance3D;
+                    if (node == null || Mathf.IsEqualApprox(node.VisibilityRangeEnd, _world.Get_Chunk_Visible_Range()) == false)
+                    {
+                        range_bad = range_bad + 1;
+                    }
+                }
+            }
+            if (range_bad != 0)
+            {
+                pass = false;
+                detail = detail + " ｜ 块节点可见距离未施加 " + range_bad;
+            }
+            ED_Camera_State moved = state;
+            moved.View_Distance = 1000000;
+            orbit.Set_State(moved);
+            _world._Process(0.0);
+            float moved_range = _world.Get_Chunk_Visible_Range();
+            float expected_moved = 1000.0f;
+            if (Mathf.IsEqualApprox(moved_range, expected_moved) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 镜头裁剪距离变更后块可见距离未跟随 期望 " + expected_moved.ToString("0.###")
+                    + " 实得 " + moved_range.ToString("0.###");
+            }
+            orbit.Set_State(state);
+            _world._Process(0.0);
+            float world_x = (float)map.Size_X * (float)map.Cell_Size / EDG_World.Fixed_Per_Unit;
+            float world_y = (float)map.Size_Y * (float)map.Cell_Size / EDG_World.Fixed_Per_Unit;
+            float box_sum = 0.0f;
+            bool box_bad = false;
+            for (int chunk_index = 0; chunk_index < expected_chunks; chunk_index = chunk_index + 1)
+            {
+                Aabb chunk_box = _world.Get_Chunk_Box(chunk_index);
+                if (chunk_box.Size.X <= 0.0f || chunk_box.Size.Z <= 0.0f)
+                {
+                    box_bad = true;
+                    break;
+                }
+                box_sum = box_sum + chunk_box.Size.X * chunk_box.Size.Z;
+            }
+            if (box_bad == true || Mathf.IsEqualApprox(box_sum, world_x * world_y) == false)
+            {
+                pass = false;
+                detail = detail + " ｜ 块包围盒未覆盖全图 ｜ 面积 " + box_sum.ToString("0.###") + " vs " + (world_x * world_y).ToString("0.###");
+            }
+            GD.Print("editor_smoke_chunk_cull ｜ 块 " + expected_chunks + " ｜ 块节点 " + chunk_nodes
+                + " ｜ 可见距离 " + _world.Get_Chunk_Visible_Range().ToString("0.###") + " ｜ "
                 + (pass == true ? "PASS" : "FAIL") + detail);
             return pass;
         }
@@ -4282,18 +4457,17 @@ namespace Keel_Editor
                 }
                 if (color_read == true)
                 {
-                    int group_bad = 0;
+                    int highlight_seen = 0;
                     int rest_bad = 0;
                     for (int g = 0; g < group_count; g = g + 1)
                     {
                         MultiMesh mesh = meshes[g];
-                        int in_group = 0;
                         for (int i = 0; i < mesh.VisibleInstanceCount; i = i + 1)
                         {
                             Color color = mesh.GetInstanceColor(i);
                             if (color.IsEqualApprox(EDG_Colors.Highlight) == true)
                             {
-                                in_group = in_group + 1;
+                                highlight_seen = highlight_seen + 1;
                                 continue;
                             }
                             if (color.IsEqualApprox(expected_colors[g]) == false)
@@ -4301,15 +4475,11 @@ namespace Keel_Editor
                                 rest_bad = rest_bad + 1;
                             }
                         }
-                        if (in_group != 0 && in_group != highlight_total)
-                        {
-                            group_bad = group_bad + 1;
-                        }
                     }
-                    if (group_bad != 0)
+                    if (highlight_seen != highlight_total)
                     {
                         pass = false;
-                        detail = detail + " ｜ 高亮数不等于命中数 " + group_bad;
+                        detail = detail + " ｜ 高亮数不等于命中数 ｜ 期望 " + highlight_total + " 实得 " + highlight_seen;
                     }
                     if (rest_bad != 0)
                     {

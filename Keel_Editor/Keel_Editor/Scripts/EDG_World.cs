@@ -212,6 +212,18 @@ namespace Keel_Editor
         /// </summary>
         private int _terrain_texture_absent_count;
         /// <summary>
+        /// 分块节点表——被镜头距离裁切驱动的全部块节点（地形贴图面 / 地形网格线 / 阻挡格 / 装饰物）（K150）。
+        /// </summary>
+        private readonly List<GeometryInstance3D> _chunk_nodes = new List<GeometryInstance3D>();
+        /// <summary>
+        /// 当前施加到块节点的可见距离（引擎单位 · 米）——与 VisibilityRangeEnd 同值；0 = 未施加。
+        /// </summary>
+        private float _chunk_visible_range;
+        /// <summary>
+        /// 上次施加可见距离时的镜头裁剪距离（千分位定点）——-1 = 尚未施加；未变不重算。
+        /// </summary>
+        private int _chunk_visible_range_view_distance = -1;
+        /// <summary>
         /// 每个实例槽位的类型号——高亮按类型号筛选。
         /// </summary>
         private int[] _deco_type_ids = Array.Empty<int>();
@@ -255,10 +267,6 @@ namespace Keel_Editor
         /// 资产槽网格缓存——资源路径 → 槽名 → 单 surface 网格（跨重建复用；加载失败的路径不缓存）。
         /// </summary>
         private readonly Dictionary<string, Dictionary<string, ArrayMesh>> _deco_asset_slot_cache = new Dictionary<string, Dictionary<string, ArrayMesh>>(StringComparer.Ordinal);
-        /// <summary>
-        /// 已挂到 <see cref="_decos"/> 下的资产模型节点——重建时整批释放。
-        /// </summary>
-        private readonly List<MultiMeshInstance3D> _deco_asset_nodes = new List<MultiMeshInstance3D>();
         /// <summary>
         /// 实例点击盒表——与 debug 点击盒线框同源同参（`pick_shape` / `pick_radius` / `pick_height`）；
         /// `Unit_Id` 段装「模型实例序号 + 1」，0 留给未命中（与 `KGV_Pick_Query` 的哨兵一致）。
@@ -486,6 +494,110 @@ namespace Keel_Editor
         public override void _Process(double delta)
         {
             Update_Hover_Blink(delta);
+            Update_Chunk_Visibility_Range();
+        }
+        /// <summary>
+        /// 镜头裁剪距离变更时重算块可见距离并施加到全部块节点——块可见距离 = <see cref="ED_Camera_State.View_Distance"/>（绝对距离 · K150）。
+        /// 未变不重算（块可见距离与相机距离 / 焦点 / 角度无关）。
+        /// </summary>
+        private void Update_Chunk_Visibility_Range()
+        {
+            EDG_Camera_Orbit? orbit = _camera as EDG_Camera_Orbit;
+            if (orbit == null)
+            {
+                return;
+            }
+            ED_Camera_State state = orbit.Get_State();
+            if (state.View_Distance == _chunk_visible_range_view_distance)
+            {
+                return;
+            }
+            _chunk_visible_range_view_distance = state.View_Distance;
+            Apply_Visibility_Range((float)state.View_Distance / 1000.0f);
+        }
+        /// <summary>
+        /// 把块可见距离施加到全部块节点（`GeometryInstance3D.VisibilityRangeEnd`）——0 = 关（range check 不生效）。
+        /// 视锥剔除由 Godot 按块 AABB 自动做，本方法只管距离（K150）。
+        /// </summary>
+        /// <param name="end">可见距离（引擎单位 · 米）。</param>
+        public void Apply_Visibility_Range(float end)
+        {
+            _chunk_visible_range = end;
+            for (int i = 0; i < _chunk_nodes.Count; i = i + 1)
+            {
+                GeometryInstance3D node = _chunk_nodes[i];
+                if (IsInstanceValid(node) == false)
+                {
+                    continue;
+                }
+                node.VisibilityRangeEnd = end;
+            }
+        }
+        /// <summary>
+        /// 当前施加的块可见距离（引擎单位 · 米）——冒烟断言读。
+        /// </summary>
+        /// <returns>可见距离。</returns>
+        public float Get_Chunk_Visible_Range()
+        {
+            return _chunk_visible_range;
+        }
+        /// <summary>
+        /// 块数——块网格的块格子总数（块边长 32 格 · 行主序）。
+        /// </summary>
+        /// <returns>块数；地图未配置返回 0。</returns>
+        public int Get_Chunk_Count()
+        {
+            I_Map? map = _map;
+            if (map == null)
+            {
+                return 0;
+            }
+            return EDG_Chunk_Grid.Get_Count_X(map.Size_X) * EDG_Chunk_Grid.Get_Count_Y(map.Size_Y);
+        }
+        /// <summary>
+        /// 块的世界包围盒——冒烟断言读。
+        /// </summary>
+        /// <param name="chunk_index">块号（行主序）。</param>
+        /// <returns>包围盒；地图未配置或块号越界返回空盒。</returns>
+        public Aabb Get_Chunk_Box(int chunk_index)
+        {
+            I_Map? map = _map;
+            if (map == null)
+            {
+                return new Aabb();
+            }
+            int count_x = EDG_Chunk_Grid.Get_Count_X(map.Size_X);
+            int count_y = EDG_Chunk_Grid.Get_Count_Y(map.Size_Y);
+            if (chunk_index < 0 || chunk_index >= count_x * count_y)
+            {
+                return new Aabb();
+            }
+            int cx = chunk_index % count_x;
+            int cy = chunk_index / count_x;
+            return EDG_Chunk_Grid.Get_Box(map, cx, cy, Fixed_Per_Unit, 64.0f);
+        }
+        /// <summary>
+        /// 释放一个层容器下的全部块节点——从 <see cref="_chunk_nodes"/> 摘除后离树并释放。
+        /// </summary>
+        /// <param name="container">层容器节点。</param>
+        private void Release_Chunk_Nodes(Node container)
+        {
+            for (int i = _chunk_nodes.Count - 1; i >= 0; i = i - 1)
+            {
+                GeometryInstance3D node = _chunk_nodes[i];
+                if (IsInstanceValid(node) == false)
+                {
+                    _chunk_nodes.RemoveAt(i);
+                    continue;
+                }
+                if (node.GetParent() != container)
+                {
+                    continue;
+                }
+                _chunk_nodes.RemoveAt(i);
+                container.RemoveChild(node);
+                node.QueueFree();
+            }
         }
         /// <summary>
         /// 屏幕点拾取——相机射线与地形高度场求交，返回格坐标与 `I_Map` 直读的四项读数。
@@ -656,17 +768,36 @@ namespace Keel_Editor
         /// <param name="map">地图契约。</param>
         private void Build_Terrain_Grid(I_Map map)
         {
-            _terrain_grid.Mesh = EDG_Terrain_Grid.Build_Mesh(map, Fixed_Per_Unit, Height_Visual_Scale);
-            Mesh? grid_mesh = _terrain_grid.Mesh;
-            if (grid_mesh != null)
+            Release_Chunk_Nodes(_terrain_grid);
+            _terrain_grid.Mesh = null;
+            int[] segment_counts;
+            ArrayMesh?[] meshes = EDG_Terrain_Grid.Build_Chunk_Meshes(map, Fixed_Per_Unit, Height_Visual_Scale, out segment_counts);
+            _terrain_grid_segments = 0;
+            ShaderMaterial? grid_material = null;
+            for (int chunk_index = 0; chunk_index < meshes.Length; chunk_index = chunk_index + 1)
             {
-                ShaderMaterial? grid_material = grid_mesh.SurfaceGetMaterial(0) as ShaderMaterial;
-                if (grid_material != null)
+                _terrain_grid_segments = _terrain_grid_segments + segment_counts[chunk_index];
+                ArrayMesh? chunk_mesh = meshes[chunk_index];
+                if (chunk_mesh == null)
                 {
-                    grid_material.SetShaderParameter("viewport_size", GetViewport().GetVisibleRect().Size);
+                    continue;
+                }
+                MeshInstance3D chunk_node = new MeshInstance3D();
+                chunk_node.Name = "EDG_World_Terrain_Grid_Chunk_" + chunk_index;
+                chunk_node.Mesh = chunk_mesh;
+                Disable_Shadow(chunk_node);
+                _terrain_grid.AddChild(chunk_node);
+                _chunk_nodes.Add(chunk_node);
+                if (grid_material == null)
+                {
+                    grid_material = chunk_mesh.SurfaceGetMaterial(0) as ShaderMaterial;
                 }
             }
-            _terrain_grid_segments = map.Size_X * (map.Size_Y + 1) + map.Size_Y * (map.Size_X + 1);
+            if (grid_material != null)
+            {
+                grid_material.SetShaderParameter("viewport_size", GetViewport().GetVisibleRect().Size);
+            }
+            Apply_Visibility_Range(_chunk_visible_range);
             GD.Print("地形网格 ｜ 逻辑格 " + map.Size_X + "×" + map.Size_Y + " ｜ 线段 " + _terrain_grid_segments);
         }
         /// <summary>
@@ -678,15 +809,26 @@ namespace Keel_Editor
         /// <param name="model">编辑模型——实例与类型参数的唯一读源。</param>
         private void Build_Decos(ED_Edit_Model model)
         {
-            Release_Deco_Asset_Nodes();
+            Release_Chunk_Nodes(_decos);
             int count = model.Instance_Count;
+            I_Map? map = _map;
+            if (map == null)
+            {
+                GD.PushWarning("装饰物未配 ｜ 地图为空");
+                return;
+            }
+            int chunk_x = EDG_Chunk_Grid.Get_Count_X(map.Size_X);
+            int chunk_y = EDG_Chunk_Grid.Get_Count_Y(map.Size_Y);
+            int chunk_count = chunk_x * chunk_y;
 
-            // [段1] 逐实例定走法——路径空走占位、加载失败记缺失、命中走模型
+            // [段1] 逐实例定走法与归属块——路径空走占位、加载失败记缺失、命中走模型
             string[] paths = new string[count];
             bool[] use_model = new bool[count];
+            int[] chunk_of = new int[count];
             Dictionary<string, int> missing_counts = new Dictionary<string, int>(StringComparer.Ordinal);
             Dictionary<string, string> missing_paths = new Dictionary<string, string>(StringComparer.Ordinal);
-            Dictionary<string, int> model_counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            Dictionary<string, Dictionary<int, int>> model_counts = new Dictionary<string, Dictionary<int, int>>(StringComparer.Ordinal);
+            int[] placeholder_counts = new int[chunk_count];
             int placeholder_count = 0;
             for (int i = 0; i < count; i = i + 1)
             {
@@ -696,12 +838,14 @@ namespace Keel_Editor
                 {
                     continue;
                 }
+                chunk_of[i] = Get_Instance_Chunk_Index(probe, map, chunk_x, chunk_y);
                 string asset_key = Get_Asset_Key_Of(model, probe.Type_Id);
                 string asset_path = Get_Asset_Path_Of(model, probe.Type_Id);
                 paths[i] = asset_path;
                 if (asset_path.Length == 0)
                 {
                     placeholder_count = placeholder_count + 1;
+                    placeholder_counts[chunk_of[i]] = placeholder_counts[chunk_of[i]] + 1;
                     continue;
                 }
                 if (Load_Deco_Asset_Slot_Meshes(asset_path) == null)
@@ -713,50 +857,66 @@ namespace Keel_Editor
                     }
                     missing_counts[asset_key] = missing_counts[asset_key] + 1;
                     placeholder_count = placeholder_count + 1;
+                    placeholder_counts[chunk_of[i]] = placeholder_counts[chunk_of[i]] + 1;
                     continue;
                 }
                 use_model[i] = true;
-                if (model_counts.ContainsKey(asset_path) == false)
+                Dictionary<int, int>? chunk_counts = null;
+                if (model_counts.TryGetValue(asset_path, out chunk_counts) == false)
                 {
-                    model_counts[asset_path] = 0;
+                    chunk_counts = new Dictionary<int, int>();
+                    model_counts[asset_path] = chunk_counts;
                 }
-                model_counts[asset_path] = model_counts[asset_path] + 1;
+                if (chunk_counts.ContainsKey(chunk_of[i]) == false)
+                {
+                    chunk_counts[chunk_of[i]] = 0;
+                }
+                chunk_counts[chunk_of[i]] = chunk_counts[chunk_of[i]] + 1;
             }
 
-            // [段2] 建网格——占位一个 MultiMesh；每个资产的每个槽各一个（节点挂在装饰物节点下 · K154）
+            // [段2] 逐块建网格——占位每块一个；每个资产的每个槽在每块各一个（节点挂在装饰物节点下 · K150）
             _deco_meshes.Clear();
-            _deco_asset_nodes.Clear();
-            MultiMesh placeholder_mesh = Build_Deco_MultiMesh(placeholder_count, EDG_Placeholder.Build_Deco_Mesh());
-            _deco_meshes.Add(placeholder_mesh);
-            _decos.Multimesh = placeholder_mesh;
-            Dictionary<string, int[]> mesh_indexes_of_path = new Dictionary<string, int[]>(StringComparer.Ordinal);
-            Dictionary<string, Color[]> slot_colors_of_path = new Dictionary<string, Color[]>(StringComparer.Ordinal);
+            int[] placeholder_mesh_index_of_chunk = new int[chunk_count];
+            for (int chunk_index = 0; chunk_index < chunk_count; chunk_index = chunk_index + 1)
+            {
+                placeholder_mesh_index_of_chunk[chunk_index] = -1;
+                if (placeholder_counts[chunk_index] == 0)
+                {
+                    continue;
+                }
+                MultiMesh placeholder_mesh = Build_Deco_MultiMesh(placeholder_counts[chunk_index], EDG_Placeholder.Build_Deco_Mesh(), Get_Chunk_Box(chunk_index));
+                placeholder_mesh_index_of_chunk[chunk_index] = _deco_meshes.Count;
+                _deco_meshes.Add(placeholder_mesh);
+                Add_Deco_Chunk_Node(placeholder_mesh, "EDG_World_Deco_Chunk_Placeholder_" + chunk_index);
+            }
+            Dictionary<string, int[]> mesh_indexes_of_group = new Dictionary<string, int[]>(StringComparer.Ordinal);
+            Dictionary<string, Color[]> slot_colors_of_group = new Dictionary<string, Color[]>(StringComparer.Ordinal);
             int slot_group_count = 0;
-            foreach (KeyValuePair<string, int> pair in model_counts)
+            foreach (KeyValuePair<string, Dictionary<int, int>> pair in model_counts)
             {
                 Dictionary<string, ArrayMesh>? slot_meshes = Load_Deco_Asset_Slot_Meshes(pair.Key);
                 if (slot_meshes == null)
                 {
                     continue;
                 }
-                List<int> path_mesh_indexes = new List<int>();
-                List<Color> path_slot_colors = new List<Color>();
-                foreach (KeyValuePair<string, ArrayMesh> slot_pair in slot_meshes)
+                foreach (KeyValuePair<int, int> chunk_pair in pair.Value)
                 {
-                    MultiMesh mesh = Build_Deco_MultiMesh(pair.Value, slot_pair.Value);
-                    int mesh_index = _deco_meshes.Count;
-                    _deco_meshes.Add(mesh);
-                    path_mesh_indexes.Add(mesh_index);
-                    path_slot_colors.Add(Get_Deco_Slot_Color(slot_pair.Key));
-                    MultiMeshInstance3D node = new MultiMeshInstance3D();
-                    node.Name = "EDG_World_Deco_Asset_" + mesh_index;
-                    node.Multimesh = mesh;
-                    _decos.AddChild(node);
-                    _deco_asset_nodes.Add(node);
-                    slot_group_count = slot_group_count + 1;
+                    List<int> path_mesh_indexes = new List<int>();
+                    List<Color> path_slot_colors = new List<Color>();
+                    foreach (KeyValuePair<string, ArrayMesh> slot_pair in slot_meshes)
+                    {
+                        MultiMesh mesh = Build_Deco_MultiMesh(chunk_pair.Value, slot_pair.Value, Get_Chunk_Box(chunk_pair.Key));
+                        int mesh_index = _deco_meshes.Count;
+                        _deco_meshes.Add(mesh);
+                        path_mesh_indexes.Add(mesh_index);
+                        path_slot_colors.Add(Get_Deco_Slot_Color(slot_pair.Key));
+                        Add_Deco_Chunk_Node(mesh, "EDG_World_Deco_Chunk_" + chunk_pair.Key + "_Asset_" + mesh_index);
+                        slot_group_count = slot_group_count + 1;
+                    }
+                    string group_key = Make_Deco_Group_Key(pair.Key, chunk_pair.Key);
+                    mesh_indexes_of_group[group_key] = path_mesh_indexes.ToArray();
+                    slot_colors_of_group[group_key] = path_slot_colors.ToArray();
                 }
-                mesh_indexes_of_path[pair.Key] = path_mesh_indexes.ToArray();
-                slot_colors_of_path[pair.Key] = path_slot_colors.ToArray();
             }
 
             // [段3] 摆实例——模型按脚底锚点落地并把每个槽各摆一份；占位柱按类型参数缩放并抬半高
@@ -767,8 +927,9 @@ namespace Keel_Editor
             List<int> bind_placed = new List<int>();
             List<Color> bind_color = new List<Color>();
             int placed = 0;
-            int placeholder_slot = 0;
-            Dictionary<string, int> next_slot_of_path = new Dictionary<string, int>(StringComparer.Ordinal);
+            int placeholder_total = 0;
+            int[] placeholder_placed = new int[chunk_count];
+            Dictionary<string, int> next_slot_of_group = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < count; i = i + 1)
             {
                 Instance_Row? probe = model.Get_Instance(i);
@@ -782,17 +943,18 @@ namespace Keel_Editor
                 float ground_y = (float)probe.Z / Fixed_Per_Unit * Height_Visual_Scale;
                 Basis basis = Basis.Identity;
                 basis = basis.Rotated(Vector3.Up, (float)probe.Yaw / 1000.0f);
-                bool model_render = use_model[i] == true && mesh_indexes_of_path.ContainsKey(paths[i]) == true;
+                string group_key = Make_Deco_Group_Key(paths[i], chunk_of[i]);
+                bool model_render = use_model[i] == true && mesh_indexes_of_group.ContainsKey(group_key) == true;
                 if (model_render == true)
                 {
-                    int[] path_mesh_indexes = mesh_indexes_of_path[paths[i]];
-                    Color[] path_slot_colors = slot_colors_of_path[paths[i]];
+                    int[] path_mesh_indexes = mesh_indexes_of_group[group_key];
+                    Color[] path_slot_colors = slot_colors_of_group[group_key];
                     int local_slot = 0;
-                    if (next_slot_of_path.TryGetValue(paths[i], out local_slot) == false)
+                    if (next_slot_of_group.TryGetValue(group_key, out local_slot) == false)
                     {
                         local_slot = 0;
                     }
-                    next_slot_of_path[paths[i]] = local_slot + 1;
+                    next_slot_of_group[group_key] = local_slot + 1;
                     basis = basis.Scaled(new Vector3(scale, scale, scale));
                     Transform3D world_transform = new Transform3D(basis, new Vector3(center_x, ground_y, center_z));
                     _deco_type_ids[placed] = probe.Type_Id;
@@ -821,21 +983,32 @@ namespace Keel_Editor
                         + " ｜ radius=" + radius + " ｜ height=" + height);
                     continue;
                 }
+                int placeholder_mesh_index = placeholder_mesh_index_of_chunk[chunk_of[i]];
+                MultiMesh placeholder_mesh = _deco_meshes[placeholder_mesh_index];
+                int placeholder_slot = placeholder_placed[chunk_of[i]];
                 basis = basis.Scaled(new Vector3(engine_radius * scale, engine_height * scale, engine_radius * scale));
                 Vector3 origin = new Vector3(center_x, ground_y + engine_height * scale * 0.5f, center_z);
                 Color color = EDG_Placeholder.Deco_Color(tint);
                 placeholder_mesh.SetInstanceTransform(placeholder_slot, new Transform3D(basis, origin));
                 placeholder_mesh.SetInstanceColor(placeholder_slot, color);
+                placeholder_placed[chunk_of[i]] = placeholder_slot + 1;
                 _deco_type_ids[placed] = probe.Type_Id;
                 _slot_instance[placed] = i;
-                bind_mesh.Add(0);
+                bind_mesh.Add(placeholder_mesh_index);
                 bind_local.Add(placeholder_slot);
                 bind_placed.Add(placed);
                 bind_color.Add(color);
-                placeholder_slot = placeholder_slot + 1;
+                placeholder_total = placeholder_total + 1;
                 placed = placed + 1;
             }
-            placeholder_mesh.VisibleInstanceCount = placeholder_slot;
+            for (int chunk_index = 0; chunk_index < chunk_count; chunk_index = chunk_index + 1)
+            {
+                if (placeholder_mesh_index_of_chunk[chunk_index] < 0)
+                {
+                    continue;
+                }
+                _deco_meshes[placeholder_mesh_index_of_chunk[chunk_index]].VisibleInstanceCount = placeholder_placed[chunk_index];
+            }
             _deco_placed = placed;
             _deco_bind_mesh = bind_mesh.ToArray();
             _deco_bind_local = bind_local.ToArray();
@@ -843,8 +1016,8 @@ namespace Keel_Editor
             _deco_bind_color = bind_color.ToArray();
             _deco_bind_count = bind_mesh.Count;
             Apply_Deco_Colors();
-            GD.Print("装饰物渲染 ｜ 实例 " + placed + "/" + count + " ｜ 模型 " + (placed - placeholder_slot)
-                + " ｜ 占位 " + placeholder_slot + " ｜ 槽组 " + slot_group_count + " ｜ 缺失键 " + missing_counts.Count);
+            GD.Print("装饰物渲染 ｜ 实例 " + placed + "/" + count + " ｜ 模型 " + (placed - placeholder_total)
+                + " ｜ 占位 " + placeholder_total + " ｜ 槽组 " + slot_group_count + " ｜ 缺失键 " + missing_counts.Count);
             foreach (KeyValuePair<string, int> pair in missing_counts)
             {
                 GD.PushWarning("缺失资产 ｜ " + pair.Key + " ｜ " + missing_paths[pair.Key] + " ｜ 实例 " + pair.Value);
@@ -852,33 +1025,13 @@ namespace Keel_Editor
             }
         }
         /// <summary>
-        /// 释放上一次重建挂上的资产模型节点——先摘出树再释放，避免与新建节点同帧叠画。
-        /// </summary>
-        private void Release_Deco_Asset_Nodes()
-        {
-            for (int i = 0; i < _deco_asset_nodes.Count; i = i + 1)
-            {
-                MultiMeshInstance3D node = _deco_asset_nodes[i];
-                if (IsInstanceValid(node) == false)
-                {
-                    continue;
-                }
-                Node? parent = node.GetParent();
-                if (parent != null)
-                {
-                    parent.RemoveChild(node);
-                }
-                node.QueueFree();
-            }
-            _deco_asset_nodes.Clear();
-        }
-        /// <summary>
-        /// 建一个装饰物 MultiMesh——Transform3D 格式 · 逐实例色 · 世界包围盒剔除。
+        /// 建一个装饰物 MultiMesh——Transform3D 格式 · 逐实例色 · 块包围盒剔除（K150 · 每块一份，AABB 按块不按全图）。
         /// </summary>
         /// <param name="count">实例数。</param>
         /// <param name="mesh">网格。</param>
+        /// <param name="aabb">块包围盒（`CustomAabb`——引擎视锥剔除按它判）。</param>
         /// <returns>已配好格式的 MultiMesh。</returns>
-        private MultiMesh Build_Deco_MultiMesh(int count, Mesh mesh)
+        private MultiMesh Build_Deco_MultiMesh(int count, Mesh mesh, Aabb aabb)
         {
             MultiMesh result = new MultiMesh();
             result.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
@@ -886,8 +1039,63 @@ namespace Keel_Editor
             result.InstanceCount = count;
             result.VisibleInstanceCount = count;
             result.Mesh = mesh;
-            result.CustomAabb = Build_Bounds();
+            result.CustomAabb = aabb;
             return result;
+        }
+        /// <summary>
+        /// 挂一个装饰物块节点到 <see cref="_decos"/> 下并登进分块节点表——距离裁切与层开关同走这条链（K150）。
+        /// </summary>
+        /// <param name="mesh">该块的 MultiMesh。</param>
+        /// <param name="node_name">节点名。</param>
+        private void Add_Deco_Chunk_Node(MultiMesh mesh, string node_name)
+        {
+            MultiMeshInstance3D node = new MultiMeshInstance3D();
+            node.Name = node_name;
+            node.Multimesh = mesh;
+            _decos.AddChild(node);
+            _chunk_nodes.Add(node);
+        }
+        /// <summary>
+        /// 实例归属的块号——按实例世界坐标除格宽得格号、再除块边长得块号（越界钳到边块）。
+        /// </summary>
+        /// <param name="probe">实例行（X / Y 为千分位定点 · 与 `Cell_Size` 同尺度）。</param>
+        /// <param name="map">地图契约。</param>
+        /// <param name="count_x">块列数。</param>
+        /// <param name="count_y">块行数。</param>
+        /// <returns>块号（行主序）。</returns>
+        private static int Get_Instance_Chunk_Index(Instance_Row probe, I_Map map, int count_x, int count_y)
+        {
+            int gx = probe.X / map.Cell_Size;
+            int gy = probe.Y / map.Cell_Size;
+            int cx = gx / EDG_Chunk_Grid.Cells;
+            int cy = gy / EDG_Chunk_Grid.Cells;
+            if (cx < 0)
+            {
+                cx = 0;
+            }
+            if (cx >= count_x)
+            {
+                cx = count_x - 1;
+            }
+            if (cy < 0)
+            {
+                cy = 0;
+            }
+            if (cy >= count_y)
+            {
+                cy = count_y - 1;
+            }
+            return EDG_Chunk_Grid.Get_Index(cx, cy, count_x);
+        }
+        /// <summary>
+        /// 装饰物分组键——（块号, 资产路径）压成一个串查表（同一块同资产共享同一组槽 MultiMesh）。
+        /// </summary>
+        /// <param name="path">资产路径。</param>
+        /// <param name="chunk_index">块号。</param>
+        /// <returns>分组键。</returns>
+        private static string Make_Deco_Group_Key(string path, int chunk_index)
+        {
+            return chunk_index + "|" + path;
         }
         /// <summary>
         /// 取资产槽网格——读 PackedScene 实例化后把全部 MeshInstance3D 的 surface 按 material 名（槽名）分块，
@@ -1047,14 +1255,30 @@ namespace Keel_Editor
         /// </summary>
         private void Build_Blocks()
         {
+            Release_Chunk_Nodes(_blocks);
+            _blocks.Mesh = null;
             I_Map? map = _map;
             if (map == null)
             {
-                _blocks.Mesh = null;
                 _block_placed = 0;
                 return;
             }
-            _blocks.Mesh = EDG_Debug_Shapes.Build_Block_Face_Mesh(map, Fixed_Per_Unit, Height_Visual_Scale);
+            ArrayMesh?[] meshes = EDG_Debug_Shapes.Build_Block_Face_Chunk_Meshes(map, Fixed_Per_Unit, Height_Visual_Scale);
+            for (int chunk_index = 0; chunk_index < meshes.Length; chunk_index = chunk_index + 1)
+            {
+                ArrayMesh? chunk_mesh = meshes[chunk_index];
+                if (chunk_mesh == null)
+                {
+                    continue;
+                }
+                MeshInstance3D chunk_node = new MeshInstance3D();
+                chunk_node.Name = "EDG_World_Blocks_Chunk_" + chunk_index;
+                chunk_node.Mesh = chunk_mesh;
+                Disable_Shadow(chunk_node);
+                _blocks.AddChild(chunk_node);
+                _chunk_nodes.Add(chunk_node);
+            }
+            Apply_Visibility_Range(_chunk_visible_range);
             int pass_x = map.Size_X * I_Map.Sub_Per_Cell;
             int pass_y = map.Size_Y * I_Map.Sub_Per_Cell;
             int total = 0;
@@ -1968,15 +2192,39 @@ namespace Keel_Editor
         /// <param name="map">地图契约。</param>
         private void Build_Terrain_Surface(I_Map map)
         {
-            int quad_count = 0;
-            _terrain_surface.Mesh = EDG_Terrain_Surface.Build_Mesh(map, Fixed_Per_Unit, Height_Visual_Scale, out quad_count);
-            _terrain_quad_count = quad_count;
-            Mesh? built = _terrain_surface.Mesh;
-            _terrain_surface_count = 0;
-            if (built != null)
+            Release_Chunk_Nodes(_terrain_surface);
+            _terrain_surface.Mesh = null;
+            int[] quad_counts;
+            ArrayMesh?[] meshes = EDG_Terrain_Surface.Build_Chunk_Meshes(map, Fixed_Per_Unit, Height_Visual_Scale, out quad_counts);
+            _terrain_quad_count = 0;
+            HashSet<string> surface_kinds = new HashSet<string>(StringComparer.Ordinal);
+            for (int chunk_index = 0; chunk_index < meshes.Length; chunk_index = chunk_index + 1)
             {
-                _terrain_surface_count = built.GetSurfaceCount();
+                _terrain_quad_count = _terrain_quad_count + quad_counts[chunk_index];
+                ArrayMesh? chunk_mesh = meshes[chunk_index];
+                if (chunk_mesh == null)
+                {
+                    continue;
+                }
+                for (int surface = 0; surface < chunk_mesh.GetSurfaceCount(); surface = surface + 1)
+                {
+                    StandardMaterial3D? material = chunk_mesh.SurfaceGetMaterial(surface) as StandardMaterial3D;
+                    if (material == null || material.AlbedoTexture == null)
+                    {
+                        continue;
+                    }
+                    string kind = material.AlbedoTexture.ResourcePath + "|"
+                        + (material.Transparency == BaseMaterial3D.TransparencyEnum.Alpha ? "o" : "b");
+                    surface_kinds.Add(kind);
+                }
+                MeshInstance3D chunk_node = new MeshInstance3D();
+                chunk_node.Name = "EDG_World_Terrain_Surface_Chunk_" + chunk_index;
+                chunk_node.Mesh = chunk_mesh;
+                _terrain_surface.AddChild(chunk_node);
+                _chunk_nodes.Add(chunk_node);
             }
+            _terrain_surface_count = surface_kinds.Count;
+            Apply_Visibility_Range(_chunk_visible_range);
             int absent = 0;
             for (int terrain_id = 1; terrain_id <= map.Terrain_Count; terrain_id = terrain_id + 1)
             {

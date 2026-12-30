@@ -125,6 +125,89 @@ namespace Keel_Editor
         }
 
         /// <summary>
+        /// 按块切出阻挡格面——先按全图建一份阻挡格面（整格 16 子格合面规则不变），再按面片中心所属 32 米块分桶（K150）。
+        /// </summary>
+        /// <param name="map">地图契约。</param>
+        /// <param name="fixed_per_unit">世界单位到引擎单位的换算。</param>
+        /// <param name="height_scale">高度可视放大系数。</param>
+        /// <returns>逐块阻挡格面网格（空块为 null；下标 = 块号）。</returns>
+        public static ArrayMesh?[] Build_Block_Face_Chunk_Meshes(I_Map map, float fixed_per_unit, float height_scale)
+        {
+            int chunk_x = EDG_Chunk_Grid.Get_Count_X(map.Size_X);
+            int chunk_y = EDG_Chunk_Grid.Get_Count_Y(map.Size_Y);
+            int chunk_count = chunk_x * chunk_y;
+            ArrayMesh?[] result = new ArrayMesh?[chunk_count];
+            ArrayMesh whole = Build_Block_Face_Mesh(map, fixed_per_unit, height_scale);
+            if (whole.GetSurfaceCount() == 0)
+            {
+                return result;
+            }
+            List<Vector3>?[] chunk_vertices = new List<Vector3>?[chunk_count];
+            Godot.Collections.Array arrays = whole.SurfaceGetArrays(0);
+            Vector3[] vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            float cell = (float)map.Cell_Size / fixed_per_unit;
+            float half_x = (float)map.Size_X * cell * 0.5f;
+            float half_y = (float)map.Size_Y * cell * 0.5f;
+            float chunk_size = (float)EDG_Chunk_Grid.Cells * cell;
+            for (int q = 0; q + 5 < vertices.Length; q = q + 6)
+            {
+                float sum_x = 0.0f;
+                float sum_z = 0.0f;
+                for (int k = 0; k < 6; k = k + 1)
+                {
+                    sum_x = sum_x + vertices[q + k].X;
+                    sum_z = sum_z + vertices[q + k].Z;
+                }
+                int cx = (int)Mathf.Floor((sum_x / 6.0f + half_x) / chunk_size);
+                int cy = (int)Mathf.Floor((sum_z / 6.0f + half_y) / chunk_size);
+                if (cx < 0)
+                {
+                    cx = 0;
+                }
+                if (cx >= chunk_x)
+                {
+                    cx = chunk_x - 1;
+                }
+                if (cy < 0)
+                {
+                    cy = 0;
+                }
+                if (cy >= chunk_y)
+                {
+                    cy = chunk_y - 1;
+                }
+                int chunk_index = EDG_Chunk_Grid.Get_Index(cx, cy, chunk_x);
+                List<Vector3>? bucket = chunk_vertices[chunk_index];
+                if (bucket == null)
+                {
+                    bucket = new List<Vector3>();
+                    chunk_vertices[chunk_index] = bucket;
+                }
+                for (int k = 0; k < 6; k = k + 1)
+                {
+                    bucket.Add(vertices[q + k]);
+                }
+            }
+            Material? material = whole.SurfaceGetMaterial(0);
+            for (int chunk_index = 0; chunk_index < chunk_count; chunk_index = chunk_index + 1)
+            {
+                List<Vector3>? bucket = chunk_vertices[chunk_index];
+                if (bucket == null || bucket.Count == 0)
+                {
+                    continue;
+                }
+                Godot.Collections.Array chunk_arrays = new Godot.Collections.Array();
+                chunk_arrays.Resize((int)Mesh.ArrayType.Max);
+                chunk_arrays[(int)Mesh.ArrayType.Vertex] = bucket.ToArray();
+                ArrayMesh mesh = new ArrayMesh();
+                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, chunk_arrays);
+                mesh.SurfaceSetMaterial(0, material);
+                result[chunk_index] = mesh;
+            }
+            return result;
+        }
+
+        /// <summary>
         /// 一个格内通行等级非自由的子格数——0 = 整格自由，16 = 整格阻挡。
         /// </summary>
         /// <param name="map">地图契约。</param>

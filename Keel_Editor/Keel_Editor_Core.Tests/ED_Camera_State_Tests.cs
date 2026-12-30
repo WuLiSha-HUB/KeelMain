@@ -83,10 +83,28 @@ namespace Keel_Editor_Core.Tests
         {
             ED_Camera_State state = ED_Camera_State.Create_Default(1000, 2000);
             Assert.Equal(500000, state.Distance);
+            Assert.Equal(500000, state.View_Distance);
             Assert.Equal(30000, state.Pitch);
             Assert.Equal(0, state.Yaw);
             Assert.Equal(1000, state.Focus_X);
             Assert.Equal(2000, state.Focus_Y);
+        }
+
+        /// <summary>
+        /// 镜头裁剪距离越界被钳回边界——上下各一例（K150）。
+        /// </summary>
+        [Fact]
+        public void Clamp_Should_Clamp_View_Distance()
+        {
+            ED_Camera_State low = ED_Camera_State.Create_Default(0, 0);
+            low.View_Distance = ED_Camera_State.View_Distance_Min - 1;
+            Assert.True(ED_Camera_State.Clamp(ref low));
+            Assert.Equal(ED_Camera_State.View_Distance_Min, low.View_Distance);
+
+            ED_Camera_State high = ED_Camera_State.Create_Default(0, 0);
+            high.View_Distance = ED_Camera_State.View_Distance_Max + 1;
+            Assert.True(ED_Camera_State.Clamp(ref high));
+            Assert.Equal(ED_Camera_State.View_Distance_Max, high.View_Distance);
         }
     }
 }
