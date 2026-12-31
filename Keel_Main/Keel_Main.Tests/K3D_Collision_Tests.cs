@@ -643,10 +643,10 @@ namespace Keel_Main.Tests
         }
 
         /// <summary>
-        /// 动量交换——完全非弹性（恢复系数 0）：等质量对撞后双方速度归零（定点近似容差内），位置各让一半。
+        /// 动量交换——恢复系数 e = 0.2（Fermi_Restitution）：等质量对撞后各自反弹（v_a = −200 · v_b = +200），位置各让一半。
         /// </summary>
         [Fact]
-        public void Exchange_Momentum_Should_Stop_Equal_Mass_Head_On()
+        public void Exchange_Momentum_Should_Bounce_Equal_Mass_Head_On()
         {
             K_Core core = New_Core();
             K3D_Group_Unit unit = New_Unit(core, Packs(Make_Solid_Group("test.a", 1000, 1000), Make_Solid_Group("test.b", 1000, 1000)), null);
@@ -659,15 +659,35 @@ namespace Keel_Main.Tests
             core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_a - 1] = 1000;
             core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_b - 1] = -1000;
             Push_Frames(core, 1);
-            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_a - 1], -10, 10);
-            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_b - 1], -10, 10);
+            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_a - 1], -210, -190);
+            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_b - 1], 190, 210);
             Assert.InRange(unit.Get_Group_Origin(slot_a).X, -530, -470);
             Assert.InRange(unit.Get_Group_Origin(slot_b).X, 1470, 1530);
             core.Dispose();
         }
+        /// <summary>
+        /// 弹性系数 e = 0.2——等质量撞击静止靶：碰后 v_a = 400 · v_b = 600（相对分离速度 = 0.2 × 接近速度 1000）。
+        /// </summary>
+        [Fact]
+        public void Exchange_Momentum_Should_Keep_Relative_Separation_At_Restitution()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Solid_Group("test.a", 1000, 1000), Make_Solid_Group("test.b", 1000, 1000)), null);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.a", 0, 0, "", "", "", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.b", 0, 0, "", "", "", out slot_b));
+            Assert.True(unit.Set_Group_Origin(slot_b, 1000, 0, 0));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_a - 1] = 1000;
+            Push_Frames(core, 1);
+            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_a - 1], 390, 410);
+            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_b - 1], 590, 610);
+            core.Dispose();
+        }
 
         /// <summary>
-        /// 动量交换——质量 0 = 不可推动：其速度与位置不变，可推动方法向相对速度归零并全量让位。
+        /// 动量交换——质量 0 = 不可推动：其速度与位置不变，可推动方法向相对速度按 e 反弹（−1000 → +200）并全量让位。
         /// </summary>
         [Fact]
         public void Momentum_Should_Not_Move_Immovable()
@@ -685,7 +705,7 @@ namespace Keel_Main.Tests
             Assert.Equal(0, unit.Get_Group_Origin(slot_fixed).X);
             Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_fixed - 1]);
             Assert.InRange(unit.Get_Group_Origin(slot_body).X, 1990, 2015);
-            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_body - 1], -10, 10);
+            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot_body - 1], 190, 210);
             core.Dispose();
         }
 
@@ -1599,6 +1619,34 @@ namespace Keel_Main.Tests
             Assert.True(at.X + 500 <= 6000);
             Assert.True(at.X > 5000);
             Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
+            core.Dispose();
+        }
+        /// <summary>
+        /// 贴墙矢量拆分——斜向撞墙：被挡轴（X）速度清零，另一轴（Y）速度原样保留（沿墙滑行继续）。
+        /// </summary>
+        [Fact]
+        public void Wall_Should_Keep_Tangential_Velocity()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Glide_Body("test.glide")), null);
+            KSM_Map_Local local = new KSM_Map_Local(20, 20, 1000);
+            for (int sy = 0; sy < 20 * I_Map.Sub_Per_Cell; sy = sy + 1)
+            {
+                local.Set_Pass_Level(24, sy, Pass_Level.Block_Walk);
+            }
+            unit.Bind_Map(local);
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.glide", 0, 0, "", "", "", out slot));
+            Assert.True(unit.Set_Group_Origin(slot, 5000, 5000, 0));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] = 20000;
+            core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1] = 1000;
+            Push_Frames(core, 20);
+            K3D_Point at = unit.Get_Group_Origin(slot);
+            Assert.True(at.X + 500 <= 6000);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
+            Assert.Equal(1000, core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1]);
+            Assert.True(at.Y > 5000);
             core.Dispose();
         }
 

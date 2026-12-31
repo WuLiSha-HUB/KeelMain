@@ -1647,10 +1647,7 @@ namespace Keel_Main
                     (long)((Int128)move_b * contact.Normal_Z / 1000));
             }
         }
-        /// <summary>
-        /// 动量交换——完全非弹性（恢复系数 0）法向冲量：仅接近中（vn &lt; 0）才解；只改法向速度分量，无切向冲量、无转动。
-        /// 质量 0 = 不可推动（无限质量）：其速度不变，另一侧法向相对速度归零；双方皆 0 不解。
-        /// </summary>
+        /// <summary>动量交换——恢复系数 e（K3D_Move_Constants.Fermi_Restitution · 千分位）法向冲量：仅接近中（vn &lt; 0）才解；只改法向速度分量，无切向冲量、无转动。质量 0 = 不可推动（无限质量）：其速度不变，另一侧法向相对速度按 e 反弹；双方皆 0 不解。</summary>
         /// <param name="spans">块视图集。</param>
         /// <param name="contacts">本帧接触对（收集序）。</param>
         /// <param name="contact_count">接触对数。</param>
@@ -1691,24 +1688,25 @@ namespace Keel_Main
                 {
                     continue;
                 }
+                long vn_e = (long)((Int128)vn * (1000 + K3D_Move_Constants.Fermi_Restitution) / 1000);
                 if (mass_a == 0)
                 {
-                    spans.Velocity_X[ib] = vbx - (long)((Int128)vn * contact.Normal_X / 1000);
-                    spans.Velocity_Y[ib] = vby - (long)((Int128)vn * contact.Normal_Y / 1000);
-                    spans.Velocity_Z[ib] = vbz - (long)((Int128)vn * contact.Normal_Z / 1000);
+                    spans.Velocity_X[ib] = vbx - (long)((Int128)vn_e * contact.Normal_X / 1000);
+                    spans.Velocity_Y[ib] = vby - (long)((Int128)vn_e * contact.Normal_Y / 1000);
+                    spans.Velocity_Z[ib] = vbz - (long)((Int128)vn_e * contact.Normal_Z / 1000);
                     continue;
                 }
                 if (mass_b == 0)
                 {
-                    spans.Velocity_X[ia] = vax + (long)((Int128)vn * contact.Normal_X / 1000);
-                    spans.Velocity_Y[ia] = vay + (long)((Int128)vn * contact.Normal_Y / 1000);
-                    spans.Velocity_Z[ia] = vaz + (long)((Int128)vn * contact.Normal_Z / 1000);
+                    spans.Velocity_X[ia] = vax + (long)((Int128)vn_e * contact.Normal_X / 1000);
+                    spans.Velocity_Y[ia] = vay + (long)((Int128)vn_e * contact.Normal_Y / 1000);
+                    spans.Velocity_Z[ia] = vaz + (long)((Int128)vn_e * contact.Normal_Z / 1000);
                     continue;
                 }
                 long coef_a = (long)((Int128)mass_b * 1000 / ((Int128)mass_a + mass_b));
                 long coef_b = (long)((Int128)mass_a * 1000 / ((Int128)mass_a + mass_b));
-                long dv_a = (long)((Int128)vn * coef_a / 1000);
-                long dv_b = (long)((Int128)vn * coef_b / 1000);
+                long dv_a = (long)((Int128)vn_e * coef_a / 1000);
+                long dv_b = (long)((Int128)vn_e * coef_b / 1000);
                 spans.Velocity_X[ia] = vax + (long)((Int128)dv_a * contact.Normal_X / 1000);
                 spans.Velocity_Y[ia] = vay + (long)((Int128)dv_a * contact.Normal_Y / 1000);
                 spans.Velocity_Z[ia] = vaz + (long)((Int128)dv_a * contact.Normal_Z / 1000);

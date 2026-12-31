@@ -19,5 +19,10 @@
         /// 静摩擦比例——最大静摩擦力 = 动摩擦力 × 1500 / 1000（1.5 倍 · 动静迟滞）。
         /// </summary>
         public const long Static_Mu_Ratio = 1500;
+        /// <summary>
+        /// 费米胶囊弹性系数——恢复系数 e（千分位）：碰后相对法向分离速度 = e × 碰前接近速度（200 = 20% 反弹）。
+        /// 只用于费米 × 费米动量交换；墙侧不走本系数（被挡轴速度清零 · 恒 0）。
+        /// </summary>
+        public const long Fermi_Restitution = 200;
     }
 }
