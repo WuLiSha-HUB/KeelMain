@@ -483,9 +483,22 @@ namespace Keel_Main
                         {
                             Int128 f_net = (Int128)ft_mag - f_static;
                             long dv = (long)(f_net * 16 / type.Mass);
-                            vx = (long)(ft_x * dv / ft_mag);
-                            vy = (long)(ft_y * dv / ft_mag);
-                            vz = (long)(ft_z * dv / ft_mag);
+                            if (dv > K3D_Move_Constants.Max_Move_Speed)
+                            {
+                                dv = K3D_Move_Constants.Max_Move_Speed;
+                            }
+                            if (dv < K3D_Move_Constants.Min_Move_Speed)
+                            {
+                                vx = 0;
+                                vy = 0;
+                                vz = 0;
+                            }
+                            else
+                            {
+                                vx = (long)(ft_x * dv / ft_mag);
+                                vy = (long)(ft_y * dv / ft_mag);
+                                vz = (long)(ft_z * dv / ft_mag);
+                            }
                         }
                         else
                         {
@@ -498,28 +511,24 @@ namespace Keel_Main
                     {
                         // 运动分支：能量池定模长（功-能）· 矢量试探定方向
                         long f_mag = (long)((Int128)type.Friction_Mu * a_normal_mag / 1000);
-                        long old_ox = ox - (long)((Int128)vx * 16 / 1000);
-                        long old_oy = oy - (long)((Int128)vy * 16 / 1000);
-                        long gz_old = map.Get_Ground_Z(old_ox, old_oy);
-                        long gz_new = map.Get_Ground_Z(ox, oy);
-                        long delta_h = gz_new - gz_old;
-                        long ddx = ox - old_ox;
-                        long ddy = oy - old_oy;
-                        long d_len = K3D_Math.Isqrt((long)((Int128)ddx * ddx + (Int128)ddy * ddy + (Int128)delta_h * delta_h));
+                        long ddx_micro = vx * 16;
+                        long ddy_micro = vy * 16;
+                        long delta_h_micro = (long)(((Int128)gx * ddx_micro + (Int128)gy * ddy_micro) / 1000);
+                        long d_len_micro = K3D_Math.Isqrt((long)((Int128)ddx_micro * ddx_micro + (Int128)ddy_micro * ddy_micro + (Int128)delta_h_micro * delta_h_micro));
                         Int128 dv2 = 0;
                         if (a_in_x != 0 || a_in_y != 0)
                         {
                             Int128 dv2_in = (Int128)type.Power * 16 * 2 / type.Mass;
                             Int128 a_max = (Int128)type.Max_Force * 1000 / type.Mass;
-                            Int128 dv2_cap = a_max * 2 * d_len;
+                            Int128 dv2_cap = a_max * 2 * d_len_micro / 1000;
                             if (dv2_cap < dv2_in)
                             {
                                 dv2_in = dv2_cap;
                             }
                             dv2 = dv2 + dv2_in;
                         }
-                        dv2 = dv2 - (Int128)2 * K3D_Move_Constants.Gravity * delta_h;
-                        dv2 = dv2 - (Int128)2 * f_mag * d_len;
+                        dv2 = dv2 - (Int128)2 * K3D_Move_Constants.Gravity * delta_h_micro / 1000;
+                        dv2 = dv2 - (Int128)2 * f_mag * d_len_micro / 1000;
                         Int128 probe_x = (Int128)a_in_x + at_x;
                         Int128 probe_y = (Int128)a_in_y + at_y;
                         Int128 probe_z = at_z;
@@ -536,6 +545,14 @@ namespace Keel_Main
                             else
                             {
                                 long v_new = K3D_Math.Isqrt((long)v2_new);
+                                if (v_new < K3D_Move_Constants.Min_Move_Speed)
+                                {
+                                    v_new = K3D_Move_Constants.Min_Move_Speed;
+                                }
+                                if (v_new > K3D_Move_Constants.Max_Move_Speed)
+                                {
+                                    v_new = K3D_Move_Constants.Max_Move_Speed;
+                                }
                                 Int128 tx = (Int128)vx + probe_x * 16 / 1000;
                                 Int128 ty = (Int128)vy + probe_y * 16 / 1000;
                                 Int128 tz = (Int128)vz + probe_z * 16 / 1000;

@@ -580,7 +580,7 @@ namespace Keel_Main.Tests
             Assert.True(unit.Set_Group_Origin(slot, 500, 500, 10000));
             core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1] = 0;
             Push_Frames(core, 1);
-            Assert.Equal(-16000, core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1]);
+            Assert.Equal(-156, core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1]);
             core.Dispose();
         }
 
@@ -1415,7 +1415,7 @@ namespace Keel_Main.Tests
         {
             K_Core core = New_Core();
             K3D_Group_Unit unit = New_Unit(core, Packs(Make_Static_Body("test.slide")), null);
-            unit.Bind_Map(Make_Slope_Map(50));
+            unit.Bind_Map(Make_Slope_Map(100));
             Start_Core(core, unit);
             int slot = 0;
             Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.slide", 0, 0, "", "", "", out slot));

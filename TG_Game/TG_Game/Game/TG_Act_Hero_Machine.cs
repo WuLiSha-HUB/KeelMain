@@ -75,9 +75,9 @@ namespace TG_Game
         public const int Idle_Play_Frames = 30;
 
         /// <summary>
-        /// 攻击帧数（占位值）。
+        /// 攻击帧数——攻击胶囊摆动总帧数（与 TG_Act_Scene.Attack_Swing_Positions 同长：30 帧）。
         /// </summary>
-        public const int Attack_Frames = 20;
+        public const int Attack_Frames = 30;
 
         /// <summary>
         /// 状态号 → 状态名——模板与观测面共用的单点。
