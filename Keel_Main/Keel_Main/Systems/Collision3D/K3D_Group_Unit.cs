@@ -43,6 +43,16 @@ namespace Keel_Main
         private I_Map? _map;
 
         /// <summary>
+        /// 地图数据包装——墙截断用（Resolve_Move 的入参形态）；Bind_Map 时与 _map 同建。
+        /// </summary>
+        private KSM_Map_Data? _map_data;
+
+        /// <summary>
+        /// 实体查询面——通行能力来源（Get_Pass_Level(owner)）；未绑定 / 无归属 / 查空 → 按 walk。
+        /// </summary>
+        private KE_Entity_Source? _entity_source;
+
+        /// <summary>
         /// 实例号——内核创建路径写入。
         /// </summary>
         private int _unit_id;
@@ -149,6 +159,7 @@ namespace Keel_Main
 
         /// <summary>
         /// 绑定地图只读面——装配层装配期注入；进程级共享只读，不是演进状态（不进块）。
+        /// 同时建墙截断用的地图数据包装（KSM_Map_Data）。
         /// </summary>
         /// <param name="map">地图只读面；null 即抛异常。</param>
         public void Bind_Map(I_Map map)
@@ -158,6 +169,21 @@ namespace Keel_Main
                 throw new ArgumentNullException("map", "地图只读面不可为 null");
             }
             _map = map;
+            _map_data = new KSM_Map_Data(map);
+        }
+
+        /// <summary>
+        /// 绑定实体查询面——装配层注入；通行能力按归属实体现取（Get_Pass_Level）。
+        /// 未绑定 / 无归属实体 / 查空 → 按 walk 处理。
+        /// </summary>
+        /// <param name="source">实体查询面；null 即抛异常。</param>
+        public void Bind_Entity_Source(KE_Entity_Source source)
+        {
+            if (source == null)
+            {
+                throw new ArgumentNullException("source", "实体查询面不可为 null");
+            }
+            _entity_source = source;
         }
 
         /// <summary>
@@ -238,8 +264,7 @@ namespace Keel_Main
             return null;
         }
 
-        /// <summary>每帧 Tick——位移贴地与速度变化（Advance_Motion）→ 收集接触对（槽号升序双循环：活跃 → 帧区间 → 已结算台账 → 上界筛 → 窄相位，命中即记台账并留存几何）→ 位置修正 + 动量交换（1 轮）→ 统一发碰撞时槽位（槽号升序 + 槽内 Key Ordinal 升序）→ 碰撞即毁处置 → 帧游标推进 / 到期销毁。
-        /// 结算一次即记入组对台账（同对一次存在期只结算一次 · 可由 Clear_Pair_Records 清除）；槽位请求在统一发事件点同步回调接收方。</summary>
+        /// <summary>每帧 Tick——位移贴地与速度变化（Advance_Motion · 含墙截断）→ 费米 × 费米接触收集与解算（每帧 · 不入台账 · 不发事件）→ 玻色事件对收集（事件台账 gate · 64 预算）→ 统一发碰撞时槽位（槽号升序 + 槽内 Key Ordinal 升序）→ 碰撞即毁处置 → 帧游标推进 / 到期销毁。事件对一次存在期只结算一次（记入事件台账 · 可由 Clear_Pair_Records 清除）；槽位请求在统一发事件点同步回调接收方。</summary>
         /// <param name="span">本帧入参。</param>
         public void Tick(Frame_Span span)
         {
@@ -249,98 +274,21 @@ namespace Keel_Main
             }
             I_Data_Space data = _data;
             Slot_Spans spans = Read_Spans(data);
-            Advance_Motion(spans);
+            Span<int> active = stackalloc int[K3D_Blocks.Slot_Capacity];
+            int active_count = Build_Active_List(spans, active);
+            Advance_Motion(spans, active, active_count);
 
-            // [1] 接触对——槽号升序双循环收集，命中即记台账并留存几何（穿透深度 / 单位法线 / 接触点 / 方向）
+            // [1] 费米 × 费米——每帧不可重叠解算（不入台账 · 不发事件）
+            Span<K3D_Contact> fermi_contacts = stackalloc K3D_Contact[K3D_Blocks.Fermi_Pair_Capacity];
+            int fermi_count = 0;
+            Collect_Fermi_Contacts(spans, active, active_count, fermi_contacts, ref fermi_count);
+            Fix_Position(spans, fermi_contacts, fermi_count);
+            Exchange_Momentum(spans, fermi_contacts, fermi_count);
+
+            // [2] 玻色 × 费米 / 玻色 × 玻色——事件对（事件台账 gate · 64 预算）
             Span<K3D_Contact> contacts = stackalloc K3D_Contact[K3D_Blocks.Pair_Capacity];
             int contact_count = 0;
-            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
-            {
-                if ((spans.Flags[i] & 1) == 0)
-                {
-                    continue;
-                }
-                K3D_Group_Type? type_a = Find_Slot_Type(i, spans);
-                if (type_a == null)
-                {
-                    continue;
-                }
-                int frame_a = spans.Slot_Frames[i];
-                if (Is_Active_Frame(type_a, frame_a) == false)
-                {
-                    continue;
-                }
-                long ax = spans.Origins[i * 3];
-                long ay = spans.Origins[i * 3 + 1];
-                long az = spans.Origins[i * 3 + 2];
-                int slot_a = i + 1;
-                for (int j = i + 1; j < K3D_Blocks.Slot_Capacity; j = j + 1)
-                {
-                    if ((spans.Flags[j] & 1) == 0)
-                    {
-                        continue;
-                    }
-                    K3D_Group_Type? type_b = Find_Slot_Type(j, spans);
-                    if (type_b == null)
-                    {
-                        continue;
-                    }
-                    int frame_b = spans.Slot_Frames[j];
-                    if (Is_Active_Frame(type_b, frame_b) == false)
-                    {
-                        continue;
-                    }
-                    if (Is_Pair_Settled(spans.Pair_A, spans.Pair_B, spans.Pair_Count[0], slot_a, j + 1) == true)
-                    {
-                        continue;
-                    }
-                    long bx = spans.Origins[j * 3];
-                    long by = spans.Origins[j * 3 + 1];
-                    long bz = spans.Origins[j * 3 + 2];
-                    Int128 bound_sum = (Int128)type_a.Bound_Radius + type_b.Bound_Radius;
-                    Int128 bound_dx = (Int128)ax - bx;
-                    Int128 bound_dy = (Int128)ay - by;
-                    Int128 bound_dz = (Int128)az - bz;
-                    if (bound_dx * bound_dx + bound_dy * bound_dy + bound_dz * bound_dz > bound_sum * bound_sum)
-                    {
-                        continue;
-                    }
-                    K3D_Point contact;
-                    K3D_Point direction;
-                    long penetration;
-                    K3D_Point normal;
-                    if (Overlaps_Group_Pair(type_a, frame_a, ax, ay, az, type_b, frame_b, bx, by, bz, out contact, out direction, out penetration, out normal) == false)
-                    {
-                        continue;
-                    }
-                    if (spans.Pair_Count[0] >= K3D_Blocks.Pair_Capacity)
-                    {
-                        Write_Log(
-                            Log_Levels.Log_Level_Warn,
-                            "碰撞结算被拒 ｜ 原因=组对台账已满 ｜ slot_a=" + slot_a.ToString() + " ｜ slot_b=" + (j + 1).ToString());
-                        continue;
-                    }
-                    Add_Pair(spans.Pair_A, spans.Pair_B, spans.Pair_Count, slot_a, j + 1);
-                    contacts[contact_count] = new K3D_Contact(
-                        slot_a,
-                        j + 1,
-                        contact.X,
-                        contact.Y,
-                        contact.Z,
-                        direction.X,
-                        direction.Y,
-                        direction.Z,
-                        penetration,
-                        normal.X,
-                        normal.Y,
-                        normal.Z);
-                    contact_count = contact_count + 1;
-                }
-            }
-
-            // [2] 位置修正 + 动量交换（1 轮 · 按收集序）
-            Fix_Position(spans, contacts, contact_count);
-            Exchange_Momentum(spans, contacts, contact_count);
+            Collect_Event_Contacts(spans, active, active_count, contacts, ref contact_count);
 
             // [3] 统一发碰撞时槽位
             Raise_Hit_Events(spans, contacts, contact_count);
@@ -369,9 +317,10 @@ namespace Keel_Main
                 }
             }
 
-            // [5] 帧推进——到期销毁
-            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
+            // [5] 帧推进——到期销毁（按活跃表 · 已销毁者跳过）
+            for (int k = 0; k < active_count; k = k + 1)
             {
+                int i = active[k];
                 if ((spans.Flags[i] & 1) == 0)
                 {
                     continue;
@@ -403,19 +352,18 @@ namespace Keel_Main
         /// 位移用本帧开始的速度；速度改动下一帧生效（一帧延迟）。
         /// </summary>
         /// <param name="spans">块视图集。</param>
-        private void Advance_Motion(Slot_Spans spans)
+        /// <param name="active">活跃槽下标表（升序 · 每帧建一次）。</param>
+        /// <param name="active_count">活跃槽数。</param>
+        private void Advance_Motion(Slot_Spans spans, ReadOnlySpan<int> active, int active_count)
         {
             if (_map == null)
             {
                 return;
             }
             // [0] 位移 + 贴地（先位移后算力 · 落点取样）
-            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
+            for (int k = 0; k < active_count; k = k + 1)
             {
-                if ((spans.Flags[i] & 1) == 0)
-                {
-                    continue;
-                }
+                int i = active[k];
                 K3D_Group_Type? type = Find_Slot_Type(i, spans);
                 if (type == null || type.Mass <= 0)
                 {
@@ -424,9 +372,31 @@ namespace Keel_Main
                 long vx = spans.Velocity_X[i];
                 long vy = spans.Velocity_Y[i];
                 long vz = spans.Velocity_Z[i];
-                long ox = spans.Origins[i * 3] + (long)((Int128)vx * 16 / 1000);
-                long oy = spans.Origins[i * 3 + 1] + (long)((Int128)vy * 16 / 1000);
-                long oz = spans.Origins[i * 3 + 2] + (long)((Int128)vz * 16 / 1000);
+                long px = spans.Origins[i * 3];
+                long py = spans.Origins[i * 3 + 1];
+                long pz = spans.Origins[i * 3 + 2];
+                long dx = (long)((Int128)vx * 16 / 1000);
+                long dy = (long)((Int128)vy * 16 / 1000);
+                long dz = (long)((Int128)vz * 16 / 1000);
+                long ox = px + dx;
+                long oy = py + dy;
+                long oz = pz + dz;
+                if (_map_data != null)
+                {
+                    long adx = 0;
+                    long ady = 0;
+                    KSM_Grid_Query.Resolve_Move(_map_data, new KSM_Point(px, py, pz), dx, dy, type.Ball_Radii[0], Resolve_Allowed(spans, i), out adx, out ady);
+                    ox = px + adx;
+                    oy = py + ady;
+                    if (adx != dx)
+                    {
+                        spans.Velocity_X[i] = 0;
+                    }
+                    if (ady != dy)
+                    {
+                        spans.Velocity_Y[i] = 0;
+                    }
+                }
                 if (_map != null)
                 {
                     long gz = _map.Get_Ground_Z(ox, oy);
@@ -442,12 +412,9 @@ namespace Keel_Main
             }
 
             // [1] 速度变化（静止门槛 / 能量池）
-            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
+            for (int k = 0; k < active_count; k = k + 1)
             {
-                if ((spans.Flags[i] & 1) == 0)
-                {
-                    continue;
-                }
+                int i = active[k];
                 K3D_Group_Type? type = Find_Slot_Type(i, spans);
                 if (type == null || type.Mass <= 0)
                 {
@@ -777,6 +744,14 @@ namespace Keel_Main
                 Write_Log(Log_Levels.Log_Level_Warn, "创建被拒 ｜ 原因=组键未登记 ｜ pack=" + pack_key + " ｜ group=" + group_key);
                 return K3D_Create_Result.Create_Group_Not_Found;
             }
+            K3D_Group_Type create_type = _packs[pack_index].Group_Types[type_index];
+            if (create_type.Volume_Collide == true && key_hit.Length > 0)
+            {
+                Write_Log(
+                    Log_Levels.Log_Level_Warn,
+                    "碰撞时槽位被忽略 ｜ 原因=费米胶囊不发事件 ｜ pack=" + pack_key + " ｜ group=" + group_key + " ｜ key=" + key_hit);
+                key_hit = string.Empty;
+            }
             Slot_Spans spans = Read_Spans(data);
             int index = Find_Free_Slot(spans.Flags);
             if (index < 0)
@@ -1028,6 +1003,27 @@ namespace Keel_Main
             spans.Move_Dir_X = data.Get_Int(K3D_Blocks.Slot_Move_Dir_X);
             spans.Move_Dir_Y = data.Get_Int(K3D_Blocks.Slot_Move_Dir_Y);
             return spans;
+        }
+
+        /// <summary>
+        /// 建活跃槽下标表——按槽号升序扫描标志块（bit0 = 活跃），写下标（0 起）；每帧建一次，位移段与双循环只扫表。
+        /// </summary>
+        /// <param name="spans">块视图集。</param>
+        /// <param name="active">活跃槽下标表（容量 = 槽上限）。</param>
+        /// <returns>活跃槽数。</returns>
+        private static int Build_Active_List(Slot_Spans spans, Span<int> active)
+        {
+            int count = 0;
+            for (int i = 0; i < K3D_Blocks.Slot_Capacity; i = i + 1)
+            {
+                if ((spans.Flags[i] & 1) == 0)
+                {
+                    continue;
+                }
+                active[count] = i;
+                count = count + 1;
+            }
+            return count;
         }
 
         /// <summary>
@@ -1635,12 +1631,20 @@ namespace Keel_Main
                     move_b = (long)((Int128)penetration * mass_a / ((Int128)mass_a + mass_b));
                     move_a = penetration - move_b;
                 }
-                spans.Origins[ia * 3] = spans.Origins[ia * 3] - (long)((Int128)move_a * contact.Normal_X / 1000);
-                spans.Origins[ia * 3 + 1] = spans.Origins[ia * 3 + 1] - (long)((Int128)move_a * contact.Normal_Y / 1000);
-                spans.Origins[ia * 3 + 2] = spans.Origins[ia * 3 + 2] - (long)((Int128)move_a * contact.Normal_Z / 1000);
-                spans.Origins[ib * 3] = spans.Origins[ib * 3] + (long)((Int128)move_b * contact.Normal_X / 1000);
-                spans.Origins[ib * 3 + 1] = spans.Origins[ib * 3 + 1] + (long)((Int128)move_b * contact.Normal_Y / 1000);
-                spans.Origins[ib * 3 + 2] = spans.Origins[ib * 3 + 2] + (long)((Int128)move_b * contact.Normal_Z / 1000);
+                Apply_Wall_Truncated_Shift(
+                    spans,
+                    ia,
+                    type_a,
+                    -(long)((Int128)move_a * contact.Normal_X / 1000),
+                    -(long)((Int128)move_a * contact.Normal_Y / 1000),
+                    -(long)((Int128)move_a * contact.Normal_Z / 1000));
+                Apply_Wall_Truncated_Shift(
+                    spans,
+                    ib,
+                    type_b,
+                    (long)((Int128)move_b * contact.Normal_X / 1000),
+                    (long)((Int128)move_b * contact.Normal_Y / 1000),
+                    (long)((Int128)move_b * contact.Normal_Z / 1000));
             }
         }
         /// <summary>
@@ -1880,6 +1884,249 @@ namespace Keel_Main
                 Normal_Y = normal_y;
                 Normal_Z = normal_z;
             }
+        }
+        /// <summary>
+        /// 费米 × 费米接触对收集——槽号升序双循环：活跃 → 帧区间 → 上界筛 → 窄相位；命中进费米接触预算（不入台账 · 不发事件）。
+        /// </summary>
+        /// <param name="spans">块视图集。</param>
+        /// <param name="active">活跃槽下标表（升序）。</param>
+        /// <param name="active_count">活跃槽数。</param>
+        /// <param name="contacts">费米接触缓冲。</param>
+        /// <param name="contact_count">已收集数（引用 · 逐条累加）。</param>
+        private void Collect_Fermi_Contacts(Slot_Spans spans, ReadOnlySpan<int> active, int active_count, Span<K3D_Contact> contacts, ref int contact_count)
+        {
+            for (int ai = 0; ai < active_count; ai = ai + 1)
+            {
+                int i = active[ai];
+                K3D_Group_Type? type_a = Find_Slot_Type(i, spans);
+                if (type_a == null || type_a.Volume_Collide == false)
+                {
+                    continue;
+                }
+                int frame_a = spans.Slot_Frames[i];
+                if (Is_Active_Frame(type_a, frame_a) == false)
+                {
+                    continue;
+                }
+                long ax = spans.Origins[i * 3];
+                long ay = spans.Origins[i * 3 + 1];
+                long az = spans.Origins[i * 3 + 2];
+                int slot_a = i + 1;
+                for (int bj = ai + 1; bj < active_count; bj = bj + 1)
+                {
+                    int j = active[bj];
+                    K3D_Group_Type? type_b = Find_Slot_Type(j, spans);
+                    if (type_b == null || type_b.Volume_Collide == false)
+                    {
+                        continue;
+                    }
+                    int frame_b = spans.Slot_Frames[j];
+                    if (Is_Active_Frame(type_b, frame_b) == false)
+                    {
+                        continue;
+                    }
+                    K3D_Contact contact;
+                    if (Try_Collect_Contact(type_a, frame_a, ax, ay, az, type_b, frame_b, spans.Origins[j * 3], spans.Origins[j * 3 + 1], spans.Origins[j * 3 + 2], slot_a, j + 1, out contact) == false)
+                    {
+                        continue;
+                    }
+                    if (contact_count >= K3D_Blocks.Fermi_Pair_Capacity)
+                    {
+                        Write_Log(
+                            Log_Levels.Log_Level_Warn,
+                            "费米接触结算被拒 ｜ 原因=费米接触预算已满 ｜ slot_a=" + slot_a.ToString() + " ｜ slot_b=" + (j + 1).ToString());
+                        continue;
+                    }
+                    contacts[contact_count] = contact;
+                    contact_count = contact_count + 1;
+                }
+            }
+        }
+        /// <summary>
+        /// 事件对收集——槽号升序双循环：活跃 → 帧区间 → 至少一方玻色 → 事件台账 gate → 上界筛 → 窄相位；命中记事件台账并进 64 事件对预算。
+        /// </summary>
+        /// <param name="spans">块视图集。</param>
+        /// <param name="active">活跃槽下标表（升序）。</param>
+        /// <param name="active_count">活跃槽数。</param>
+        /// <param name="contacts">事件对缓冲。</param>
+        /// <param name="contact_count">已收集数（引用 · 逐条累加）。</param>
+        private void Collect_Event_Contacts(Slot_Spans spans, ReadOnlySpan<int> active, int active_count, Span<K3D_Contact> contacts, ref int contact_count)
+        {
+            for (int ai = 0; ai < active_count; ai = ai + 1)
+            {
+                int i = active[ai];
+                K3D_Group_Type? type_a = Find_Slot_Type(i, spans);
+                if (type_a == null)
+                {
+                    continue;
+                }
+                int frame_a = spans.Slot_Frames[i];
+                if (Is_Active_Frame(type_a, frame_a) == false)
+                {
+                    continue;
+                }
+                long ax = spans.Origins[i * 3];
+                long ay = spans.Origins[i * 3 + 1];
+                long az = spans.Origins[i * 3 + 2];
+                int slot_a = i + 1;
+                for (int bj = ai + 1; bj < active_count; bj = bj + 1)
+                {
+                    int j = active[bj];
+                    K3D_Group_Type? type_b = Find_Slot_Type(j, spans);
+                    if (type_b == null)
+                    {
+                        continue;
+                    }
+                    if (type_a.Volume_Collide == true && type_b.Volume_Collide == true)
+                    {
+                        continue;
+                    }
+                    int frame_b = spans.Slot_Frames[j];
+                    if (Is_Active_Frame(type_b, frame_b) == false)
+                    {
+                        continue;
+                    }
+                    if (Is_Pair_Settled(spans.Pair_A, spans.Pair_B, spans.Pair_Count[0], slot_a, j + 1) == true)
+                    {
+                        continue;
+                    }
+                    K3D_Contact contact;
+                    if (Try_Collect_Contact(type_a, frame_a, ax, ay, az, type_b, frame_b, spans.Origins[j * 3], spans.Origins[j * 3 + 1], spans.Origins[j * 3 + 2], slot_a, j + 1, out contact) == false)
+                    {
+                        continue;
+                    }
+                    if (spans.Pair_Count[0] >= K3D_Blocks.Pair_Capacity)
+                    {
+                        Write_Log(
+                            Log_Levels.Log_Level_Warn,
+                            "碰撞结算被拒 ｜ 原因=组对台账已满 ｜ slot_a=" + slot_a.ToString() + " ｜ slot_b=" + (j + 1).ToString());
+                        continue;
+                    }
+                    Add_Pair(spans.Pair_A, spans.Pair_B, spans.Pair_Count, slot_a, j + 1);
+                    contacts[contact_count] = contact;
+                    contact_count = contact_count + 1;
+                }
+            }
+        }
+        /// <summary>
+        /// 试收一对接触——上界筛 → 窄相位；命中即构造接触对留存（穿透深度 / 单位法线 / 接触点 / 方向 · 收集时定值）。
+        /// </summary>
+        /// <param name="type_a">组类型 A。</param>
+        /// <param name="frame_a">组 A 当前帧游标。</param>
+        /// <param name="ax">组 A 世界原点 X。</param>
+        /// <param name="ay">组 A 世界原点 Y。</param>
+        /// <param name="az">组 A 世界原点 Z。</param>
+        /// <param name="type_b">组类型 B。</param>
+        /// <param name="frame_b">组 B 当前帧游标。</param>
+        /// <param name="bx">组 B 世界原点 X。</param>
+        /// <param name="by">组 B 世界原点 Y。</param>
+        /// <param name="bz">组 B 世界原点 Z。</param>
+        /// <param name="slot_a">组槽号 A。</param>
+        /// <param name="slot_b">组槽号 B。</param>
+        /// <param name="contact">命中时的接触对留存（出参）。</param>
+        /// <returns>命中返回 true。</returns>
+        private bool Try_Collect_Contact(
+            K3D_Group_Type type_a,
+            int frame_a,
+            long ax,
+            long ay,
+            long az,
+            K3D_Group_Type type_b,
+            int frame_b,
+            long bx,
+            long by,
+            long bz,
+            int slot_a,
+            int slot_b,
+            out K3D_Contact contact)
+        {
+            contact = default;
+            Int128 bound_sum = (Int128)type_a.Bound_Radius + type_b.Bound_Radius;
+            Int128 bound_dx = (Int128)ax - bx;
+            Int128 bound_dy = (Int128)ay - by;
+            Int128 bound_dz = (Int128)az - bz;
+            if (bound_dx * bound_dx + bound_dy * bound_dy + bound_dz * bound_dz > bound_sum * bound_sum)
+            {
+                return false;
+            }
+            K3D_Point hit_contact;
+            K3D_Point direction;
+            long penetration;
+            K3D_Point normal;
+            if (Overlaps_Group_Pair(type_a, frame_a, ax, ay, az, type_b, frame_b, bx, by, bz, out hit_contact, out direction, out penetration, out normal) == false)
+            {
+                return false;
+            }
+            contact = new K3D_Contact(
+                slot_a,
+                slot_b,
+                hit_contact.X,
+                hit_contact.Y,
+                hit_contact.Z,
+                direction.X,
+                direction.Y,
+                direction.Z,
+                penetration,
+                normal.X,
+                normal.Y,
+                normal.Z);
+            return true;
+        }
+        /// <summary>
+        /// 施加一段带墙截断的位移——水平分量过 Resolve_Move 截断（保证落点可存在），Z 分量照给。
+        /// </summary>
+        /// <param name="spans">块视图集。</param>
+        /// <param name="index">槽下标（0 起）。</param>
+        /// <param name="type">组类型。</param>
+        /// <param name="dx">期望位移 X。</param>
+        /// <param name="dy">期望位移 Y。</param>
+        /// <param name="dz">期望位移 Z。</param>
+        private void Apply_Wall_Truncated_Shift(Slot_Spans spans, int index, K3D_Group_Type type, long dx, long dy, long dz)
+        {
+            long px = spans.Origins[index * 3];
+            long py = spans.Origins[index * 3 + 1];
+            long pz = spans.Origins[index * 3 + 2];
+            long adx = dx;
+            long ady = dy;
+            if (_map_data != null && (dx != 0 || dy != 0))
+            {
+                KSM_Grid_Query.Resolve_Move(_map_data, new KSM_Point(px, py, pz), dx, dy, type.Ball_Radii[0], Resolve_Allowed(spans, index), out adx, out ady);
+            }
+            spans.Origins[index * 3] = px + adx;
+            spans.Origins[index * 3 + 1] = py + ady;
+            spans.Origins[index * 3 + 2] = pz + dz;
+        }
+        /// <summary>
+        /// 解析某槽的通行能力（可通行的最高子格等级）——归属实体经 KE_Entity_Source 现取；
+        /// 未绑定 / 无归属实体 / 查空 → 按 walk；未知串 → 按 walk 并出声。
+        /// </summary>
+        /// <param name="spans">块视图集。</param>
+        /// <param name="index">槽下标（0 起）。</param>
+        /// <returns>可通行的最高子格等级。</returns>
+        private Pass_Level Resolve_Allowed(Slot_Spans spans, int index)
+        {
+            if (_entity_source == null)
+            {
+                return Pass_Level.Pass_Free;
+            }
+            int owner = spans.Slot_Owners[index];
+            if (owner <= 0)
+            {
+                return Pass_Level.Pass_Free;
+            }
+            string pass_level = _entity_source.Get_Pass_Level(owner);
+            if (string.Equals(pass_level, "fly", StringComparison.Ordinal) == true)
+            {
+                return Pass_Level.Block_Walk;
+            }
+            if (string.Equals(pass_level, "walk", StringComparison.Ordinal) == true)
+            {
+                return Pass_Level.Pass_Free;
+            }
+            Write_Log(
+                Log_Levels.Log_Level_Warn,
+                "通行能力未知 ｜ owner=" + owner.ToString() + " ｜ pass_level=" + pass_level + " ｜ 按 walk 处理");
+            return Pass_Level.Pass_Free;
         }
     }
 }

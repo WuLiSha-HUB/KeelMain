@@ -809,16 +809,16 @@ namespace Keel_Main.Tests
         {
             K_Core core = New_Core();
             K3D_Group_Unit unit = New_Unit(core, Packs(Make_Walker_Group("test.walker")), null);
-            KSM_Map_Local local = new KSM_Map_Local(20, 20, 100);
+            KSM_Map_Local local = new KSM_Map_Local(20, 20, 1000);
             unit.Bind_Map(local);
             Start_Core(core, unit);
             int slot = 0;
             Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.walker", 0, 0, "", "", "", out slot));
-            Assert.True(unit.Set_Group_Origin(slot, 0, 0, 0));
+            Assert.True(unit.Set_Group_Origin(slot, 500, 500, 0));
             Assert.True(unit.Set_Group_Move_Dir(slot, 1000, 0));
             Push_Frames(core, 10);
-            Assert.True(unit.Get_Group_Origin(slot).X > 0);
-            Assert.Equal(0, unit.Get_Group_Origin(slot).Y);
+            Assert.True(unit.Get_Group_Origin(slot).X > 500);
+            Assert.Equal(500, unit.Get_Group_Origin(slot).Y);
             Assert.True(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] > 0);
             Assert.True(unit.Set_Group_Move_Dir(slot, 0, 0));
             Push_Frames(core, 60);
@@ -837,6 +837,21 @@ namespace Keel_Main.Tests
             K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
             capsule[0] = new K3D_Capsule_Def(0, 1);
             return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 10000000000, 4000000, 1000, 0, 0);
+        }
+
+        /// <summary>
+        /// 构造费米靶组类型——单球 · 无驱动（Power / Max_Force = 0）· 质量与摩擦给定。
+        /// </summary>
+        /// <param name="key">组键。</param>
+        /// <param name="radius">球半径（千分位定点）。</param>
+        /// <param name="mass">质量（千分位定点）。</param>
+        /// <param name="friction_mu">行走阻力系数 μ（千分比）。</param>
+        /// <returns>组类型。</returns>
+        private static K3D_Group_Type Make_Target_Group(string key, long radius, long mass, long friction_mu)
+        {
+            long[] radii = new long[1] { radius };
+            long[] positions = new long[3];
+            return new K3D_Group_Type(key, "target", true, false, 1, true, 0, 0, radii, positions, Array.Empty<K3D_Capsule_Def>(), mass, 0, 0, friction_mu);
         }
 
         /// <summary>
@@ -1384,11 +1399,11 @@ namespace Keel_Main.Tests
             Start_Core(core, unit);
             int slot = 0;
             Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.slide", 0, 0, "", "", "", out slot));
-            Assert.True(unit.Set_Group_Origin(slot, 500, 500, 250));
+            Assert.True(unit.Set_Group_Origin(slot, 1500, 500, 750));
             Push_Frames(core, 1);
             Assert.True(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] < 0);
             Push_Frames(core, 1);
-            Assert.True(unit.Get_Group_Origin(slot).X < 500);
+            Assert.True(unit.Get_Group_Origin(slot).X < 1500);
             core.Dispose();
         }
 
@@ -1400,17 +1415,17 @@ namespace Keel_Main.Tests
         {
             K_Core core = New_Core();
             K3D_Group_Unit unit = New_Unit(core, Packs(Make_Glide_Body("test.glide")), null);
-            unit.Bind_Map(new KSM_Map_Local(20, 20, 100));
+            unit.Bind_Map(new KSM_Map_Local(20, 20, 1000));
             Start_Core(core, unit);
             int slot = 0;
             Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.glide", 0, 0, "", "", "", out slot));
-            Assert.True(unit.Set_Group_Origin(slot, 0, 0, 0));
+            Assert.True(unit.Set_Group_Origin(slot, 500, 500, 0));
             core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] = 7777;
             Push_Frames(core, 10);
             Assert.Equal(7777, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
             Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1]);
             Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1]);
-            Assert.Equal(1240, unit.Get_Group_Origin(slot).X);
+            Assert.Equal(1740, unit.Get_Group_Origin(slot).X);
             core.Dispose();
         }
 
@@ -1479,6 +1494,163 @@ namespace Keel_Main.Tests
                 }
             }
             return local;
+        }
+
+        /// <summary>
+        /// 费米 × 费米——每帧解算（不入台账 · 不发事件）：分离后叠回去，下一帧再次分离。
+        /// </summary>
+        [Fact]
+        public void Fermi_Pair_Should_Settle_Every_Frame()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Solid_Group("test.a", 1000, 1000), Make_Solid_Group("test.b", 1000, 1000)), sink);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.a", 0, 0, "", "", "", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.b", 0, 0, "", "", "", out slot_b));
+            Assert.True(unit.Set_Group_Origin(slot_b, 1000, 0, 0));
+            Push_Frames(core, 1);
+            Assert.InRange(unit.Get_Group_Origin(slot_a).X, -530, -470);
+            Assert.InRange(unit.Get_Group_Origin(slot_b).X, 1470, 1530);
+            Assert.Empty(sink.Requests);
+            Assert.Equal(0, core.Data.Get_Int(K3D_Blocks.Pair_Count)[0]);
+            Assert.True(unit.Set_Group_Origin(slot_a, 0, 0, 0));
+            Assert.True(unit.Set_Group_Origin(slot_b, 1000, 0, 0));
+            Push_Frames(core, 1);
+            Assert.InRange(unit.Get_Group_Origin(slot_a).X, -530, -470);
+            Assert.InRange(unit.Get_Group_Origin(slot_b).X, 1470, 1530);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 费米胶囊不带事件——创建期带 Hit Key 一律出声并忽略（撞了也不发槽位）。
+        /// </summary>
+        [Fact]
+        public void Fermi_Group_Should_Ignore_Hit_Key()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Solid_Group("test.a", 1000, 1000), Make_Solid_Group("test.b", 1000, 1000)), sink);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.a", 0, 0, "", "", "hit.a", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.b", 0, 0, "", "", "hit.b", out slot_b));
+            Assert.True(unit.Set_Group_Origin(slot_b, 1000, 0, 0));
+            Push_Frames(core, 1);
+            Assert.Empty(sink.Requests);
+            KRT_Log log = (KRT_Log)core.Log;
+            int count;
+            string pulled = log.Pull_Logs(out count);
+            Assert.Contains("碰撞时槽位被忽略", pulled);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 费米推动——带方向输入的费米胶囊撞上等质量费米靶：靶被推出位移（动量交换每帧生效）。
+        /// </summary>
+        [Fact]
+        public void Fermi_Push_Should_Move_Target()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Walker_Group("test.walker"), Make_Target_Group("test.target", 500, 1000, 1000)), null);
+            KSM_Map_Local local = new KSM_Map_Local(20, 20, 1000);
+            unit.Bind_Map(local);
+            Start_Core(core, unit);
+            int walker = 0;
+            int target = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.walker", 0, 0, "", "", "", out walker));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.target", 0, 0, "", "", "", out target));
+            Assert.True(unit.Set_Group_Origin(walker, 5000, 5000, 0));
+            Assert.True(unit.Set_Group_Origin(target, 7000, 5000, 0));
+            Assert.True(unit.Set_Group_Move_Dir(walker, 1000, 0));
+            Push_Frames(core, 60);
+            Assert.True(unit.Get_Group_Origin(target).X > 7000);
+            core.Dispose();
+        }
+
+
+
+
+
+        /// <summary>
+        /// 墙截断——费米胶囊撞不可步行子格：位移被截断在墙外，被挡轴速度清零。
+        /// </summary>
+        [Fact]
+        public void Wall_Should_Truncate_Motion_And_Zero_Blocked_Axis_Velocity()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Glide_Body("test.glide")), null);
+            KSM_Map_Local local = new KSM_Map_Local(20, 20, 1000);
+            for (int sy = 0; sy < 20 * I_Map.Sub_Per_Cell; sy = sy + 1)
+            {
+                local.Set_Pass_Level(24, sy, Pass_Level.Block_Walk);
+            }
+            unit.Bind_Map(local);
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.glide", 0, 0, "", "", "", out slot));
+            Assert.True(unit.Set_Group_Origin(slot, 5000, 5000, 0));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] = 20000;
+            Push_Frames(core, 20);
+            K3D_Point at = unit.Get_Group_Origin(slot);
+            Assert.True(at.X + 500 <= 6000);
+            Assert.True(at.X > 5000);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 位置修正过墙截断——费米对分离时被墙挡住的一方落点仍在墙外（修正后一定可存在）。
+        /// </summary>
+        [Fact]
+        public void Fix_Position_Should_Be_Truncated_By_Wall()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Solid_Group("test.a", 500, 1000), Make_Solid_Group("test.b", 500, 1000)), null);
+            KSM_Map_Local local = new KSM_Map_Local(20, 20, 1000);
+            for (int sy = 0; sy < 20 * I_Map.Sub_Per_Cell; sy = sy + 1)
+            {
+                local.Set_Pass_Level(24, sy, Pass_Level.Block_Walk);
+            }
+            unit.Bind_Map(local);
+            Start_Core(core, unit);
+            int slot_a = 0;
+            int slot_b = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.a", 0, 0, "", "", "", out slot_a));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.b", 0, 0, "", "", "", out slot_b));
+            Assert.True(unit.Set_Group_Origin(slot_a, 4800, 5000, 0));
+            Assert.True(unit.Set_Group_Origin(slot_b, 5300, 5000, 0));
+            Push_Frames(core, 1);
+            Assert.True(unit.Get_Group_Origin(slot_b).X + 500 <= 6000);
+            Assert.True(unit.Get_Group_Origin(slot_a).X < 4800);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 玻色 × 费米——事件对走 64 预算与事件台账（一次存在期一次），费米侧不参与物理解算。
+        /// </summary>
+        [Fact]
+        public void Bose_Fermi_Pair_Should_Raise_Hit_Event_Once()
+        {
+            K_Core core = New_Core();
+            Capture_Sink sink = new Capture_Sink();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Ball_Group("test.atk", 1000, 3, false, 0, 2, false), Make_Solid_Group("test.body", 1000, 1000)), sink);
+            Start_Core(core, unit);
+            int slot_atk = 0;
+            int slot_body = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.atk", 0, 10, "", "", "hit.atk", out slot_atk));
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.body", 0, 20, "", "", "", out slot_body));
+            Push_Frames(core, 1);
+            Assert.Equal(1, sink.Count_By_Key("hit.atk"));
+            Assert.Equal(1, core.Data.Get_Int(K3D_Blocks.Pair_Count)[0]);
+            Push_Frames(core, 1);
+            Assert.Equal(1, sink.Count_By_Key("hit.atk"));
+            Assert.Equal(0, unit.Get_Group_Origin(slot_atk).X);
+            Assert.Equal(0, unit.Get_Group_Origin(slot_body).X);
+            core.Dispose();
         }
     }
 }

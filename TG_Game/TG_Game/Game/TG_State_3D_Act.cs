@@ -279,7 +279,7 @@ namespace TG_Game
                 return;
             }
             int target_group = 0;
-            K3D_Create_Result target_result = collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Target, 1, 0, "", "", TG_Act_Events.Hit_Target, out target_group);
+            K3D_Create_Result target_result = collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Target, 1, 0, "", "", "", out target_group);
             if (target_result != K3D_Create_Result.Create_OK)
             {
                 Write_Log("装配失败 ｜ 原因=靶子创建被拒 ｜ 结果=" + target_result.ToString());

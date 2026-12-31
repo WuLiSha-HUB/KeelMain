@@ -109,5 +109,10 @@
         /// 已结算组对台账上限——满后新对出声并拒结算。
         /// </summary>
         public const int Pair_Capacity = 64;
+
+        /// <summary>
+        /// 费米接触预算容量——每帧瞬态缓冲上限（不入块 · 满则出声拒结算）。
+        /// </summary>
+        public const int Fermi_Pair_Capacity = 64;
     }
 }

@@ -95,6 +95,11 @@ namespace TG_Game
         public const long Hero_Friction_Mu = 200;
 
         /// <summary>
+        /// 靶子行走阻力系数 μ（千分比）——被推后自然停下（与角色同值）。
+        /// </summary>
+        public const long Target_Friction_Mu = 200;
+
+        /// <summary>
         /// 靶子初始生命（占位）。
         /// </summary>
         public const int Target_Hp_Max = 3;
@@ -140,7 +145,7 @@ namespace TG_Game
             return new K3D_Group_Type(
                 Group_Hero,
                 "body",
-                false,
+                true,
                 false,
                 1,
                 true,
@@ -189,7 +194,7 @@ namespace TG_Game
             long[] radii = new long[1];
             radii[0] = Target_Radius;
             long[] positions = new long[3];
-            return new K3D_Group_Type(Group_Target, "target", false, false, 1, true, 0, 0, radii, positions, Array.Empty<K3D_Capsule_Def>(), 1000);
+            return new K3D_Group_Type(Group_Target, "target", true, false, 1, true, 0, 0, radii, positions, Array.Empty<K3D_Capsule_Def>(), 1000, 0, 0, Target_Friction_Mu);
         }
     }
 }
