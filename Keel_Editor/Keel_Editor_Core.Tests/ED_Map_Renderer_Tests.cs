@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+﻿/*
+已注释（2026-12-31 莎裁）：CLI 地图渲染（K99）——实验性功能，实测效果差；未来以结构化字符 / md ASCII 阵列重构。
+using System.Collections.Generic;
 using Keel_Main;
 using Xunit;
 
@@ -548,3 +550,5 @@ namespace Keel_Editor_Core.Tests
         }
     }
 }
+
+*/

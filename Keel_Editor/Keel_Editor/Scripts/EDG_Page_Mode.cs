@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Godot;
 using Keel_Editor_Core;
+using Keel_Godot;
 using Keel_Main;
 
 namespace Keel_Editor
@@ -39,7 +40,7 @@ namespace Keel_Editor
         /// <summary>
         /// 上次刷新的相机四参——逐帧比对，变了才重写文本。
         /// </summary>
-        private ED_Camera_State _last;
+        private KGV_Camera_State _last;
 
         /// <summary>
         /// 上次值是否有效——首次刷新前为 false。
@@ -211,7 +212,7 @@ namespace Keel_Editor
                 _text.Text = "相机未绑定";
                 return;
             }
-            ED_Camera_State state = _camera.Get_State();
+            KGV_Camera_State state = _camera.Get_State();
             _last = state;
             _has_last = true;
             _text.Text = "焦点 " + Format_Units(state.Focus_X) + ", " + Format_Units(state.Focus_Y)
@@ -230,7 +231,7 @@ namespace Keel_Editor
             {
                 return;
             }
-            ED_Camera_State state = _camera.Get_State();
+            KGV_Camera_State state = _camera.Get_State();
             if (_has_last == true && state.Focus_X == _last.Focus_X && state.Focus_Y == _last.Focus_Y
                 && state.Distance == _last.Distance && state.Yaw == _last.Yaw && state.Pitch == _last.Pitch)
             {
@@ -496,7 +497,7 @@ namespace Keel_Editor
             {
                 return;
             }
-            _camera.Set_State(ED_Camera_State.Create_Default(0, 0));
+            _camera.Set_State(KGV_Camera_State.Create_Default(0, 0));
             _has_last = false;
             Refresh();
         }

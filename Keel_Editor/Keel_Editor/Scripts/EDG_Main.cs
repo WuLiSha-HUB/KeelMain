@@ -358,11 +358,11 @@ namespace Keel_Editor
                 detail = detail + " ｜ 取消后仍有高亮 " + _last_highlight_count;
             }
             Vector3 origin = _orbit.Get_Camera_Position();
-            ED_Camera_State state_before = _orbit.Get_State();
+            KGV_Camera_State state_before = _orbit.Get_State();
             _orbit.Begin_Drag(MouseButton.Right, false);
             _orbit.Drag(new Vector2(20.0f, 0.0f));
             _orbit.End_Drag();
-            ED_Camera_State state_pan = _orbit.Get_State();
+            KGV_Camera_State state_pan = _orbit.Get_State();
             if (state_pan.Focus_X == state_before.Focus_X && state_pan.Focus_Y == state_before.Focus_Y)
             {
                 pass = false;
@@ -376,7 +376,7 @@ namespace Keel_Editor
                 detail = detail + " ｜ 右键平移未移动相机";
             }
             _orbit.Zoom_By_Wheel(1);
-            ED_Camera_State state_zoom = _orbit.Get_State();
+            KGV_Camera_State state_zoom = _orbit.Get_State();
             if (state_zoom.Distance >= state_pan.Distance)
             {
                 pass = false;
@@ -392,11 +392,11 @@ namespace Keel_Editor
             _orbit.Begin_Drag(MouseButton.Right, true);
             _orbit.Drag(new Vector2(10.0f, 0.0f));
             _orbit.End_Drag();
-            ED_Camera_State state_rotate = _orbit.Get_State();
+            KGV_Camera_State state_rotate = _orbit.Get_State();
             int yaw_delta = state_rotate.Yaw - state_zoom.Yaw;
-            if (yaw_delta > ED_Camera_State.Yaw_Full / 2)
+            if (yaw_delta > KGV_Camera_State.Yaw_Full / 2)
             {
-                yaw_delta = yaw_delta - ED_Camera_State.Yaw_Full;
+                yaw_delta = yaw_delta - KGV_Camera_State.Yaw_Full;
             }
             if (yaw_delta == 0)
             {
@@ -411,25 +411,25 @@ namespace Keel_Editor
             _orbit.Begin_Drag(MouseButton.Right, true);
             _orbit.Drag(new Vector2(0.0f, 10.0f));
             _orbit.End_Drag();
-            ED_Camera_State state_tilt = _orbit.Get_State();
+            KGV_Camera_State state_tilt = _orbit.Get_State();
             if (state_tilt.Pitch <= state_rotate.Pitch)
             {
                 pass = false;
                 detail = detail + " ｜ 纵向旋转方向与拖动相反";
             }
-            ED_Camera_State clamped = ED_Camera_State.Create_Default(0, 0);
-            clamped.Pitch = ED_Camera_State.Pitch_Max + 1;
+            KGV_Camera_State clamped = KGV_Camera_State.Create_Default(0, 0);
+            clamped.Pitch = KGV_Camera_State.Pitch_Max + 1;
             _orbit.Set_State(clamped);
-            if (_orbit.Get_State().Pitch != ED_Camera_State.Pitch_Max)
+            if (_orbit.Get_State().Pitch != KGV_Camera_State.Pitch_Max)
             {
                 pass = false;
                 detail = detail + " ｜ 俯仰未钳制";
             }
-            _orbit.Set_State(ED_Camera_State.Create_Default(0, 0));
+            _orbit.Set_State(KGV_Camera_State.Create_Default(0, 0));
             int target_x = map.Size_X / 2;
             int target_y = map.Size_Y / 2;
             Vector2 target_screen = _world.Get_Screen_Position(_world.Get_World_Of_Cell(target_x, target_y));
-            EDG_Pick_Result center_pick = pick.Refresh_Pick(target_screen);
+            KGV_Grid_Pick_Result center_pick = pick.Refresh_Pick(target_screen);
             string pick_text = "未命中";
             if (center_pick.Hit == false)
             {
@@ -448,7 +448,7 @@ namespace Keel_Editor
                     pass = false;
                     detail = detail + " ｜ 地形号与地图不符";
                 }
-                if (center_pick.Pass != map.Get_Pass_Level(center_pick.Sub_X, center_pick.Sub_Y))
+                if (center_pick.Pass != (int)map.Get_Pass_Level(center_pick.Sub_X, center_pick.Sub_Y))
                 {
                     pass = false;
                     detail = detail + " ｜ 通行等级与地图不符";
@@ -469,7 +469,7 @@ namespace Keel_Editor
                     + " 高度 " + center_pick.Vertex_Height;
             }
             Vector2 other_screen = _world.Get_Screen_Position(_world.Get_World_Of_Cell(target_x + 200, target_y));
-            EDG_Pick_Result other_pick = pick.Refresh_Pick(other_screen);
+            KGV_Grid_Pick_Result other_pick = pick.Refresh_Pick(other_screen);
             if (other_pick.Hit == false)
             {
                 pass = false;
@@ -1423,7 +1423,7 @@ namespace Keel_Editor
             items[0] = Build_Setting_Item("initial_state", "初始位形：默认", null);
             items[1] = Build_Setting_Item("theme", "主题：ch4-dark", null);
             items[2] = Build_Setting_Item("camera_default", "相机默认：距离 500 · 俯仰 30° · 偏航 0°", null);
-            items[3] = Build_Setting_Item("cull_distance", "镜头裁剪距离：" + (ED_Camera_State.View_Distance_Default / 1000) + " m", null);
+            items[3] = Build_Setting_Item("cull_distance", "镜头裁剪距离：" + (KGV_Camera_State.View_Distance_Default / 1000) + " m", null);
             spec.Items = items;
             _windows.Open_Window(spec);
         }
@@ -4153,7 +4153,7 @@ namespace Keel_Editor
                 detail = detail + " ｜ 缺相机节点";
                 return false;
             }
-            ED_Camera_State state = orbit.Get_State();
+            KGV_Camera_State state = orbit.Get_State();
             _world._Process(0.0);
             float expected_range = (float)state.View_Distance / 1000.0f;
             if (Mathf.IsEqualApprox(_world.Get_Chunk_Visible_Range(), expected_range) == false)
@@ -4180,7 +4180,7 @@ namespace Keel_Editor
                 pass = false;
                 detail = detail + " ｜ 块节点可见距离未施加 " + range_bad;
             }
-            ED_Camera_State moved = state;
+            KGV_Camera_State moved = state;
             moved.View_Distance = 1000000;
             orbit.Set_State(moved);
             _world._Process(0.0);

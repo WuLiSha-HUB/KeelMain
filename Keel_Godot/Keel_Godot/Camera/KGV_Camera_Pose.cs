@@ -1,10 +1,10 @@
-﻿namespace Keel_Editor_Core
+﻿namespace Keel_Godot
 {
     /// <summary>
     /// 相机位姿——轨道相机换算结果的只读形态：眼睛位置（世界 ×1000）与朝向（单位向量 ×1000）。
-    /// 由 <see cref="ED_Camera_Math.Get_Pose"/> 从 <see cref="ED_Camera_State"/> 算出，GUI 只做施加。
+    /// 由 <see cref="KGV_Camera_Math.Get_Pose"/> 从 <see cref="KGV_Camera_State"/> 算出，消费方只做施加。
     /// </summary>
-    public struct ED_Camera_Pose
+    public struct KGV_Camera_Pose
     {
         /// <summary>
         /// 眼睛世界 X（引擎单位 ×1000）。

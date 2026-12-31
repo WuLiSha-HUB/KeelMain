@@ -1,8 +1,7 @@
 ﻿using System.Collections.Generic;
 using Godot;
-using Keel_Main;
 
-namespace Keel_Editor
+namespace Keel_Godot
 {
     /// <summary>
     /// 地形贴图面生成器（K106）——按 docs/art-asset-spec.md §八 的角形图集规则，把地图的地形层展开成逐格贴图面：
@@ -12,7 +11,7 @@ namespace Keel_Editor
     /// 每层一个 surface（逐像素受光材质，render_priority = 层号保叠序）；每顶点法线取所在格点坡度场（K162）；
     /// 缺贴图的层整层跳过（不渲染、不出占位）。
     /// </summary>
-    public static class EDG_Terrain_Surface
+    public static class KGV_Terrain_Surface
     {
         /// <summary>
         /// 单片边长（像素）——一片 = 一格 = 1 m → 128 px/m。
@@ -50,12 +49,12 @@ namespace Keel_Editor
         /// 底层（mask = 15 满铺）不透明写深度（整片地形受镜头视线遮挡）· 叠层透明（render_priority = 层号 − 16，抬 Overlay_Lift）。
         /// 缺贴图的层整层跳过；地形号 0 与地形键空的地形不建层。
         /// </summary>
-        /// <param name="map">地图契约。</param>
+        /// <param name="map">地图视图。</param>
         /// <param name="fixed_per_unit">世界单位到引擎单位的换算。</param>
         /// <param name="height_scale">高度可视放大系数。</param>
         /// <param name="quad_count">输出：面片总数（底 + 叠）。</param>
         /// <returns>贴图面网格（无可用地形时为空网格）。</returns>
-        public static ArrayMesh Build_Mesh(I_Map map, float fixed_per_unit, float height_scale, out int quad_count)
+        public static ArrayMesh Build_Mesh(KGV_Map_View map, float fixed_per_unit, float height_scale, out int quad_count)
         {
             int size_x = map.Size_X;
             int size_y = map.Size_Y;
@@ -307,20 +306,21 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 按块切出地形贴图面——先按全图建一份贴图面（角形图集规则不变），再按面片中心所属 32 米块分桶，
+        /// 按块切出地形贴图面——先按全图建一份贴图面（角形图集规则不变），再按面片中心所属块分桶，
         /// 每块一张 ArrayMesh（块边界与格线对齐、无跨块面片）；材质沿用全图那一份，全块一致（K150）。
         /// </summary>
-        /// <param name="map">地图契约。</param>
+        /// <param name="map">地图视图。</param>
         /// <param name="fixed_per_unit">世界单位到引擎单位的换算。</param>
         /// <param name="height_scale">高度可视放大系数。</param>
+        /// <param name="chunk_cells">块边长（格 · 须 &gt; 0）。</param>
         /// <param name="quad_counts">输出：逐块面片数（下标 = 块号）。</param>
         /// <returns>逐块贴图面网格（空块为 null；下标 = 块号）。</returns>
-        public static ArrayMesh?[] Build_Chunk_Meshes(I_Map map, float fixed_per_unit, float height_scale, out int[] quad_counts)
+        public static ArrayMesh?[] Build_Chunk_Meshes(KGV_Map_View map, float fixed_per_unit, float height_scale, int chunk_cells, out int[] quad_counts)
         {
             int quad_total = 0;
             ArrayMesh whole = Build_Mesh(map, fixed_per_unit, height_scale, out quad_total);
-            int chunk_x = EDG_Chunk_Grid.Get_Count_X(map.Size_X);
-            int chunk_y = EDG_Chunk_Grid.Get_Count_Y(map.Size_Y);
+            int chunk_x = (map.Size_X + chunk_cells - 1) / chunk_cells;
+            int chunk_y = (map.Size_Y + chunk_cells - 1) / chunk_cells;
             int chunk_count = chunk_x * chunk_y;
             quad_counts = new int[chunk_count];
             int surface_count = whole.GetSurfaceCount();
@@ -330,7 +330,7 @@ namespace Keel_Editor
             float cell = (float)map.Cell_Size / fixed_per_unit;
             float half_x = (float)map.Size_X * cell * 0.5f;
             float half_y = (float)map.Size_Y * cell * 0.5f;
-            float chunk_size = (float)EDG_Chunk_Grid.Cells * cell;
+            float chunk_size = (float)chunk_cells * cell;
             for (int s = 0; s < surface_count; s = s + 1)
             {
                 Godot.Collections.Array arrays = whole.SurfaceGetArrays(s);
@@ -364,7 +364,7 @@ namespace Keel_Editor
                     {
                         cy = chunk_y - 1;
                     }
-                    int chunk_index = EDG_Chunk_Grid.Get_Index(cx, cy, chunk_x);
+                    int chunk_index = cy * chunk_x + cx;
                     quad_counts[chunk_index] = quad_counts[chunk_index] + 1;
                     List<Vector3>? bucket = chunk_vertices[chunk_index, s];
                     if (bucket == null)
@@ -463,16 +463,16 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 格点法线——取格点坡度（`I_Map.Get_Vertex_Slope`）按可视高度换算成法线：
+        /// 格点法线——取格点坡度（`KGV_Map_View.Get_Vertex_Slope`）按可视高度换算成法线：
         /// N = normalize(−slope_x × height_scale / 1000, 1, −slope_y × height_scale / 1000)
         /// （逻辑 Z-up → 引擎 Y-up · 可视放大计入 · 平地得 (0,1,0)）。
         /// </summary>
-        /// <param name="map">地图契约。</param>
+        /// <param name="map">地图视图。</param>
         /// <param name="vx">格点 X 下标（0..Size_X）。</param>
         /// <param name="vy">格点 Y 下标（0..Size_Y）。</param>
         /// <param name="height_scale">高度可视放大系数。</param>
         /// <returns>单位法线。</returns>
-        private static Vector3 Get_Vertex_Normal(I_Map map, int vx, int vy, float height_scale)
+        private static Vector3 Get_Vertex_Normal(KGV_Map_View map, int vx, int vy, float height_scale)
         {
             long slope_x = 0;
             long slope_y = 0;
@@ -492,7 +492,7 @@ namespace Keel_Editor
         /// <param name="layer">层号（= 图集索引）。</param>
         /// <param name="overlay">true = 叠层（透明）· false = 底层（不透明写深度）。</param>
         /// <returns>材质。</returns>
-        private static StandardMaterial3D Build_Material(Texture2D texture, int layer, bool overlay)
+        public static StandardMaterial3D Build_Material(Texture2D texture, int layer, bool overlay)
         {
             StandardMaterial3D material = new StandardMaterial3D();
             material.AlbedoTexture = texture;

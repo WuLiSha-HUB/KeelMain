@@ -1,12 +1,12 @@
-﻿namespace Keel_Editor_Core
+﻿namespace Keel_Godot
 {
     /// <summary>
     /// 轨道相机参数——焦点（地面平面）+ 距离 + 偏航 + 俯仰 + 镜头裁剪距离。
-    /// 一律千分位定点 int：长度为引擎单位（格 = 1 米）× 1000，角度为千分之一度；焦点坐标原点为世界原点（地图中心）。
-    /// 镜头裁剪距离（<see cref="View_Distance"/>）为绝对距离——块可见距离，与相机距离无关（K150）。
-    /// GUI 只做换算与相机驱动，钳制归本结构。
+    /// 一律千分位定点 int：长度为引擎单位（格 = 1 米）× 1000，角度为千分之一度；焦点坐标原点为世界原点。
+    /// 镜头裁剪距离（<see cref="View_Distance"/>）为绝对距离——块可见距离，与相机距离无关。
+    /// 消费方只做输入收集与施加，钳制归本结构。
     /// </summary>
-    public struct ED_Camera_State
+    public struct KGV_Camera_State
     {
         /// <summary>
         /// 距离下限（5 米）。
@@ -44,7 +44,7 @@
         public const int View_Distance_Max = 2000000;
 
         /// <summary>
-        /// 镜头裁剪距离初值（500 米）——块可见距离（K150）。
+        /// 镜头裁剪距离初值（500 米）——块可见距离。
         /// </summary>
         public const int View_Distance_Default = 500000;
 
@@ -64,7 +64,7 @@
         public int Distance { get; set; }
 
         /// <summary>
-        /// 镜头裁剪距离（引擎单位 × 1000）——块可见距离：离相机超过此值的块不渲染（K150）。
+        /// 镜头裁剪距离（引擎单位 × 1000）——块可见距离：离相机超过此值的块不渲染。
         /// 绝对距离，与相机距离无关；初值取 <see cref="View_Distance_Default"/>。
         /// </summary>
         public int View_Distance { get; set; }
@@ -85,9 +85,9 @@
         /// <param name="focus_x">焦点世界 X（引擎单位 × 1000）。</param>
         /// <param name="focus_y">焦点世界 Z（引擎单位 × 1000）。</param>
         /// <returns>初值相机状态。</returns>
-        public static ED_Camera_State Create_Default(int focus_x, int focus_y)
+        public static KGV_Camera_State Create_Default(int focus_x, int focus_y)
         {
-            ED_Camera_State state = new ED_Camera_State();
+            KGV_Camera_State state = new KGV_Camera_State();
             state.Focus_X = focus_x;
             state.Focus_Y = focus_y;
             state.Distance = 500000;
@@ -103,7 +103,7 @@
         /// </summary>
         /// <param name="state">相机状态（就地改写）。</param>
         /// <returns>发生了钳制返回 true。</returns>
-        public static bool Clamp(ref ED_Camera_State state)
+        public static bool Clamp(ref KGV_Camera_State state)
         {
             bool clamped = false;
             if (state.Distance < Distance_Min)

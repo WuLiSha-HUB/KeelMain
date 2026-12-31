@@ -1,4 +1,6 @@
-﻿namespace Keel_Editor_Core
+﻿/*
+已注释（2026-12-31 莎裁）：CLI 地图渲染（K99）——实验性功能，实测效果差；未来以结构化字符 / md ASCII 阵列重构。
+namespace Keel_Editor_Core
 {
     /// <summary>
     /// CLI 渲染 debug 五层色值——与编辑器 `EDG_Colors` 同值复述（Core 零 Godot，不能直接引 GUI 常量）。
@@ -33,3 +35,5 @@
         public static readonly (byte R, byte G, byte B) Pick = (255, 0, 0);
     }
 }
+
+*/

@@ -1,11 +1,11 @@
 ﻿using Godot;
-using Keel_Editor_Core;
+using Keel_Godot;
 
 namespace Keel_Editor
 {
     /// <summary>
-    /// 轨道相机——四参（焦点 / 距离 / 偏航 / 俯仰）住 <see cref="ED_Camera_State"/>，本类只做输入收集与位姿施加；
-    /// 位姿换算与手势算术归 <see cref="ED_Camera_Math"/>（Core，零 Godot）。
+    /// 轨道相机——四参（焦点 / 距离 / 偏航 / 俯仰）住 <see cref="KGV_Camera_State"/>，本类只做输入收集与位姿施加；
+    /// 位姿换算与手势算术归 <see cref="KGV_Camera_Math"/>（Keel_Godot 外观复用库 · 零引擎对象）。
     /// 手势：右键拖拽平移焦点（地面平面内）· 中键拖拽连续缩放 · 滚轮步进缩放（1.25 倍 / 格）· Ctrl + 右键拖拽旋转偏航与俯仰。
     /// 节点树由 Main.tscn 声明，脚本挂在 EDG_World_Camera 节点上。
     /// </summary>
@@ -14,7 +14,7 @@ namespace Keel_Editor
         /// <summary>
         /// 相机四参状态——定点 int；一切手势只改这里，再整体换算成相机位姿。
         /// </summary>
-        private ED_Camera_State _state;
+        private KGV_Camera_State _state;
 
         /// <summary>
         /// 是否处于拖拽中（右键平移 / 旋转 · 中键缩放）。
@@ -36,7 +36,7 @@ namespace Keel_Editor
         /// </summary>
         public override void _Ready()
         {
-            _state = ED_Camera_State.Create_Default(0, 0);
+            _state = KGV_Camera_State.Create_Default(0, 0);
             Apply_State();
         }
 
@@ -44,7 +44,7 @@ namespace Keel_Editor
         /// 读当前相机四参。
         /// </summary>
         /// <returns>相机状态。</returns>
-        public ED_Camera_State Get_State()
+        public KGV_Camera_State Get_State()
         {
             return _state;
         }
@@ -53,10 +53,10 @@ namespace Keel_Editor
         /// 写入相机四参——先钳制再施加位姿。
         /// </summary>
         /// <param name="state">相机状态。</param>
-        public void Set_State(ED_Camera_State state)
+        public void Set_State(KGV_Camera_State state)
         {
             _state = state;
-            ED_Camera_State.Clamp(ref _state);
+            KGV_Camera_State.Clamp(ref _state);
             Apply_State();
         }
 
@@ -75,17 +75,17 @@ namespace Keel_Editor
         /// <param name="relative">鼠标相对位移（像素）。</param>
         public void Pan_By_Screen(Vector2 relative)
         {
-            ED_Camera_Math.Pan(ref _state, (int)relative.X, (int)relative.Y);
+            KGV_Camera_Math.Pan(ref _state, (int)relative.X, (int)relative.Y);
             Apply_State();
         }
 
         /// <summary>
-        /// Ctrl + 右键拖拽旋转——横移改偏航、纵移改俯仰（拖动方向与镜头转向一致）；钳制在 <see cref="ED_Camera_State.Clamp"/> 里。
+        /// Ctrl + 右键拖拽旋转——横移改偏航、纵移改俯仰（拖动方向与镜头转向一致）；钳制在 <see cref="KGV_Camera_State.Clamp"/> 里。
         /// </summary>
         /// <param name="relative">鼠标相对位移（像素）。</param>
         public void Rotate_By_Screen(Vector2 relative)
         {
-            ED_Camera_Math.Rotate(ref _state, (int)relative.X, (int)relative.Y);
+            KGV_Camera_Math.Rotate(ref _state, (int)relative.X, (int)relative.Y);
             Apply_State();
         }
 
@@ -99,7 +99,7 @@ namespace Keel_Editor
             {
                 return;
             }
-            ED_Camera_Math.Zoom_Steps(ref _state, steps);
+            KGV_Camera_Math.Zoom_Steps(ref _state, steps);
             Apply_State();
         }
 
@@ -109,7 +109,7 @@ namespace Keel_Editor
         /// <param name="pixels">屏幕纵向相对位移（像素）。</param>
         public void Zoom_By_Drag(float pixels)
         {
-            ED_Camera_Math.Zoom_Drag(ref _state, (int)pixels);
+            KGV_Camera_Math.Zoom_Drag(ref _state, (int)pixels);
             Apply_State();
         }
 
@@ -218,10 +218,7 @@ namespace Keel_Editor
         /// </summary>
         private void Apply_State()
         {
-            ED_Camera_Pose pose = ED_Camera_Math.Get_Pose(_state);
-            Position = new Vector3(pose.Eye_X / 1000.0f, pose.Eye_Y / 1000.0f, pose.Eye_Z / 1000.0f);
-            Vector3 focus = new Vector3(_state.Focus_X / 1000.0f, 0.0f, _state.Focus_Y / 1000.0f);
-            LookAt(focus, Vector3.Up);
+            KGV_Camera_View.Apply_Pose(this, _state);
         }
     }
 }

@@ -314,3 +314,5 @@ fov = 50.0
 
 [node name="ActEnvironment" type="WorldEnvironment" parent="ActWorld" unique_id=2100000103]
 environment = SubResource("Environment_act")
+
+[node name="ActLight" type="DirectionalLight3D" parent="ActWorld" unique_id=2100000105]

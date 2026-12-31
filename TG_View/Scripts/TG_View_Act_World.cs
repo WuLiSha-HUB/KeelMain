@@ -1,12 +1,13 @@
 ﻿using System.Collections.Generic;
 using System.Globalization;
 using Godot;
+using Keel_Godot;
 
 namespace TG_View
 {
     /// <summary>
     /// 3D ACT 画面——把画面帧 #collision.group 段的世界几何画成 ImmediateMesh 线框（零资产）；
-    /// 越肩镜头按 #dogs.hero 位置每帧跟随（机位参数为外观层常量 · 不决策）。
+    /// 地形按 #act.map 段经 `KGV_Terrain_Surface` 画（角形图集贴图面）；越肩镜头按 #dogs.hero 位置每帧跟随（`KGV_Camera_Follow_*`）。
     /// 只渲染不决策：组 / 球 / 胶囊全部来自画面帧；千分位定点 ÷1000 折成米；Keel(x,y,z) → Godot(x,z,y)。
     /// </summary>
     public partial class TG_View_Act_World : Node3D
@@ -27,69 +28,54 @@ namespace TG_View
         private const int Wire_Meridian_Count = 8;
 
         /// <summary>
-        /// 越肩机位：肩胸焦点在角色位置之上的高度（引擎单位 · 米）。
-        /// </summary>
-        private const float Camera_Target_Height = 1.8f;
-
-        /// <summary>
-        /// 越肩机位：相机到焦点的距离（引擎单位 · 米）。
-        /// </summary>
-        private const float Camera_Distance = 4.8f;
-
-        /// <summary>
-        /// 越肩机位：角色右肩横向偏移（引擎单位 · 米）。
-        /// </summary>
-        private const float Camera_Shoulder_Offset = 0.9f;
-
-        /// <summary>
-        /// 越肩机位：初始俯仰角（弧度 · 负值让相机高于焦点俯视）。
-        /// </summary>
-        private const float Camera_Pitch_Default = -0.04f;
-
-        /// <summary>
-        /// 俯仰角下限（弧度）。
-        /// </summary>
-        private const float Camera_Pitch_Min = -0.55f;
-
-        /// <summary>
-        /// 俯仰角上限（弧度）。
-        /// </summary>
-        private const float Camera_Pitch_Max = 0.25f;
-
-        /// <summary>
-        /// 鼠标灵敏度：水平（弧度 / 像素）。
-        /// </summary>
-        private const float Mouse_Yaw_Sensitivity = 0.008f;
-
-        /// <summary>
-        /// 鼠标灵敏度：垂直（弧度 / 像素）。
-        /// </summary>
-        private const float Mouse_Pitch_Sensitivity = 0.004f;
-
-        /// <summary>
         /// 地图画面段的段名。
         /// </summary>
         private const string Map_Section = "act.map";
 
         /// <summary>
-        /// 高度渐变的满值（千分位定点 · 山高 750）。
+        /// 主光俯仰角（度）——与编辑器 K162 同值（固定方向光）。
         /// </summary>
-        private const float Map_Height_Full = 750.0f;
+        private const float Light_Pitch = -50.0f;
 
         /// <summary>
-        /// 地面低处颜色（平地）。
+        /// 主光偏航角（度）。
         /// </summary>
-        private static readonly Color Map_Ground_Color = new Color(0.30f, 0.42f, 0.25f);
+        private const float Light_Yaw = -30.0f;
 
         /// <summary>
-        /// 地面高处颜色（山顶）。
+        /// 主光能量。
         /// </summary>
-        private static readonly Color Map_Hill_Color = new Color(0.62f, 0.50f, 0.32f);
+        private const float Light_Energy = 1.0f;
 
         /// <summary>
-        /// 墙格颜色（外圈不可步行）。
+        /// 阴影最大距离下限（米）——小地图不因长边过短而截断阴影。
         /// </summary>
-        private static readonly Color Map_Wall_Color = new Color(0.32f, 0.32f, 0.38f);
+        private const float Shadow_Min_Distance = 50.0f;
+
+        /// <summary>
+        /// 阴影最大距离系数——地图长边 × 1.5。
+        /// </summary>
+        private const float Shadow_Distance_Factor = 1.5f;
+
+        /// <summary>
+        /// 环境光能量——贴图为匀光 albedo，环境光给中低强度。
+        /// </summary>
+        private const float Ambient_Energy = 0.45f;
+
+        /// <summary>
+        /// 主光色——暖白。
+        /// </summary>
+        private static readonly Color Light_Color = new Color(1.0f, 0.97f, 0.92f);
+
+        /// <summary>
+        /// 环境光色。
+        /// </summary>
+        private static readonly Color Ambient_Color = new Color(0.62f, 0.66f, 0.74f);
+
+        /// <summary>
+        /// 背景色——深蓝黑（同 Main.tscn 的 Environment 子资源）。
+        /// </summary>
+        private static readonly Color Background_Color = new Color(0.031373f, 0.031373f, 0.062745f);
 
         /// <summary>
         /// 组键 → 线框颜色（玩家冷色 · 攻击亮色 · 靶子暖色）。
@@ -122,19 +108,19 @@ namespace TG_View
         private ImmediateMesh _mesh = null!;
 
         /// <summary>
-        /// 地面网格节点。
+        /// 地形网格节点——按 #act.map 段经 `KGV_Terrain_Surface` 重建（角形图集贴图面 · 网格以原点居中，节点偏移半图回角落原点）。
         /// </summary>
         private MeshInstance3D _map_node = null!;
 
         /// <summary>
-        /// 地面网格 ImmediateMesh 本体——按 #act.map 段重建。
+        /// 主光节点——DirectionalLight3D（场景里 ActLight）。
         /// </summary>
-        private ImmediateMesh _map_mesh = null!;
+        private DirectionalLight3D _light = null!;
 
         /// <summary>
-        /// 地面材质（顶点色直出 · 不受光 · 双面）——首次用到时建。
+        /// 环境节点——背景色 + 环境光 + tonemap（场景里 ActEnvironment）。
         /// </summary>
-        private StandardMaterial3D? _map_material;
+        private WorldEnvironment _environment = null!;
 
         /// <summary>
         /// 组键 → 线框材质（按需建，缓存复用）。
@@ -147,14 +133,9 @@ namespace TG_View
         private int _wire_segment_count;
 
         /// <summary>
-        /// 相机水平角（弧度 · 鼠标水平移动驱动 · 进入 3D 画面时复位为 0）。
+        /// 越肩相机状态（偏航 / 俯仰 / 焦点高 / 距离 / 肩偏移）——进 3D 画面时复位为初值。
         /// </summary>
-        private float _camera_yaw;
-
-        /// <summary>
-        /// 相机俯仰角（弧度 · 鼠标垂直移动驱动 · 钳在上下限内）。
-        /// </summary>
-        private float _camera_pitch = Camera_Pitch_Default;
+        private KGV_Camera_Follow_State _camera_state = KGV_Camera_Follow_State.Create_Default();
 
         /// <summary>
         /// 角色当前世界位置（引擎坐标 · 米）——鼠标转镜头时按它重摆机位。
@@ -204,8 +185,9 @@ namespace TG_View
             _mesh = new ImmediateMesh();
             _wire.Mesh = _mesh;
             _map_node = GetNode<MeshInstance3D>("ActMap");
-            _map_mesh = new ImmediateMesh();
-            _map_node.Mesh = _map_mesh;
+            _light = GetNode<DirectionalLight3D>("ActLight");
+            _environment = GetNode<WorldEnvironment>("ActEnvironment");
+            Build_Lighting(0.0f);
             Visible = false;
         }
 
@@ -222,8 +204,7 @@ namespace TG_View
             Visible = active;
             if (active == true)
             {
-                _camera_yaw = 0.0f;
-                _camera_pitch = Camera_Pitch_Default;
+                _camera_state = KGV_Camera_Follow_State.Create_Default();
                 Update_Camera(_hero_position);
                 _mouse_captured = true;
                 Input.MouseMode = Input.MouseModeEnum.Captured;
@@ -247,12 +228,13 @@ namespace TG_View
         /// <param name="right">水平右向。</param>
         public void Get_Camera_Ground_Axis(out Vector3 forward, out Vector3 right)
         {
-            forward = -_camera.GlobalTransform.Basis.Z;
-            forward.Y = 0.0f;
-            forward = forward.Normalized();
-            right = _camera.GlobalTransform.Basis.X;
-            right.Y = 0.0f;
-            right = right.Normalized();
+            int forward_x;
+            int forward_z;
+            int right_x;
+            int right_z;
+            KGV_Camera_Follow_Math.Get_Ground_Axis(_camera_state, out forward_x, out forward_z, out right_x, out right_z);
+            forward = new Vector3(forward_x / 1000.0f, 0.0f, forward_z / 1000.0f);
+            right = new Vector3(right_x / 1000.0f, 0.0f, right_z / 1000.0f);
         }
         /// <summary>
         /// 鼠标输入——捕获态下移动鼠标转镜头（yaw / pitch）；Esc 切换鼠标捕获（释放 / 恢复）。仅 3D 画面可见时生效。
@@ -269,8 +251,7 @@ namespace TG_View
             {
                 if (_mouse_captured == true)
                 {
-                    _camera_yaw = _camera_yaw - motion.Relative.X * Mouse_Yaw_Sensitivity;
-                    _camera_pitch = Mathf.Clamp(_camera_pitch - motion.Relative.Y * Mouse_Pitch_Sensitivity, Camera_Pitch_Min, Camera_Pitch_Max);
+                    KGV_Camera_Follow_Math.Rotate(ref _camera_state, (int)motion.Relative.X, (int)motion.Relative.Y);
                     Update_Camera(_hero_position);
                 }
                 return;
@@ -351,132 +332,63 @@ namespace TG_View
         }
 
         /// <summary>
-        /// 按画面帧 #act.map 段重建地面网格——逐格两个三角（顶点高度贴地），顶点色按高度渐变（墙格另色）。
-        /// 缺段即清空（非 3D ACT 态）；网格数据不合形即留空（不猜）。
+        /// 按画面帧 #act.map 段重建地形——经 `KGV_Terrain_Surface`（角形图集贴图面 · 网格以原点居中，节点偏移半图回角落原点）。
+        /// 缺段即清空（非 3D ACT 态）；数据不合形即留空（不猜）。
         /// </summary>
         /// <param name="reader">画面帧解析器。</param>
         private void Rebuild_Map_Mesh(TG_View_Frame_Reader reader)
         {
-            _map_mesh.ClearSurfaces();
-            if (reader.Has_Section(Map_Section) == false)
+            TG_Map_View? map_view = TG_Map_View.Parse(reader, Map_Section);
+            if (map_view == null)
             {
+                _map_node.Mesh = null;
                 return;
             }
-            int size_x = reader.Get_Int(Map_Section, "尺寸X");
-            int size_y = reader.Get_Int(Map_Section, "尺寸Y");
-            int cell = reader.Get_Int(Map_Section, "格距");
-            string[] height_rows = reader.Get_Rows(Map_Section, "高度");
-            string[] wall_rows = reader.Get_Rows(Map_Section, "墙");
-            if (size_x <= 0 || size_y <= 0 || cell <= 0 || height_rows.Length != size_y + 1 || wall_rows.Length != size_y)
-            {
-                return;
-            }
-            long[][] heights = new long[size_y + 1][];
-            for (int row = 0; row < heights.Length; row = row + 1)
-            {
-                string[] fields = height_rows[row].Split('|');
-                if (fields.Length != size_x + 1)
-                {
-                    return;
-                }
-                heights[row] = new long[size_x + 1];
-                for (int col = 0; col < fields.Length; col = col + 1)
-                {
-                    long value = 0;
-                    if (Try_Parse_Long(fields[col], out value) == false)
-                    {
-                        return;
-                    }
-                    heights[row][col] = value;
-                }
-            }
-            string[][] walls = new string[size_y][];
-            for (int row = 0; row < walls.Length; row = row + 1)
-            {
-                string[] fields = wall_rows[row].Split('|');
-                if (fields.Length != size_x)
-                {
-                    return;
-                }
-                walls[row] = fields;
-            }
-            _map_mesh.SurfaceBegin(Mesh.PrimitiveType.Triangles, Get_Map_Material());
-            for (int gy = 0; gy < size_y; gy = gy + 1)
-            {
-                for (int gx = 0; gx < size_x; gx = gx + 1)
-                {
-                    bool wall = walls[gy][gx] == "1";
-                    long h00 = heights[gy][gx];
-                    long h10 = heights[gy][gx + 1];
-                    long h01 = heights[gy + 1][gx];
-                    long h11 = heights[gy + 1][gx + 1];
-                    Vector3 p00 = To_Engine((long)gx * cell, (long)gy * cell, h00);
-                    Vector3 p10 = To_Engine((long)(gx + 1) * cell, (long)gy * cell, h10);
-                    Vector3 p01 = To_Engine((long)gx * cell, (long)(gy + 1) * cell, h01);
-                    Vector3 p11 = To_Engine((long)(gx + 1) * cell, (long)(gy + 1) * cell, h11);
-                    Add_Map_Vertex(wall, p00, h00);
-                    Add_Map_Vertex(wall, p10, h10);
-                    Add_Map_Vertex(wall, p01, h01);
-                    Add_Map_Vertex(wall, p10, h10);
-                    Add_Map_Vertex(wall, p11, h11);
-                    Add_Map_Vertex(wall, p01, h01);
-                }
-            }
-            _map_mesh.SurfaceEnd();
+            int quad_count = 0;
+            _map_node.Mesh = KGV_Terrain_Surface.Build_Mesh(map_view, Fixed_Per_Unit, 1.0f, out quad_count);
+            float cell = (float)map_view.Cell_Size / Fixed_Per_Unit;
+            _map_node.Position = new Vector3(map_view.Size_X * cell * 0.5f, 0.0f, map_view.Size_Y * cell * 0.5f);
+            float longest = Mathf.Max(map_view.Size_X, map_view.Size_Y) * cell;
+            Build_Lighting(longest);
         }
 
         /// <summary>
-        /// 追一个地面网格顶点——先设顶点色（墙格另色 · 否则按高度在低高两色间插值）再落坐标。
+        /// 配全局光照——主光（固定方向 · 开阴影）与环境（背景色 + 环境光 + tonemap）——同编辑器 K162 口径；
+        /// 阴影最大距离 = max(地图长边 × 1.5, 50 米)。地形材质受光（`KGV_Terrain_Surface` 逐像素），无光即黑。
         /// </summary>
-        /// <param name="wall">是否墙格。</param>
-        /// <param name="position">引擎坐标。</param>
-        /// <param name="height">顶点高度（千分位定点）。</param>
-        private void Add_Map_Vertex(bool wall, Vector3 position, long height)
+        /// <param name="longest">地图长边（米）——0 即未装载地图（按阴影下限）。</param>
+        private void Build_Lighting(float longest)
         {
-            Color color;
-            if (wall == true)
+            _light.RotationDegrees = new Vector3(Light_Pitch, Light_Yaw, 0.0f);
+            _light.LightColor = Light_Color;
+            _light.LightEnergy = Light_Energy;
+            _light.ShadowEnabled = true;
+            float shadow_distance = longest * Shadow_Distance_Factor;
+            if (shadow_distance < Shadow_Min_Distance)
             {
-                color = Map_Wall_Color;
+                shadow_distance = Shadow_Min_Distance;
             }
-            else
-            {
-                float t = Mathf.Clamp((float)height / Map_Height_Full, 0.0f, 1.0f);
-                color = Map_Ground_Color.Lerp(Map_Hill_Color, t);
-            }
-            _map_mesh.SurfaceSetColor(color);
-            _map_mesh.SurfaceAddVertex(position);
+            _light.DirectionalShadowMaxDistance = shadow_distance;
+            Godot.Environment environment = new Godot.Environment();
+            environment.BackgroundMode = Godot.Environment.BGMode.Color;
+            environment.BackgroundColor = Background_Color;
+            environment.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+            environment.AmbientLightColor = Ambient_Color;
+            environment.AmbientLightEnergy = Ambient_Energy;
+            environment.TonemapMode = Godot.Environment.ToneMapper.Filmic;
+            _environment.Environment = environment;
         }
 
         /// <summary>
-        /// 地面材质——顶点色直出（不受光 · 双面）；首次用到时建，缓存复用。
-        /// </summary>
-        /// <returns>材质。</returns>
-        private StandardMaterial3D Get_Map_Material()
-        {
-            if (_map_material != null)
-            {
-                return _map_material;
-            }
-            StandardMaterial3D material = new StandardMaterial3D();
-            material.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
-            material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
-            material.VertexColorUseAsAlbedo = true;
-            _map_material = material;
-            return material;
-        }
-
-        /// <summary>
-        /// 按角色位置与 yaw / pitch 摆越肩机位——相机绕肩胸焦点做球面轨道，看向焦点。
+        /// 按角色位置摆越肩机位——经 `KGV_Camera_Follow_View.Apply_Pose`（状态 + 目标 Keel 坐标 → Camera3D）。
         /// </summary>
         /// <param name="hero_position">角色世界位置（引擎坐标 · 米）。</param>
         private void Update_Camera(Vector3 hero_position)
         {
-            Vector3 focus = new Vector3(hero_position.X, hero_position.Y + Camera_Target_Height, hero_position.Z);
-            float orbit_horizontal = Mathf.Cos(_camera_pitch) * Camera_Distance;
-            float orbit_vertical = -Mathf.Sin(_camera_pitch) * Camera_Distance;
-            Vector3 base_offset = new Vector3(-orbit_horizontal, orbit_vertical, Camera_Shoulder_Offset);
-            _camera.Position = focus + base_offset.Rotated(Vector3.Up, _camera_yaw);
-            _camera.LookAt(focus, Vector3.Up);
+            int target_x = Mathf.RoundToInt(hero_position.X * 1000.0f);
+            int target_y = Mathf.RoundToInt(hero_position.Z * 1000.0f);
+            int target_z = Mathf.RoundToInt(hero_position.Y * 1000.0f);
+            KGV_Camera_Follow_View.Apply_Pose(_camera, _camera_state, target_x, target_y, target_z);
         }
         /// <summary>
         /// 读画面帧里的角色位置——#dogs.hero 段的 位置X / 位置Y / 位置Z（千分位定点）。

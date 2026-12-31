@@ -27,7 +27,7 @@ namespace Keel_Editor_Cli
                 Console.WriteLine("      map-set <层> <x> <y> <值> [数据目录]（层取 pass | terrain | height）");
                 Console.WriteLine("      map-brush <层> <笔刷类型> <x> <y> <值> [数据目录]（层同上 · 类型 point / circle_1..8 / rect_3_3..7_7）");
                 Console.WriteLine("      map-op <行为名> <层> <笔刷类型> <x> <y> [数据目录]（行为名 flatten · 层同上 · 笔刷类型同上）");
-                Console.WriteLine("      map-render <焦点X> <焦点Y> <距离> <偏航> <俯仰> <宽> <高> <输出路径> [debug] [数据目录]");
+                // Console.WriteLine("      map-render <焦点X> <焦点Y> <距离> <偏航> <俯仰> <宽> <高> <输出路径> [debug] [数据目录]");
                 return 0;
             }
             string command = args[0];
@@ -75,10 +75,12 @@ namespace Keel_Editor_Cli
             {
                 return Run_Map_Op(args);
             }
+            /*
             if (string.Equals(command, "map-render", StringComparison.Ordinal) == true)
             {
                 return Run_Map_Render(args);
             }
+            */
             if (string.Equals(command, "migrate-deco", StringComparison.Ordinal) == true)
             {
                 return Run_Migrate(args);
@@ -87,6 +89,7 @@ namespace Keel_Editor_Cli
             return 2;
         }
 
+        /*
         /// <summary>
         /// CLI 地形渲染（K99）——相机四参 → 地形 PNG（只画地形 · debug 开则叠加 debug 五层线框）。
         /// 参数：map-render &lt;焦点X&gt; &lt;焦点Y&gt; &lt;距离&gt; &lt;偏航&gt; &lt;俯仰&gt; &lt;宽&gt; &lt;高&gt; &lt;输出路径&gt; [debug] [数据目录]。
@@ -184,6 +187,7 @@ namespace Keel_Editor_Cli
                 + " ｜ debug " + debug_text + " ｜ 输出 " + output_path + " ｜ RGBA " + rgba.LongLength + " B");
             return 0;
         }
+        */
         /// <summary>
         /// 迁移 deco 类型表到统一实体数据集——覆盖写两个文件（一次性操作）。
         /// </summary>

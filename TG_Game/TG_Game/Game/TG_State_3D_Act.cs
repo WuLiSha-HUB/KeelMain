@@ -142,10 +142,7 @@ namespace TG_Game
             return "#state.3d_act\n阶段:3D_Act\n驻留帧数:" + ticks[0].ToString() + "\n命中数:" + hits[0].ToString() + "\n靶生命:" + hp[0].ToString() + "\n" + Build_Map_View();
         }
 
-        /// <summary>
-        /// 地图画面段——`#act.map`：尺寸X / 尺寸Y / 格距 + 高度行（逐行 `高度:` · | 分隔 · 顶点高度千分位）+ 墙行（逐行 `墙:` · 1 = 不可步行）。
-        /// 供外观层画地面网格（TG_View 对 Keel 零依赖，只解析本段）。
-        /// </summary>
+        /// <summary>地图画面段——`#act.map`：尺寸X / 尺寸Y / 格距 + 地形表行（逐行 `地形表:` · 地形号|地形键|图集）+ 高度行（逐行 `高度:` · | 分隔 · 顶点高度千分位）+ 地形行（逐行 `地形:` · 每格地形号）+ 墙行（逐行 `墙:` · 1 = 不可步行）。 供外观层画地形（TG_View 对 Keel 零依赖，只解析本段）。</summary>
         /// <returns>View 串。</returns>
         private string Build_Map_View()
         {
@@ -154,6 +151,12 @@ namespace TG_Game
             builder.Append("尺寸X:").Append(_map.Size_X).Append('\n');
             builder.Append("尺寸Y:").Append(_map.Size_Y).Append('\n');
             builder.Append("格距:").Append(_map.Cell_Size).Append('\n');
+            for (int terrain_id = 1; terrain_id <= _map.Terrain_Count; terrain_id = terrain_id + 1)
+            {
+                builder.Append("地形表:").Append(terrain_id).Append('|')
+                    .Append(_map.Get_Terrain_Key(terrain_id)).Append('|')
+                    .Append(_map.Get_Terrain_Atlas(terrain_id)).Append('\n');
+            }
             for (int vy = 0; vy <= _map.Size_Y; vy = vy + 1)
             {
                 builder.Append("高度:");
@@ -164,6 +167,19 @@ namespace TG_Game
                         builder.Append('|');
                     }
                     builder.Append(_map.Get_Vertex_Height(vx, vy));
+                }
+                builder.Append('\n');
+            }
+            for (int gy = 0; gy < _map.Size_Y; gy = gy + 1)
+            {
+                builder.Append("地形:");
+                for (int gx = 0; gx < _map.Size_X; gx = gx + 1)
+                {
+                    if (gx > 0)
+                    {
+                        builder.Append('|');
+                    }
+                    builder.Append(_map.Get_Terrain(gx, gy));
                 }
                 builder.Append('\n');
             }

@@ -1,11 +1,11 @@
-﻿namespace Keel_Editor_Core
+﻿namespace Keel_Godot
 {
     /// <summary>
-    /// 轨道相机算术——<see cref="ED_Camera_State"/> 四参 → 位姿与手势运算的单点（零 Godot，GUI 只做输入收集与施加）。
+    /// 轨道相机算术——<see cref="KGV_Camera_State"/> 四参 → 位姿与手势运算原语的单点（零引擎对象）。
     /// 一律千分位定点 int：长度为引擎单位 ×1000，角度为千分之一度；三角走常量查表 + 线性插值（禁运行时实现）。
-    /// 手势口径 → docs/editor-ui.md §六。
+    /// 手势口径（什么输入调哪个原语）归宿主。
     /// </summary>
-    public static class ED_Camera_Math
+    public static class KGV_Camera_Math
     {
         /// <summary>
         /// 平移灵敏度分子——一像素位移对应的焦点位移 = 当前距离 × 11 / 10000（引擎单位）。
@@ -59,10 +59,10 @@
         /// <returns>正弦值（×1000）。</returns>
         public static int Sin(int fixed_degree)
         {
-            int angle = fixed_degree % ED_Camera_State.Yaw_Full;
+            int angle = fixed_degree % KGV_Camera_State.Yaw_Full;
             if (angle < 0)
             {
-                angle = angle + ED_Camera_State.Yaw_Full;
+                angle = angle + KGV_Camera_State.Yaw_Full;
             }
             if (angle <= 90000)
             {
@@ -113,7 +113,7 @@
         /// </summary>
         /// <param name="state">相机四参。</param>
         /// <returns>位姿。</returns>
-        public static ED_Camera_Pose Get_Pose(ED_Camera_State state)
+        public static KGV_Camera_Pose Get_Pose(KGV_Camera_State state)
         {
             int sin_pitch = Sin(state.Pitch);
             int cos_pitch = Cos(state.Pitch);
@@ -121,7 +121,7 @@
             int cos_yaw = Cos(state.Yaw);
             long radius = (long)state.Distance * cos_pitch / 1000;
             long height = (long)state.Distance * sin_pitch / 1000;
-            ED_Camera_Pose pose = new ED_Camera_Pose();
+            KGV_Camera_Pose pose = new KGV_Camera_Pose();
             pose.Eye_X = state.Focus_X + (int)(radius * sin_yaw / 1000);
             pose.Eye_Y = (int)height;
             pose.Eye_Z = state.Focus_Y + (int)(radius * cos_yaw / 1000);
@@ -137,7 +137,7 @@
         /// <param name="state">相机四参（就地改写焦点）。</param>
         /// <param name="screen_dx">屏幕横向位移（像素）。</param>
         /// <param name="screen_dy">屏幕纵向位移（像素）。</param>
-        public static void Pan(ref ED_Camera_State state, int screen_dx, int screen_dy)
+        public static void Pan(ref KGV_Camera_State state, int screen_dx, int screen_dy)
         {
             long unit = (long)state.Distance * Pan_Factor_Num / Pan_Factor_Den;
             long horizontal = -(long)screen_dx * unit;
@@ -151,24 +151,24 @@
         }
 
         /// <summary>
-        /// 旋转——横移改偏航、纵移改俯仰（拖动方向与镜头转向一致：向右拖向右转、向下拖俯角变大）；钳制归 <see cref="ED_Camera_State.Clamp"/>。
+        /// 旋转——横移改偏航、纵移改俯仰（拖动方向与镜头转向一致：向右拖向右转、向下拖俯角变大）；钳制归 <see cref="KGV_Camera_State.Clamp"/>。
         /// </summary>
         /// <param name="state">相机四参（就地改写）。</param>
         /// <param name="screen_dx">屏幕横向位移（像素）。</param>
         /// <param name="screen_dy">屏幕纵向位移（像素）。</param>
-        public static void Rotate(ref ED_Camera_State state, int screen_dx, int screen_dy)
+        public static void Rotate(ref KGV_Camera_State state, int screen_dx, int screen_dy)
         {
             state.Yaw = state.Yaw - screen_dx * Rotate_Fixed_Per_Pixel;
             state.Pitch = state.Pitch + screen_dy * Rotate_Fixed_Per_Pixel;
-            ED_Camera_State.Clamp(ref state);
+            KGV_Camera_State.Clamp(ref state);
         }
 
         /// <summary>
-        /// 滚轮步进缩放——每格乘 / 除 1.25 倍，钳制归 <see cref="ED_Camera_State.Clamp"/>。
+        /// 滚轮步进缩放——每格乘 / 除 1.25 倍，钳制归 <see cref="KGV_Camera_State.Clamp"/>。
         /// </summary>
         /// <param name="state">相机四参（就地改写距离）。</param>
         /// <param name="steps">滚轮格数（正拉近 · 负拉远）。</param>
-        public static void Zoom_Steps(ref ED_Camera_State state, int steps)
+        public static void Zoom_Steps(ref KGV_Camera_State state, int steps)
         {
             if (steps == 0)
             {
@@ -189,16 +189,16 @@
                 {
                     state.Distance = state.Distance * 5 / 4;
                 }
-                ED_Camera_State.Clamp(ref state);
+                KGV_Camera_State.Clamp(ref state);
             }
         }
 
         /// <summary>
-        /// 拖拽连续缩放——纵向位移按千分比改距离，向下拖拉远、向上拖拉近；钳制归 <see cref="ED_Camera_State.Clamp"/>。
+        /// 拖拽连续缩放——纵向位移按千分比改距离，向下拖拉远、向上拖拉近；钳制归 <see cref="KGV_Camera_State.Clamp"/>。
         /// </summary>
         /// <param name="state">相机四参（就地改写距离）。</param>
         /// <param name="pixels">屏幕纵向位移（像素）。</param>
-        public static void Zoom_Drag(ref ED_Camera_State state, int pixels)
+        public static void Zoom_Drag(ref KGV_Camera_State state, int pixels)
         {
             int factor = 1000 + pixels * Zoom_Drag_Per_Pixel;
             if (factor < Zoom_Drag_Min_Factor)
@@ -206,7 +206,7 @@
                 factor = Zoom_Drag_Min_Factor;
             }
             state.Distance = (int)((long)state.Distance * factor / 1000);
-            ED_Camera_State.Clamp(ref state);
+            KGV_Camera_State.Clamp(ref state);
         }
     }
 }

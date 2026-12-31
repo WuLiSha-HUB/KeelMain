@@ -264,9 +264,9 @@ namespace Keel_Editor
         /// </summary>
         private readonly List<MultiMesh> _deco_meshes = new List<MultiMesh>();
         /// <summary>
-        /// 资产槽网格缓存——资源路径 → 槽名 → 单 surface 网格（跨重建复用；加载失败的路径不缓存）。
+        /// 资产槽网格缓存——资源路径 → 槽网格数组（跨重建复用；加载失败的路径不缓存）。
         /// </summary>
-        private readonly Dictionary<string, Dictionary<string, ArrayMesh>> _deco_asset_slot_cache = new Dictionary<string, Dictionary<string, ArrayMesh>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, KGV_Slot_Mesh[]> _deco_asset_slot_cache = new Dictionary<string, KGV_Slot_Mesh[]>(StringComparer.Ordinal);
         /// <summary>
         /// 实例点击盒表——与 debug 点击盒线框同源同参（`pick_shape` / `pick_radius` / `pick_height`）；
         /// `Unit_Id` 段装「模型实例序号 + 1」，0 留给未命中（与 `KGV_Pick_Query` 的哨兵一致）。
@@ -324,6 +324,11 @@ namespace Keel_Editor
         /// 地图契约——拾取读数与高度采样都从这里取，不缓存副本。
         /// </summary>
         private I_Map? _map;
+
+        /// <summary>
+        /// 地图视图适配器——`I_Map` → `KGV_Map_View`（地形渲染 / 格点拾取经它读地图）。
+        /// </summary>
+        private KGV_Map_View? _map_view;
 
         /// <summary>
         /// 色号表——`Configure` 期按 <see cref="Palette_Path"/> 载入一次；未载入时槽色回中性灰（K154）。
@@ -407,6 +412,7 @@ namespace Keel_Editor
                 return;
             }
             _map = map;
+            _map_view = new EDG_Map_View(map);
             _world_x = (float)map.Size_X * (float)map.Cell_Size / Fixed_Per_Unit;
             _world_y = (float)map.Size_Y * (float)map.Cell_Size / Fixed_Per_Unit;
             _half_x = _world_x * 0.5f;
@@ -441,6 +447,7 @@ namespace Keel_Editor
                 return;
             }
             _map = map;
+            _map_view = new EDG_Map_View(map);
             if (layer == ED_Map_Layer.Pass)
             {
                 Build_Blocks();
@@ -497,7 +504,7 @@ namespace Keel_Editor
             Update_Chunk_Visibility_Range();
         }
         /// <summary>
-        /// 镜头裁剪距离变更时重算块可见距离并施加到全部块节点——块可见距离 = <see cref="ED_Camera_State.View_Distance"/>（绝对距离 · K150）。
+        /// 镜头裁剪距离变更时重算块可见距离并施加到全部块节点——块可见距离 = <see cref="KGV_Camera_State.View_Distance"/>（绝对距离 · K150）。
         /// 未变不重算（块可见距离与相机距离 / 焦点 / 角度无关）。
         /// </summary>
         private void Update_Chunk_Visibility_Range()
@@ -507,22 +514,27 @@ namespace Keel_Editor
             {
                 return;
             }
-            ED_Camera_State state = orbit.Get_State();
+            KGV_Camera_State state = orbit.Get_State();
             if (state.View_Distance == _chunk_visible_range_view_distance)
             {
                 return;
             }
             _chunk_visible_range_view_distance = state.View_Distance;
-            Apply_Visibility_Range((float)state.View_Distance / 1000.0f);
+            Apply_Visibility_Range(state.View_Distance);
         }
         /// <summary>
         /// 把块可见距离施加到全部块节点（`GeometryInstance3D.VisibilityRangeEnd`）——0 = 关（range check 不生效）。
-        /// 视锥剔除由 Godot 按块 AABB 自动做，本方法只管距离（K150）。
+        /// 视锥剔除由 Godot 按块 AABB 自动做，本方法只管距离（K150）；逐节点施加归 <see cref="KGV_Camera_View"/>。
         /// </summary>
-        /// <param name="end">可见距离（引擎单位 · 米）。</param>
-        public void Apply_Visibility_Range(float end)
+        /// <param name="view_distance">镜头裁剪距离（千分位定点 · 引擎单位 × 1000）；负值按 0（关）处理。</param>
+        public void Apply_Visibility_Range(int view_distance)
         {
-            _chunk_visible_range = end;
+            int applied = view_distance;
+            if (applied < 0)
+            {
+                applied = 0;
+            }
+            _chunk_visible_range = applied / 1000.0f;
             for (int i = 0; i < _chunk_nodes.Count; i = i + 1)
             {
                 GeometryInstance3D node = _chunk_nodes[i];
@@ -530,7 +542,7 @@ namespace Keel_Editor
                 {
                     continue;
                 }
-                node.VisibilityRangeEnd = end;
+                KGV_Camera_View.Apply_View_Range(node, applied);
             }
         }
         /// <summary>
@@ -600,80 +612,18 @@ namespace Keel_Editor
             }
         }
         /// <summary>
-        /// 屏幕点拾取——相机射线与地形高度场求交，返回格坐标与 `I_Map` 直读的四项读数。
-        /// 求交走粗步进 + 八次二分：粗步进保证不漏地形，二分把命中点收敛到亚格精度。
+        /// 屏幕点拾取——相机射线与地形高度场求交，返回格坐标与地图视图直读的读数。
+        /// 求交与读数走 `KGV_Grid_Pick.Pick`（粗步进 + 八次二分）。
         /// </summary>
         /// <param name="screen_position">屏幕坐标（像素）。</param>
-        /// <returns>拾取读数；未命中返回 <see cref="EDG_Pick_Result.Miss"/>。</returns>
-        public EDG_Pick_Result Pick_From_Screen(Vector2 screen_position)
+        /// <returns>拾取读数；未命中返回 <see cref="KGV_Grid_Pick_Result.Miss"/>。</returns>
+        public KGV_Grid_Pick_Result Pick_From_Screen(Vector2 screen_position)
         {
-            if (_map == null)
+            if (_map_view == null)
             {
-                return EDG_Pick_Result.Miss;
+                return KGV_Grid_Pick_Result.Miss;
             }
-            Vector3 origin = _camera.ProjectRayOrigin(screen_position);
-            Vector3 direction = _camera.ProjectRayNormal(screen_position);
-            float longest = _world_x;
-            if (_world_y > longest)
-            {
-                longest = _world_y;
-            }
-            float max_distance = longest * 4.0f;
-            int steps = 512;
-            float step = max_distance / (float)steps;
-            float previous = 0.0f;
-            for (int i = 0; i < steps; i = i + 1)
-            {
-                float distance = step * (float)i;
-                Vector3 point = origin + direction * distance;
-                if (point.Y <= Get_Visual_Height(point.X, point.Z))
-                {
-                    return Refine_Pick(previous, distance, origin, direction);
-                }
-                previous = distance;
-            }
-            return EDG_Pick_Result.Miss;
-        }
-        /// <summary>
-        /// 把命中区间二分收紧后组装读数——四项读数一律 `I_Map` 直读，不做推测。
-        /// </summary>
-        /// <param name="low">已知在地面之上的距离。</param>
-        /// <param name="high">已知在地面之下的距离。</param>
-        /// <param name="origin">射线起点。</param>
-        /// <param name="direction">射线方向（单位向量）。</param>
-        /// <returns>拾取读数。</returns>
-        private EDG_Pick_Result Refine_Pick(float low, float high, Vector3 origin, Vector3 direction)
-        {
-            float left = low;
-            float right = high;
-            for (int i = 0; i < 8; i = i + 1)
-            {
-                float middle = (left + right) * 0.5f;
-                Vector3 point = origin + direction * middle;
-                if (point.Y <= Get_Visual_Height(point.X, point.Z))
-                {
-                    right = middle;
-                    continue;
-                }
-                left = middle;
-            }
-            Vector3 hit = origin + direction * right;
-            if (_map == null)
-            {
-                return EDG_Pick_Result.Miss;
-            }
-            float cell = (float)_map.Cell_Size / Fixed_Per_Unit;
-            float local_x = (hit.X + _half_x) / cell;
-            float local_y = (hit.Z + _half_y) / cell;
-            int gx = Floor_To_Int(local_x);
-            int gy = Floor_To_Int(local_y);
-            if (_map.Is_In_Grid(gx, gy) == false)
-            {
-                return EDG_Pick_Result.Miss;
-            }
-            int sx = Floor_To_Int(local_x * I_Map.Sub_Per_Cell);
-            int sy = Floor_To_Int(local_y * I_Map.Sub_Per_Cell);
-            return new EDG_Pick_Result(gx, gy, sx, sy, _map.Get_Terrain(gx, gy), _map.Get_Pass_Level(sx, sy), _map.Get_Vertex_Height(gx, gy), hit);
+            return KGV_Grid_Pick.Pick(_camera, _map_view, screen_position, Fixed_Per_Unit, Height_Visual_Scale);
         }
         /// <summary>
         /// 世界坐标处的地面可视高度——格点高度双线性插值后乘可视放大系数（与地形网格同一口径）。
@@ -683,29 +633,11 @@ namespace Keel_Editor
         /// <returns>地面高度（引擎单位）。</returns>
         public float Get_Visual_Height(float world_position_x, float world_position_z)
         {
-            if (_map == null)
+            if (_map_view == null)
             {
                 return 0.0f;
             }
-            float cell = (float)_map.Cell_Size / Fixed_Per_Unit;
-            float fx = (world_position_x + _half_x) / cell;
-            float fy = (world_position_z + _half_y) / cell;
-            int x0 = Floor_To_Int(fx);
-            int y0 = Floor_To_Int(fy);
-            float tx = fx - (float)x0;
-            float ty = fy - (float)y0;
-            int sample_x0 = Clamp_Vertex(x0, _map.Size_X);
-            int sample_y0 = Clamp_Vertex(y0, _map.Size_Y);
-            int sample_x1 = Clamp_Vertex(x0 + 1, _map.Size_X);
-            int sample_y1 = Clamp_Vertex(y0 + 1, _map.Size_Y);
-            float h00 = (float)_map.Get_Vertex_Height(sample_x0, sample_y0);
-            float h10 = (float)_map.Get_Vertex_Height(sample_x1, sample_y0);
-            float h01 = (float)_map.Get_Vertex_Height(sample_x0, sample_y1);
-            float h11 = (float)_map.Get_Vertex_Height(sample_x1, sample_y1);
-            float top = h00 + (h10 - h00) * tx;
-            float bottom = h01 + (h11 - h01) * tx;
-            float height = top + (bottom - top) * ty;
-            return height / Fixed_Per_Unit * Height_Visual_Scale;
+            return KGV_Grid_Pick.Get_Visual_Height(_map_view, world_position_x, world_position_z, Fixed_Per_Unit, Height_Visual_Scale);
         }
         /// <summary>
         /// 格中心的世界坐标——拾取往返断言与后续拾取联动共用。
@@ -715,15 +647,11 @@ namespace Keel_Editor
         /// <returns>世界坐标（引擎单位，Y 取该格点可视高度）。</returns>
         public Vector3 Get_World_Of_Cell(int grid_x, int grid_y)
         {
-            if (_map == null)
+            if (_map_view == null)
             {
                 return Vector3.Zero;
             }
-            float cell = (float)_map.Cell_Size / Fixed_Per_Unit;
-            float world_x = ((float)grid_x + 0.5f) * cell - _half_x;
-            float world_z = ((float)grid_y + 0.5f) * cell - _half_y;
-            float world_y = Get_Visual_Height(world_x, world_z);
-            return new Vector3(world_x, world_y, world_z);
+            return KGV_Grid_Pick.Get_World_Of_Cell(_map_view, grid_x, grid_y, Fixed_Per_Unit, Height_Visual_Scale);
         }
         /// <summary>
         /// 世界坐标投到屏幕——冒烟用来构造「点这个格子」的输入。
@@ -771,7 +699,7 @@ namespace Keel_Editor
             Release_Chunk_Nodes(_terrain_grid);
             _terrain_grid.Mesh = null;
             int[] segment_counts;
-            ArrayMesh?[] meshes = EDG_Terrain_Grid.Build_Chunk_Meshes(map, Fixed_Per_Unit, Height_Visual_Scale, out segment_counts);
+            ArrayMesh?[] meshes = KGV_Terrain_Grid.Build_Chunk_Meshes(_map_view!, Fixed_Per_Unit, Height_Visual_Scale, EDG_Chunk_Grid.Cells, EDG_Debug_Shapes.Debug_Lift, EDG_Colors.Debug_Terrain, out segment_counts);
             _terrain_grid_segments = 0;
             ShaderMaterial? grid_material = null;
             for (int chunk_index = 0; chunk_index < meshes.Length; chunk_index = chunk_index + 1)
@@ -797,7 +725,7 @@ namespace Keel_Editor
             {
                 grid_material.SetShaderParameter("viewport_size", GetViewport().GetVisibleRect().Size);
             }
-            Apply_Visibility_Range(_chunk_visible_range);
+            Apply_Visibility_Range(_chunk_visible_range_view_distance);
             GD.Print("地形网格 ｜ 逻辑格 " + map.Size_X + "×" + map.Size_Y + " ｜ 线段 " + _terrain_grid_segments);
         }
         /// <summary>
@@ -884,7 +812,7 @@ namespace Keel_Editor
                 {
                     continue;
                 }
-                MultiMesh placeholder_mesh = Build_Deco_MultiMesh(placeholder_counts[chunk_index], EDG_Placeholder.Build_Deco_Mesh(), Get_Chunk_Box(chunk_index));
+                MultiMesh placeholder_mesh = KGV_Slot_MultiMesh.Build(placeholder_counts[chunk_index], EDG_Placeholder.Build_Deco_Mesh(), Get_Chunk_Box(chunk_index));
                 placeholder_mesh_index_of_chunk[chunk_index] = _deco_meshes.Count;
                 _deco_meshes.Add(placeholder_mesh);
                 Add_Deco_Chunk_Node(placeholder_mesh, "EDG_World_Deco_Chunk_Placeholder_" + chunk_index);
@@ -894,7 +822,7 @@ namespace Keel_Editor
             int slot_group_count = 0;
             foreach (KeyValuePair<string, Dictionary<int, int>> pair in model_counts)
             {
-                Dictionary<string, ArrayMesh>? slot_meshes = Load_Deco_Asset_Slot_Meshes(pair.Key);
+                KGV_Slot_Mesh[]? slot_meshes = Load_Deco_Asset_Slot_Meshes(pair.Key);
                 if (slot_meshes == null)
                 {
                     continue;
@@ -903,13 +831,13 @@ namespace Keel_Editor
                 {
                     List<int> path_mesh_indexes = new List<int>();
                     List<Color> path_slot_colors = new List<Color>();
-                    foreach (KeyValuePair<string, ArrayMesh> slot_pair in slot_meshes)
+                    foreach (KGV_Slot_Mesh slot in slot_meshes)
                     {
-                        MultiMesh mesh = Build_Deco_MultiMesh(chunk_pair.Value, slot_pair.Value, Get_Chunk_Box(chunk_pair.Key));
+                        MultiMesh mesh = KGV_Slot_MultiMesh.Build(chunk_pair.Value, slot.Mesh, Get_Chunk_Box(chunk_pair.Key));
                         int mesh_index = _deco_meshes.Count;
                         _deco_meshes.Add(mesh);
                         path_mesh_indexes.Add(mesh_index);
-                        path_slot_colors.Add(Get_Deco_Slot_Color(slot_pair.Key));
+                        path_slot_colors.Add(Get_Deco_Slot_Color(slot.Slot_Name));
                         Add_Deco_Chunk_Node(mesh, "EDG_World_Deco_Chunk_" + chunk_pair.Key + "_Asset_" + mesh_index);
                         slot_group_count = slot_group_count + 1;
                     }
@@ -1025,24 +953,6 @@ namespace Keel_Editor
             }
         }
         /// <summary>
-        /// 建一个装饰物 MultiMesh——Transform3D 格式 · 逐实例色 · 块包围盒剔除（K150 · 每块一份，AABB 按块不按全图）。
-        /// </summary>
-        /// <param name="count">实例数。</param>
-        /// <param name="mesh">网格。</param>
-        /// <param name="aabb">块包围盒（`CustomAabb`——引擎视锥剔除按它判）。</param>
-        /// <returns>已配好格式的 MultiMesh。</returns>
-        private MultiMesh Build_Deco_MultiMesh(int count, Mesh mesh, Aabb aabb)
-        {
-            MultiMesh result = new MultiMesh();
-            result.TransformFormat = MultiMesh.TransformFormatEnum.Transform3D;
-            result.UseColors = true;
-            result.InstanceCount = count;
-            result.VisibleInstanceCount = count;
-            result.Mesh = mesh;
-            result.CustomAabb = aabb;
-            return result;
-        }
-        /// <summary>
         /// 挂一个装饰物块节点到 <see cref="_decos"/> 下并登进分块节点表——距离裁切与层开关同走这条链（K150）。
         /// </summary>
         /// <param name="mesh">该块的 MultiMesh。</param>
@@ -1098,51 +1008,26 @@ namespace Keel_Editor
             return chunk_index + "|" + path;
         }
         /// <summary>
-        /// 取资产槽网格——读 PackedScene 实例化后把全部 MeshInstance3D 的 surface 按 material 名（槽名）分块，
-        /// 每槽一张单 surface 网格（节点变换烘进顶点），失败返回 null（K154 · A 方案按槽拆 MultiMesh）。
-        /// 结果按资源路径缓存，跨重建复用；材质开顶点色，逐实例色（槽基色 / 高亮 / 选中）才生效。
+        /// 取资产槽网格——读走 <see cref="KGV_Slot_Mesh_Reader.Read"/>（槽名分块 · 单 surface 网格 · 顶点色材质副本），
+        /// 结果按资源路径缓存，跨重建复用；不存在 / 加载失败 / 无网格返回 null。
         /// </summary>
         /// <param name="path">资源路径（res://）；.glb 的资源路径即 .glb 本身。</param>
-        /// <returns>槽名 → 单 surface 网格（Ordinal 升序）；不存在 / 加载失败 / 无网格返回 null。</returns>
-        private Dictionary<string, ArrayMesh>? Load_Deco_Asset_Slot_Meshes(string path)
+        /// <returns>槽网格数组（槽名 Ordinal 升序）；不存在 / 加载失败 / 无网格返回 null。</returns>
+        private KGV_Slot_Mesh[]? Load_Deco_Asset_Slot_Meshes(string path)
         {
-            Dictionary<string, ArrayMesh>? cached = null;
+            KGV_Slot_Mesh[]? cached = null;
             if (_deco_asset_slot_cache.TryGetValue(path, out cached) == true)
             {
                 return cached;
             }
-            if (ResourceLoader.Exists(path) == false)
+            string error = string.Empty;
+            KGV_Slot_Mesh[]? slots = KGV_Slot_Mesh_Reader.Read(path, out error);
+            if (slots == null)
             {
                 return null;
             }
-            PackedScene? scene = ResourceLoader.Load<PackedScene>(path);
-            if (scene == null)
-            {
-                return null;
-            }
-            Node? root = scene.Instantiate();
-            if (root == null)
-            {
-                return null;
-            }
-            SortedDictionary<string, SurfaceTool> tools = new SortedDictionary<string, SurfaceTool>(StringComparer.Ordinal);
-            SortedDictionary<string, Material> materials = new SortedDictionary<string, Material>(StringComparer.Ordinal);
-            Collect_Deco_Surfaces(root, Transform3D.Identity, tools, materials);
-            root.Free();
-            Dictionary<string, ArrayMesh> slot_meshes = new Dictionary<string, ArrayMesh>(StringComparer.Ordinal);
-            foreach (KeyValuePair<string, SurfaceTool> pair in tools)
-            {
-                ArrayMesh slot_mesh = new ArrayMesh();
-                pair.Value.SetMaterial(materials[pair.Key]);
-                pair.Value.Commit(slot_mesh);
-                slot_meshes[pair.Key] = slot_mesh;
-            }
-            if (slot_meshes.Count == 0)
-            {
-                return null;
-            }
-            _deco_asset_slot_cache[path] = slot_meshes;
-            return slot_meshes;
+            _deco_asset_slot_cache[path] = slots;
+            return slots;
         }
         /// <summary>
         /// 槽名 → 槽基色——经色号表按默认色号查色；未登记槽名 / 色号表缺失出声并回中性灰（K154）。
@@ -1157,71 +1042,6 @@ namespace Keel_Editor
                 return KGV_Palette.Neutral_Color;
             }
             return _palette.Get_Slot_Color(slot_name);
-        }
-        /// <summary>
-        /// 递归收集场景全部网格的 surface——按 material 名（槽名）分块，累乘节点变换；材质副本开顶点色。
-        /// </summary>
-        /// <param name="node">当前节点。</param>
-        /// <param name="parent_transform">父级累乘变换。</param>
-        /// <param name="tools">按槽名分块的 SurfaceTool 表（累积）。</param>
-        /// <param name="materials">按槽名分块的材质表（累积）。</param>
-        private static void Collect_Deco_Surfaces(Node node, Transform3D parent_transform,
-            SortedDictionary<string, SurfaceTool> tools, SortedDictionary<string, Material> materials)
-        {
-            Transform3D local = parent_transform;
-            Node3D? node3d = node as Node3D;
-            if (node3d != null)
-            {
-                local = parent_transform * node3d.Transform;
-            }
-            MeshInstance3D? mesh_node = node as MeshInstance3D;
-            if (mesh_node != null && mesh_node.Mesh != null)
-            {
-                Mesh mesh = mesh_node.Mesh;
-                for (int surface = 0; surface < mesh.GetSurfaceCount(); surface = surface + 1)
-                {
-                    Material? material = mesh.SurfaceGetMaterial(surface);
-                    string slot = string.Empty;
-                    if (material != null)
-                    {
-                        slot = material.ResourceName;
-                    }
-                    SurfaceTool? tool = null;
-                    if (tools.TryGetValue(slot, out tool) == false)
-                    {
-                        tool = new SurfaceTool();
-                        tool.Begin(Mesh.PrimitiveType.Triangles);
-                        tools.Add(slot, tool);
-                        materials.Add(slot, Make_Deco_Material(material));
-                    }
-                    tool.AppendFrom(mesh, surface, local);
-                }
-            }
-            foreach (Node child in node.GetChildren())
-            {
-                Collect_Deco_Surfaces(child, local, tools, materials);
-            }
-        }
-        /// <summary>
-        /// 资产材质副本——开顶点色作反照率，逐实例色（槽基色 / 高亮 / 选中）才生效；原材质为 null 时给默认材质。
-        /// </summary>
-        /// <param name="source">导入材质。</param>
-        /// <returns>可施加实例色的材质。</returns>
-        private static Material Make_Deco_Material(Material? source)
-        {
-            StandardMaterial3D? standard = source as StandardMaterial3D;
-            StandardMaterial3D result;
-            if (standard != null)
-            {
-                result = (StandardMaterial3D)standard.Duplicate();
-            }
-            else
-            {
-                result = new StandardMaterial3D();
-            }
-            result.VertexColorUseAsAlbedo = true;
-            result.ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel;
-            return result;
         }
         /// <summary>
         /// 构建三层 debug 对照几何——按地图通行等级图与类型参数装配，默认全部隐藏。
@@ -1278,7 +1098,7 @@ namespace Keel_Editor
                 _blocks.AddChild(chunk_node);
                 _chunk_nodes.Add(chunk_node);
             }
-            Apply_Visibility_Range(_chunk_visible_range);
+            Apply_Visibility_Range(_chunk_visible_range_view_distance);
             int pass_x = map.Size_X * I_Map.Sub_Per_Cell;
             int pass_y = map.Size_Y * I_Map.Sub_Per_Cell;
             int total = 0;
@@ -1843,7 +1663,7 @@ namespace Keel_Editor
         {
             grid_x = 0;
             grid_y = 0;
-            EDG_Pick_Result result = Pick_From_Screen(screen_position);
+            KGV_Grid_Pick_Result result = Pick_From_Screen(screen_position);
             if (result.Hit == false)
             {
                 return false;
@@ -1865,7 +1685,7 @@ namespace Keel_Editor
         {
             sample_x = 0;
             sample_y = 0;
-            EDG_Pick_Result result = Pick_From_Screen(screen_position);
+            KGV_Grid_Pick_Result result = Pick_From_Screen(screen_position);
             if (result.Hit == false)
             {
                 return false;
@@ -2195,7 +2015,7 @@ namespace Keel_Editor
             Release_Chunk_Nodes(_terrain_surface);
             _terrain_surface.Mesh = null;
             int[] quad_counts;
-            ArrayMesh?[] meshes = EDG_Terrain_Surface.Build_Chunk_Meshes(map, Fixed_Per_Unit, Height_Visual_Scale, out quad_counts);
+            ArrayMesh?[] meshes = KGV_Terrain_Surface.Build_Chunk_Meshes(_map_view!, Fixed_Per_Unit, Height_Visual_Scale, EDG_Chunk_Grid.Cells, out quad_counts);
             _terrain_quad_count = 0;
             HashSet<string> surface_kinds = new HashSet<string>(StringComparer.Ordinal);
             for (int chunk_index = 0; chunk_index < meshes.Length; chunk_index = chunk_index + 1)
@@ -2224,7 +2044,7 @@ namespace Keel_Editor
                 _chunk_nodes.Add(chunk_node);
             }
             _terrain_surface_count = surface_kinds.Count;
-            Apply_Visibility_Range(_chunk_visible_range);
+            Apply_Visibility_Range(_chunk_visible_range_view_distance);
             int absent = 0;
             for (int terrain_id = 1; terrain_id <= map.Terrain_Count; terrain_id = terrain_id + 1)
             {
@@ -2233,7 +2053,7 @@ namespace Keel_Editor
                 {
                     continue;
                 }
-                string path = EDG_Terrain_Surface.Get_Texture_Path(terrain_key);
+                string path = KGV_Terrain_Surface.Get_Texture_Path(terrain_key);
                 if (ResourceLoader.Exists(path) == false)
                 {
                     absent = absent + 1;

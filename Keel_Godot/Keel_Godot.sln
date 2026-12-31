@@ -5,6 +5,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Keel_Godot", "Keel_Godot\Keel_Godot.csproj", "{E66502F5-C272-45E6-B60B-5E19C4769E46}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Keel_Godot.Tests", "Keel_Godot.Tests\Keel_Godot.Tests.csproj", "{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,6 +29,18 @@ Global
 		{E66502F5-C272-45E6-B60B-5E19C4769E46}.Release|x64.Build.0 = Debug|Any CPU
 		{E66502F5-C272-45E6-B60B-5E19C4769E46}.Release|x86.ActiveCfg = Debug|Any CPU
 		{E66502F5-C272-45E6-B60B-5E19C4769E46}.Release|x86.Build.0 = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Debug|x64.Build.0 = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Debug|x86.Build.0 = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Release|Any CPU.ActiveCfg = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Release|Any CPU.Build.0 = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Release|x64.ActiveCfg = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Release|x64.Build.0 = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Release|x86.ActiveCfg = Debug|Any CPU
+		{7C2D4F1A-9E3B-4A6D-B8F2-5D1E6C7A9B20}.Release|x86.Build.0 = Debug|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

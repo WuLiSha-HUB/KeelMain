@@ -6,13 +6,14 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 **状态：三段拆分落位（2026-11-27）——** 原 `Keel_Host_Godot` 单工程拆为 `TG_Game`（纯 C# 逻辑层：游戏本体 + 宿主基础 + 门面）+ `TG_View`（本工程：引擎外观层）。本工程只留入口脚本 + 帧解析 + 场景 + 主题。
 
-## 本层成员（三件）
+## 本层成员（四件）
 
 | 件 | 名字 | 说明 |
 |:--|:--|:--|
 | 入口脚本 | `TG_View_Main` | `_Ready` 开门面 → `_Process` 推进逻辑、刷新界面、判退出（退出请求由画面帧 `cats.cmd` 段派生）· 按 `state.3d_act` 切 Backdrop / 3D 画面 · 3D ACT 输入接线（WASD → 相机相对轴 · 左键攻击 / 右键防御 / Q 锁定 · 见下节） |
 | 帧解析 | `TG_View_Frame_Reader` | 画面帧串 → 段落 / 键值；只解析不编排 · `Get_Rows` 行式取值（重复键逐行保留） |
-| 3D 画面 | `TG_View_Act_World` | `#collision.group` 段 → ImmediateMesh 线框（零资产）· 千分位 ÷1000 · Keel(x,y,z)→Godot(x,z,y) · 越肩跟随镜头（按 `#dogs.hero` 位置 · 相机常量 距离 4.8 / 右肩 0.9 / 焦点高 1.8 / pitch −0.04 · 鼠标转镜头 yaw 0.008 / pitch 0.004 · 俯仰 −0.55..0.25 · 进入捕获鼠标 · Esc 切换捕获 / 释放）· 组键配色 hero / attack / target · 相机水平基导出（`Get_Camera_Ground_Axis`）· 捕获态导出（`Is_Mouse_Captured`） |
+| 3D 画面 | `TG_View_Act_World` | `#collision.group` 段 → ImmediateMesh 线框（零资产）· 千分位 ÷1000 · Keel(x,y,z)→Godot(x,z,y) · 地形 = `KGV_Terrain_Surface`（角形图集贴图面 · `#act.map` 段经 `TG_Map_View` 适配 `KGV_Map_View`）· 越肩跟随镜头 = `KGV_Camera_Follow_State / Math / View`（千分位定点 · 默认 距离 4800 / 右肩 900 / 焦点高 1800 / pitch −2292 · 鼠标转镜头 · 进入捕获鼠标 · Esc 切换捕获 / 释放）· 组键配色 hero / attack / target · 相机水平基导出（`Get_Camera_Ground_Axis`）· 捕获态导出（`Is_Mouse_Captured`） |
+| 地图视图 | `TG_Map_View` | `KGV_Map_View` 适配器——从 `#act.map` 段解析（尺寸 / 格距 / 地形号 / 地形表 / 高度 / 墙）；坡度中心差分 · 墙 → 通行 0/3 |
 
 | 资产 | 位置 |
 |:--|:--|
@@ -59,7 +60,7 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 
 冒烟判据行 `[TG][smoke][input]`（本次实测 `w_dx=1482 w_dy=-266 d_dy=1482 rel_dx=-38 rel_dy=-1520 lmb=attack`）：`w_dx / w_dy` = W 段位移 · `d_dy` = D 段位移 · `rel_dx / rel_dy` = 相机相对段位移 · `lmb` = 左键按下后读到的角色状态名（应为 `attack`）· `atk_dx` = 攻击态内移动段位移（非 0 即攻击胶囊自毁后仍在攻击态内移动过）。WASD 段走合成按键（`Input.ParseInputEvent` → `Input.IsKeyPressed` → `Poll_Act_Axis`），不再直投 `Stash_Axis`。
 
-冒烟 key 含 `wire=`（线框线段数：组数 2 → 152 · 组数 3 → 256 · 无组 0）· `enter=`（列表页 `Btn_Enter_Act` 在树可见 · 仅 test_list 段 True）· `camx=` / `camz=`（越肩相机位置千分位：yaw = 0 时 `camx = posx − 4796` · `camz = 位置Y + 900`）。
+冒烟 key 含 `wire=`（线框线段数：组数 2 → 152 · 组数 3 → 256 · 无组 0）· `enter=`（列表页 `Btn_Enter_Act` 在树可见 · 仅 test_list 段 True）· `camx=` / `camz=`（越肩相机位置千分位：yaw = 0 时 `camx = posx − 4795` · `camz = 位置Y + 900` · 千分位定点换算取整）。
 
 ## 工程入口
 
@@ -70,7 +71,7 @@ TestGame 的引擎外观层：**只负责「看见」与「送到」**——把�
 | 解决方案 | `TG_View.sln` |
 | 编译工程 | `TG_View.csproj`（`Godot.NET.Sdk/4.7.2`） |
 | 主场景 | `scenes/Main.tscn` |
-| 引用 | `TG_Game`（逻辑层门面）——**不引 Keel** |
+| 引用 | `TG_Game`（逻辑层门面）· `Keel_Godot`（外观复用库 · 只引 SDK）——**不引 Keel_Main** |
 
 ## TFM 实测结论
 

@@ -1,13 +1,12 @@
 ﻿using Godot;
-using Keel_Main;
 
-namespace Keel_Editor
+namespace Keel_Godot
 {
     /// <summary>
-    /// 拾取读数——一次射线的命中结果（K64）：格坐标 + 地形号 + 通行 + 顶点高度 + 命中点世界坐标。
-    /// 值是 `I_Map` 的直读结果，不做插值与推测；未命中时 <see cref="Hit"/> 为 false。
+    /// 格点拾取读数——一次射线的命中结果（K64）：格坐标 + 地形号 + 通行 + 顶点高度 + 命中点世界坐标。
+    /// 值是地图视图的直读结果，不做插值与推测；未命中时 <see cref="Hit"/> 为 false。
     /// </summary>
-    public readonly struct EDG_Pick_Result
+    public readonly struct KGV_Grid_Pick_Result
     {
         /// <summary>
         /// 是否命中地形。
@@ -58,9 +57,9 @@ namespace Keel_Editor
         }
 
         /// <summary>
-        /// 命中子格的通行等级（地图通行等级图直读）。
+        /// 命中子格的通行等级（0..3 原始等级 · 口径同 `I_Map.Get_Pass_Level`）。
         /// </summary>
-        public Pass_Level Pass
+        public int Pass
         {
             get;
         }
@@ -89,10 +88,10 @@ namespace Keel_Editor
         /// <param name="sub_x">子格 X。</param>
         /// <param name="sub_y">子格 Y。</param>
         /// <param name="terrain_id">地形编号。</param>
-        /// <param name="pass">子格通行等级。</param>
+        /// <param name="pass">子格通行等级（0..3 原始等级）。</param>
         /// <param name="vertex_height">格点高度。</param>
         /// <param name="world_position">命中点世界坐标。</param>
-        public EDG_Pick_Result(int grid_x, int grid_y, int sub_x, int sub_y, int terrain_id, Pass_Level pass, int vertex_height, Vector3 world_position)
+        public KGV_Grid_Pick_Result(int grid_x, int grid_y, int sub_x, int sub_y, int terrain_id, int pass, int vertex_height, Vector3 world_position)
         {
             Hit = true;
             Grid_X = grid_x;
@@ -108,11 +107,11 @@ namespace Keel_Editor
         /// <summary>
         /// 未命中的读数——射线打在空处或地图外。
         /// </summary>
-        public static EDG_Pick_Result Miss
+        public static KGV_Grid_Pick_Result Miss
         {
             get
             {
-                return new EDG_Pick_Result();
+                return new KGV_Grid_Pick_Result();
             }
         }
     }

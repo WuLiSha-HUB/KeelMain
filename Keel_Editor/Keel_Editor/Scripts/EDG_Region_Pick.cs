@@ -1,4 +1,5 @@
 ﻿using Godot;
+using Keel_Godot;
 using Keel_Main;
 
 namespace Keel_Editor
@@ -67,28 +68,28 @@ namespace Keel_Editor
         /// </summary>
         /// <param name="screen_position">屏幕坐标（像素）。</param>
         /// <returns>本次拾取结果。</returns>
-        public EDG_Pick_Result Refresh_Pick(Vector2 screen_position)
+        public KGV_Grid_Pick_Result Refresh_Pick(Vector2 screen_position)
         {
             if (_world == null)
             {
-                return EDG_Pick_Result.Miss;
+                return KGV_Grid_Pick_Result.Miss;
             }
-            EDG_Pick_Result result = _world.Pick_From_Screen(screen_position);
+            KGV_Grid_Pick_Result result = _world.Pick_From_Screen(screen_position);
             if (result.Hit == false)
             {
                 _text.Text = "拾取：[无]";
                 return result;
             }
             string passing = "自由";
-            if (result.Pass == Pass_Level.Block_Walk)
+            if (result.Pass == (int)Pass_Level.Block_Walk)
             {
                 passing = "不可步行";
             }
-            if (result.Pass == Pass_Level.Block_Fly)
+            if (result.Pass == (int)Pass_Level.Block_Fly)
             {
                 passing = "不可飞行";
             }
-            if (result.Pass == Pass_Level.Block_Exist)
+            if (result.Pass == (int)Pass_Level.Block_Exist)
             {
                 passing = "不可存在";
             }
