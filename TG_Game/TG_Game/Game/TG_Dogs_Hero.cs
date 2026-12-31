@@ -289,6 +289,24 @@ namespace TG_Game
         private int _hero_group;
 
         /// <summary>
+        /// 角色实体槽号——装配层注入（攻击胶囊的归属实体 · 事件来源实体号 · K174）。
+        /// </summary>
+        private int _hero_entity;
+
+        /// <summary>
+        /// 绑定角色实体槽号——装配层在建好实体后调用（攻击胶囊归属实体用）。
+        /// </summary>
+        /// <param name="entity_id">角色实体槽号（须 ≥ 1）。</param>
+        public void Bind_Entity(int entity_id)
+        {
+            if (entity_id < 1)
+            {
+                throw new ArgumentOutOfRangeException("entity_id", "角色实体槽号须 ≥ 1");
+            }
+            _hero_entity = entity_id;
+        }
+
+        /// <summary>
         /// 绑定 3D 判定组服务与角色胶囊组槽号——装配层在建好 3D 判定后调用。
         /// </summary>
         /// <param name="collision">3D 判定组服务；null 即抛异常。</param>
@@ -308,7 +326,7 @@ namespace TG_Game
         }
 
         /// <summary>角色移动输入——轴（世界方向矢量 · 模 1000 · 外部宿主已归一 · (0, 0) = 无输入）直写方向块；
-        /// 位移由 3D 判定组的能量池推进（角色本体不直接改位置）。</summary>
+        /// 位移由 3D 判定组的矢量步推进（角色本体不直接改位置）。</summary>
         /// <param name="axis_x">方向 X（千分位定点 · 模 1000）。</param>
         /// <param name="axis_y">方向 Y（千分位定点 · 模 1000）。</param>
         private void Move_Hero(int axis_x, int axis_y)
@@ -352,7 +370,7 @@ namespace TG_Game
                 return;
             }
             int slot = 0;
-            K3D_Create_Result result = _collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Attack, 0, Unit_ID, "", "", TG_Act_Events.Hit_Target, out slot);
+            K3D_Create_Result result = _collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Attack, 0, _hero_entity, "", "", TG_Act_Events.Hit_Target, out slot);
             if (result != K3D_Create_Result.Create_OK)
             {
                 Write_Log("攻击胶囊创建被拒 ｜ 结果=" + result.ToString());

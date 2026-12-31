@@ -101,9 +101,39 @@
         public const int Slot_Move_Dir_Y = 4021;
 
         /// <summary>
+        /// 注入缓冲目标槽号块——int 256（K174 · 与 Inject_J_* / Inject_Count 配套）。
+        /// </summary>
+        public const int Inject_Slot = 4022;
+
+        /// <summary>
+        /// 注入缓冲动量矢量 X 块——long 256（千分位定点）。
+        /// </summary>
+        public const int Inject_J_X = 4023;
+
+        /// <summary>
+        /// 注入缓冲动量矢量 Y 块——long 256。
+        /// </summary>
+        public const int Inject_J_Y = 4024;
+
+        /// <summary>
+        /// 注入缓冲动量矢量 Z 块——long 256。
+        /// </summary>
+        public const int Inject_J_Z = 4025;
+
+        /// <summary>
+        /// 注入缓冲计数块——int 1（0..Inject_Capacity · 落盘后清零）。
+        /// </summary>
+        public const int Inject_Count = 4026;
+
+        /// <summary>
         /// 组槽上限——本成员定长池的容量，满则拒绝分配（扩容须开新块 ID）。
         /// </summary>
         public const int Slot_Capacity = 4096;
+
+        /// <summary>
+        /// 注入缓冲容量——每帧注入上限（满则拒并出声）。
+        /// </summary>
+        public const int Inject_Capacity = 256;
 
         /// <summary>
         /// 已结算组对台账上限——满后新对出声并拒结算。

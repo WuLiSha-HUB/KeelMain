@@ -24,7 +24,7 @@ namespace Keel_Main.Tests
                 new KEV_Key_Entry("hit.slash", (KEV_Event e) => { seen.Add(e); })
             });
             KEV_Dispatch_Unit unit = new KEV_Dispatch_Unit(table);
-            unit.On_Slot(new KEV_Event("hit.slash", 3, 7, 100, 200, 300, 1, -2, 3));
+            unit.On_Slot(new KEV_Event("hit.slash", 3, 7, 100, 200, 300, 1, -2, 3, 0, 0, 1000));
             Assert.Single(seen);
             Assert.Equal("hit.slash", seen[0].Key);
             Assert.Equal(3, seen[0].Source_Entity);
@@ -48,7 +48,7 @@ namespace Keel_Main.Tests
             });
             KEV_Dispatch_Unit unit = new KEV_Dispatch_Unit(table);
             unit.Bind_Core(core);
-            unit.On_Slot(new KEV_Event("hit.unknown", 3, 7, 0, 0, 0, 0, 0, 0));
+            unit.On_Slot(new KEV_Event("hit.unknown", 3, 7, 0, 0, 0, 0, 0, 0, 0, 0, 1000));
             Assert.Equal(0, executed);
             KRT_Log log = (KRT_Log)core.Log;
             int count;

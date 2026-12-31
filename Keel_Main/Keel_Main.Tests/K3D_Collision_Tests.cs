@@ -849,14 +849,15 @@ namespace Keel_Main.Tests
         /// 构造可移动的直立胶囊组类型——双球单胶囊 · 质量 1000 · 功率 1e10 · 加速度上限 4e6 · 摩擦 1000 · 停速 1000。
         /// </summary>
         /// <param name="key">组键。</param>
+        /// <param name="friction_mu">行走阻力系数 μ（千分比 · 缺省 1000 = 1.0）。</param>
         /// <returns>组类型。</returns>
-        private static K3D_Group_Type Make_Walker_Group(string key)
+        private static K3D_Group_Type Make_Walker_Group(string key, long friction_mu = 1000)
         {
             long[] radii = new long[2] { 500, 500 };
             long[] positions = new long[6] { 0, 0, 500, 0, 0, 1500 };
             K3D_Capsule_Def[] capsule = new K3D_Capsule_Def[1];
             capsule[0] = new K3D_Capsule_Def(0, 1);
-            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 10000000000, 4000000, 1000, 0, 0);
+            return new K3D_Group_Type(key, "body", true, false, 1, true, 0, 0, radii, positions, capsule, 1000, 10000000000, 4000000, friction_mu, 0, 0);
         }
 
         /// <summary>
@@ -1446,6 +1447,70 @@ namespace Keel_Main.Tests
             Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1]);
             Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Z)[slot - 1]);
             Assert.Equal(1740, unit.Get_Group_Origin(slot).X);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 运动分支——矢量步：垂直输入只转向不减速（v' = v + a × 16 / 1000 · 模由矢量自身得出）。
+        /// </summary>
+        [Fact]
+        public void Motion_Branch_Should_Turn_On_Perpendicular_Input()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Walker_Group("test.turn", 0)), null);
+            unit.Bind_Map(new KSM_Map_Local(20, 20, 1000));
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.turn", 0, 0, "", "", "", out slot));
+            Assert.True(unit.Set_Group_Origin(slot, 500, 500, 0));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] = 10000;
+            Assert.True(unit.Set_Group_Move_Dir(slot, 0, 1000));
+            Push_Frames(core, 1);
+            Assert.Equal(10000, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
+            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1], 15800, 16200);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 运动分支——矢量步：反向输入一帧穿零反向（功-能天然制动 · 不设刹停判据）。
+        /// </summary>
+        [Fact]
+        public void Motion_Branch_Should_Reverse_On_Opposite_Input()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Walker_Group("test.reverse", 0)), null);
+            unit.Bind_Map(new KSM_Map_Local(20, 20, 1000));
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.reverse", 0, 0, "", "", "", out slot));
+            Assert.True(unit.Set_Group_Origin(slot, 500, 500, 0));
+            core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1] = 10000;
+            Assert.True(unit.Set_Group_Move_Dir(slot, -1000, 0));
+            Push_Frames(core, 1);
+            Assert.InRange(core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1], -6200, -5800);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1]);
+            core.Dispose();
+        }
+
+        /// <summary>
+        /// 注入动量——缓冲块落盘：Δv = J × 1000 / Mass（同帧 [4] 写速度块 · 下帧生效）；空槽 / 越界拒。
+        /// </summary>
+        [Fact]
+        public void Append_Inject_Should_Apply_Velocity_After_Tick()
+        {
+            K_Core core = New_Core();
+            K3D_Group_Unit unit = New_Unit(core, Packs(Make_Static_Body("test.push")), null);
+            unit.Bind_Map(new KSM_Map_Local(20, 20, 1000));
+            Start_Core(core, unit);
+            int slot = 0;
+            Assert.Equal(K3D_Create_Result.Create_OK, unit.Create_Group("pack.a", "test.push", 0, 0, "", "", "", out slot));
+            Assert.True(unit.Set_Group_Origin(slot, 500, 500, 0));
+            Assert.False(unit.Append_Inject(0, 1000, 0, 0));
+            Assert.False(unit.Append_Inject(999, 1000, 0, 0));
+            Assert.True(unit.Append_Inject(slot, 5000, 0, 0));
+            Push_Frames(core, 1);
+            Assert.Equal(5000, core.Data.Get_Long(K3D_Blocks.Velocity_X)[slot - 1]);
+            Assert.Equal(0, core.Data.Get_Long(K3D_Blocks.Velocity_Y)[slot - 1]);
             core.Dispose();
         }
 

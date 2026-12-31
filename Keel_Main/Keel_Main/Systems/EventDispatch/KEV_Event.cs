@@ -79,6 +79,30 @@
         }
 
         /// <summary>
+        /// 单位法线 X（千分位定点 · 模 1000 · 带事件方指向被命中方 · 最近点重合退化取 (0, 0, 1000)）。
+        /// </summary>
+        public long Normal_X
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 单位法线 Y（千分位定点 · 模 1000）。
+        /// </summary>
+        public long Normal_Y
+        {
+            get;
+        }
+
+        /// <summary>
+        /// 单位法线 Z（千分位定点 · 模 1000）。
+        /// </summary>
+        public long Normal_Z
+        {
+            get;
+        }
+
+        /// <summary>
         /// 构造事件载荷。
         /// </summary>
         /// <param name="key">事件 Key（不可为空）。</param>
@@ -90,6 +114,9 @@
         /// <param name="dir_x">方向 X。</param>
         /// <param name="dir_y">方向 Y。</param>
         /// <param name="dir_z">方向 Z。</param>
+        /// <param name="normal_x">单位法线 X。</param>
+        /// <param name="normal_y">单位法线 Y。</param>
+        /// <param name="normal_z">单位法线 Z。</param>
         public KEV_Event(
             string key,
             int source_entity,
@@ -99,7 +126,10 @@
             long contact_z,
             long dir_x,
             long dir_y,
-            long dir_z)
+            long dir_z,
+            long normal_x,
+            long normal_y,
+            long normal_z)
         {
             if (string.IsNullOrEmpty(key) == true)
             {
@@ -122,6 +152,9 @@
             Dir_X = dir_x;
             Dir_Y = dir_y;
             Dir_Z = dir_z;
+            Normal_X = normal_x;
+            Normal_Y = normal_y;
+            Normal_Z = normal_z;
         }
     }
 }

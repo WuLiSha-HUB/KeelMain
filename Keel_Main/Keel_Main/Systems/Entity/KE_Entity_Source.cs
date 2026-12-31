@@ -34,6 +34,13 @@
         int Get_Heading(int entity_id);
 
         /// <summary>
+        /// 按实体槽号取该实体自己的 3D 胶囊组槽号（K174）。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>胶囊组槽号；未命中 / 未建返回 0。</returns>
+        int Get_Collision_Slot(int entity_id);
+
+        /// <summary>
         /// 该槽号当前是否有活跃实体。
         /// </summary>
         /// <param name="entity_id">实体槽号。</param>

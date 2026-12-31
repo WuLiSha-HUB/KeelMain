@@ -40,6 +40,11 @@ namespace Keel_Main
         private I_Data_Space? _data;
 
         /// <summary>
+        /// 3D 胶囊组服务——注入依赖（结构引用，非演进状态）；注入动量经它落缓冲（K174）。
+        /// </summary>
+        private K3D_Group_Unit? _collision;
+
+        /// <summary>
         /// 实例号——内核创建路径写入。
         /// </summary>
         private int _unit_id;
@@ -75,11 +80,12 @@ namespace Keel_Main
         /// <returns>块规格数组。</returns>
         public static KE_Block_Spec[] Get_Block_Spec()
         {
-            KE_Block_Spec[] specs = new KE_Block_Spec[4];
+            KE_Block_Spec[] specs = new KE_Block_Spec[5];
             specs[0] = new KE_Block_Spec(KE_Entity_Blocks.Slot_Unit_Id, false, KE_Entity_Blocks.Entity_Slot_Max, "实体槽位单元号");
             specs[1] = new KE_Block_Spec(KE_Entity_Blocks.Slot_Key_Index, false, KE_Entity_Blocks.Entity_Slot_Max, "实体槽位模板序号（下标 + 1）");
             specs[2] = new KE_Block_Spec(KE_Entity_Blocks.Slot_Flags, false, KE_Entity_Blocks.Entity_Slot_Max, "实体槽位标志（bit0 活跃）");
             specs[3] = new KE_Block_Spec(KE_Entity_Blocks.Slot_Heading, false, KE_Entity_Blocks.Entity_Slot_Max, "实体槽位朝向（千分位定点弧度制，0 = 正面朝 +X）");
+            specs[4] = new KE_Block_Spec(KE_Entity_Blocks.Slot_Collision, false, KE_Entity_Blocks.Entity_Slot_Max, "实体槽位胶囊槽号（0 = 未建）");
             return specs;
         }
 
@@ -235,6 +241,7 @@ namespace Keel_Main
             Span<int> keys = data.Get_Int(KE_Entity_Blocks.Slot_Key_Index);
             Span<int> flags = data.Get_Int(KE_Entity_Blocks.Slot_Flags);
             Span<int> headings = data.Get_Int(KE_Entity_Blocks.Slot_Heading);
+            Span<int> collisions = data.Get_Int(KE_Entity_Blocks.Slot_Collision);
             int index = Find_Template(entity_key);
             if (index < 0)
             {
@@ -256,6 +263,7 @@ namespace Keel_Main
             keys[slot] = index + 1;
             flags[slot] = Flag_Active;
             headings[slot] = 0;
+            collisions[slot] = 0;
             entity_id = slot_id;
             unit_id = created.Unit_ID;
             if (_listener != null)
@@ -279,6 +287,7 @@ namespace Keel_Main
             Span<int> keys = data.Get_Int(KE_Entity_Blocks.Slot_Key_Index);
             Span<int> flags = data.Get_Int(KE_Entity_Blocks.Slot_Flags);
             Span<int> headings = data.Get_Int(KE_Entity_Blocks.Slot_Heading);
+            Span<int> collisions = data.Get_Int(KE_Entity_Blocks.Slot_Collision);
             int slot = entity_id - 1;
             if ((flags[slot] & Flag_Active) == 0)
             {
@@ -293,6 +302,7 @@ namespace Keel_Main
             keys[slot] = 0;
             flags[slot] = 0;
             headings[slot] = 0;
+            collisions[slot] = 0;
             _core.Destroy(unit_id);
             return KE_Destroy_Result.Destroy_OK;
         }
@@ -504,6 +514,102 @@ namespace Keel_Main
             Span<int> headings = data.Get_Int(KE_Entity_Blocks.Slot_Heading);
             headings[slot] = heading;
             return true;
+        }
+
+        /// <summary>
+        /// 绑定 3D 胶囊组服务——装配层在两者都创建后调用（K174）；未绑定即注入动量被拒并出声。
+        /// </summary>
+        /// <param name="collision">3D 胶囊组服务；null 即抛异常。</param>
+        public void Bind_Collision(K3D_Group_Unit collision)
+        {
+            if (collision == null)
+            {
+                throw new ArgumentNullException("collision", "3D 胶囊组服务不可为 null");
+            }
+            _collision = collision;
+        }
+
+        /// <summary>
+        /// 写实体自己的 3D 胶囊槽号（K174）——建胶囊后由装配层写回；空实体即返回 false。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <param name="slot">3D 胶囊组槽号（须 ≥ 1）。</param>
+        /// <returns>写入成功返回 true。</returns>
+        public bool Set_Collision_Slot(int entity_id, int slot)
+        {
+            if (slot < 1)
+            {
+                return false;
+            }
+            if (entity_id <= 0 || entity_id > KE_Entity_Blocks.Entity_Slot_Max)
+            {
+                return false;
+            }
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> flags = data.Get_Int_Read(KE_Entity_Blocks.Slot_Flags);
+            int index = entity_id - 1;
+            if ((flags[index] & Flag_Active) == 0)
+            {
+                return false;
+            }
+            data.Get_Int(KE_Entity_Blocks.Slot_Collision)[index] = slot;
+            return true;
+        }
+
+        /// <summary>
+        /// 读实体自己的 3D 胶囊槽号（K174）——空实体 / 未建返回 0。
+        /// </summary>
+        /// <param name="entity_id">实体槽号。</param>
+        /// <returns>胶囊组槽号；无则 0。</returns>
+        public int Get_Collision_Slot(int entity_id)
+        {
+            if (entity_id <= 0 || entity_id > KE_Entity_Blocks.Entity_Slot_Max)
+            {
+                return 0;
+            }
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> flags = data.Get_Int_Read(KE_Entity_Blocks.Slot_Flags);
+            int index = entity_id - 1;
+            if ((flags[index] & Flag_Active) == 0)
+            {
+                return 0;
+            }
+            return data.Get_Int(KE_Entity_Blocks.Slot_Collision)[index];
+        }
+
+        /// <summary>
+        /// 注入动量——对外唯一入口（K174）：entity 号 → 该实体的胶囊槽号 → 追加进 3D 胶囊的注入缓冲，[4] 阶段落盘为速度修正。
+        /// 胶囊服务未绑定 / 空实体 / 未建胶囊 → 出声并返回 false。
+        /// </summary>
+        /// <param name="entity_id">目标实体槽号。</param>
+        /// <param name="jx">动量矢量 X（千分位定点）。</param>
+        /// <param name="jy">动量矢量 Y（千分位定点）。</param>
+        /// <param name="jz">动量矢量 Z（千分位定点）。</param>
+        /// <returns>入缓冲成功返回 true。</returns>
+        public bool Inject_Momentum(int entity_id, long jx, long jy, long jz)
+        {
+            if (_collision == null)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "注入动量被拒 ｜ 原因=3D 胶囊服务未绑定 ｜ entity=" + entity_id.ToString());
+                return false;
+            }
+            int slot = Get_Collision_Slot(entity_id);
+            if (slot <= 0)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "注入动量被拒 ｜ 原因=实体无胶囊槽号 ｜ entity=" + entity_id.ToString());
+                return false;
+            }
+            return _collision.Append_Inject(slot, jx, jy, jz);
+        }
+
+        /// <summary>
+        /// 写一条日志——内核入口为构造注入（不可为 null）。
+        /// </summary>
+        /// <param name="level">日志等级。</param>
+        /// <param name="context">日志内容。</param>
+        private void Write_Log(int level, string context)
+        {
+            _core.Log.Log_Write(level, "entity.service", context);
         }
 
         /// <summary>

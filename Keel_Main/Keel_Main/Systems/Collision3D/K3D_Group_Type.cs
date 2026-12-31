@@ -163,6 +163,14 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 通行能力——该组可通行的最高子格等级（缺省 Pass_Free = 步行 · Block_Walk = 可越不可步行格 · K174）。
+        /// </summary>
+        public Pass_Level Pass_Level
+        {
+            get;
+        }
+
+        /// <summary>
         /// 构造组类型——形状集与生命周期参数的装配期校验，非法即抛异常拒装。
         /// </summary>
         /// <param name="group_key">组键；空即抛异常。</param>
@@ -182,6 +190,7 @@ namespace Keel_Main
         /// <param name="friction_mu">行走阻力系数 μ（千分比 · 1000 = 1.0）。</param>
         /// <param name="turn_speed">转身速度（度/秒）。</param>
         /// <param name="tilt_ratio">倾斜比例（千分比 · 0..1000 · 0 = 完全直立 · 缺省 500）。</param>
+        /// <param name="pass_level">通行能力（可通行的最高子格等级 · 缺省 Pass_Free = 步行）。</param>
         public K3D_Group_Type(
             string group_key,
             string kind,
@@ -199,7 +208,8 @@ namespace Keel_Main
             long max_force = 0,
             long friction_mu = 0,
             long turn_speed = 0,
-            long tilt_ratio = 500)
+            long tilt_ratio = 500,
+            Pass_Level pass_level = Pass_Level.Pass_Free)
         {
             if (string.IsNullOrEmpty(group_key) == true)
             {
@@ -352,6 +362,7 @@ namespace Keel_Main
             Friction_Mu = friction_mu;
             Turn_Speed = turn_speed;
             Tilt_Ratio = tilt_ratio;
+            Pass_Level = pass_level;
         }
         /// <summary>
         /// 由实体模板生成胶囊组类型——模板两参（Radius · Height）派生双球单胶囊直立形态（不烘焙）。

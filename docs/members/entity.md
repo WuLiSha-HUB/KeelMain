@@ -41,7 +41,7 @@
 | `KE_Create_Result` | `Create_OK` / `Create_Slot_Full` / `Create_Key_Not_Found` / `Create_Unit_Failed` |
 | `KE_Destroy_Result` | `Destroy_OK` / `Destroy_Not_Found` |
 | `KE_Entity_Listener` | 系统的接收面：`On_Created(entity_id, unit_id)` · `On_Destroyed(entity_id)` |
-| `KE_Entity_Source` | 实体服务的查询面（供各系统反查）：`Get_Unit_Id` · `Get_Radius` · `Has_Entity` · `Get_Heading`（K165） |
+| `KE_Entity_Source` | 实体服务的查询面（供各系统反查）：`Get_Unit_Id` · `Get_Radius` · `Has_Entity` · `Get_Heading`（K165）· `Get_Collision_Slot`（K174） |
 
 **方法分组：**
 
@@ -51,12 +51,14 @@
 | 池 | `Create_Entity(entity_key, out entity_id, out unit_id)` · `Destroy_Entity(entity_id)` · `Get_Used_Count()` · `Has_Entity(entity_id)` |
 | 查询 | `Get_Entity_Id(unit_id)` · `Get_Unit_Id(entity_id)` · `Get_Entity_Key(entity_id)` · `Get_Radius(entity_id)` |
 | 朝向 | `Get_Heading(entity_id)` → int · `Set_Heading(entity_id, heading)` → bool（K165 · 实体实例参数 · 千分位定点弧度制 · 0 = 正面朝 +X · 本轮预留） |
+| 胶囊 | `Bind_Collision(K3D_Group_Unit)`（装配层注入 · K174）· `Set_Collision_Slot(entity_id, slot)` → bool · `Get_Collision_Slot(entity_id)` → int |
+| 注入 | `Inject_Momentum(entity_id, jx, jy, jz)` → bool（K174 · **对外唯一注入入口** · entity → 胶囊槽号 → 追加 K3D 注入缓冲 · 满 / 无胶囊 / 未绑即出声返 false） |
 
 **查询语义：** 未命中一律返 `0` / 空串且**不出声**——查询命中空集是正常态，不是错误。
 
 ## 四、数据面
 
-**住数据区块（随整区打包、进快照）：** 段 `3000–3099`，本批占用 `3000–3002` · `3005`（`3003` / `3004` 已退役）。
+**住数据区块（随整区打包、进快照）：** 段 `3000–3099`，本批占用 `3000–3002` · `3005` · `3006`（`3003` / `3004` 已退役）。
 
 | 块 ID | 名字 | 类型 | 长度 | 含义 |
 |:--:|:--|:--|:--:|:--|
@@ -64,6 +66,7 @@
 | 3001 | `Slot_Key_Index` | int | 4096 | 模板序号（模板表下标 +1），`0` = 无 |
 | 3002 | `Slot_Flags` | int | 4096 | bit0 = 活跃 |
 | 3005 | `Slot_Heading` | int | 4096 | 实体实例朝向（千分位定点弧度制 · 0 = 正面朝 +X · 创建与销毁归零 · K165 预留参数位） |
+| 3006 | `Slot_Collision` | int | 4096 | 实体自己的 3D 胶囊组槽号（`0` = 未建 · 创建与销毁归零 · K174 · 注入动量寻路用） |
 
 **住系统字段（静态，不进快照）：** 模板表 `KE_Entity_Template[]`（装配期注入、只读）+ 模板键下标表（`Entity_Key` → 序号）。
 

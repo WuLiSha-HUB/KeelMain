@@ -48,11 +48,6 @@ namespace Keel_Main
         private KSM_Map_Data? _map_data;
 
         /// <summary>
-        /// 实体查询面——通行能力来源（Get_Pass_Level(owner)）；未绑定 / 无归属 / 查空 → 按 walk。
-        /// </summary>
-        private KE_Entity_Source? _entity_source;
-
-        /// <summary>
         /// 实例号——内核创建路径写入。
         /// </summary>
         private int _unit_id;
@@ -95,7 +90,7 @@ namespace Keel_Main
         /// <returns>块规格数组。</returns>
         public static K3D_Block_Spec[] Get_Block_Spec()
         {
-            K3D_Block_Spec[] specs = new K3D_Block_Spec[19];
+            K3D_Block_Spec[] specs = new K3D_Block_Spec[24];
             specs[0] = new K3D_Block_Spec(K3D_Blocks.Slot_Flags, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位标志（bit0 = 活跃）");
             specs[1] = new K3D_Block_Spec(K3D_Blocks.Slot_Pack, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位包序号（下标 + 1）");
             specs[2] = new K3D_Block_Spec(K3D_Blocks.Slot_Type, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位组类型序号（包内下标 + 1）");
@@ -115,6 +110,11 @@ namespace Keel_Main
             specs[16] = new K3D_Block_Spec(K3D_Blocks.Velocity_Z, true, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位速度 Z（千分位定点）");
             specs[17] = new K3D_Block_Spec(K3D_Blocks.Slot_Move_Dir_X, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位移动方向 X（千分位定点 · 模 1000）");
             specs[18] = new K3D_Block_Spec(K3D_Blocks.Slot_Move_Dir_Y, false, false, K3D_Blocks.Slot_Capacity, "3D 判定组槽位移动方向 Y（千分位定点 · 模 1000）");
+            specs[19] = new K3D_Block_Spec(K3D_Blocks.Inject_Slot, false, false, K3D_Blocks.Inject_Capacity, "3D 判定注入缓冲目标槽号");
+            specs[20] = new K3D_Block_Spec(K3D_Blocks.Inject_J_X, true, false, K3D_Blocks.Inject_Capacity, "3D 判定注入缓冲动量矢量 X（千分位定点）");
+            specs[21] = new K3D_Block_Spec(K3D_Blocks.Inject_J_Y, true, false, K3D_Blocks.Inject_Capacity, "3D 判定注入缓冲动量矢量 Y（千分位定点）");
+            specs[22] = new K3D_Block_Spec(K3D_Blocks.Inject_J_Z, true, false, K3D_Blocks.Inject_Capacity, "3D 判定注入缓冲动量矢量 Z（千分位定点）");
+            specs[23] = new K3D_Block_Spec(K3D_Blocks.Inject_Count, false, false, 1, "3D 判定注入缓冲计数");
             return specs;
         }
 
@@ -170,20 +170,6 @@ namespace Keel_Main
             }
             _map = map;
             _map_data = new KSM_Map_Data(map);
-        }
-
-        /// <summary>
-        /// 绑定实体查询面——装配层注入；通行能力按归属实体现取（Get_Pass_Level）。
-        /// 未绑定 / 无归属实体 / 查空 → 按 walk 处理。
-        /// </summary>
-        /// <param name="source">实体查询面；null 即抛异常。</param>
-        public void Bind_Entity_Source(KE_Entity_Source source)
-        {
-            if (source == null)
-            {
-                throw new ArgumentNullException("source", "实体查询面不可为 null");
-            }
-            _entity_source = source;
         }
 
         /// <summary>
@@ -293,7 +279,10 @@ namespace Keel_Main
             // [3] 统一发碰撞时槽位
             Raise_Hit_Events(spans, contacts, contact_count);
 
-            // [4] 碰撞即毁处置——事件后按接触对序销毁（已销毁者跳过）
+            // [4] 注入动量落盘——缓冲块逐条写速度修正（K174）
+            Flush_Inject(spans);
+
+            // [5] 碰撞即毁处置——事件后按接触对序销毁（已销毁者跳过）
             for (int k = 0; k < contact_count; k = k + 1)
             {
                 K3D_Contact contact = contacts[k];
@@ -317,7 +306,7 @@ namespace Keel_Main
                 }
             }
 
-            // [5] 帧推进——到期销毁（按活跃表 · 已销毁者跳过）
+            // [6] 帧推进——到期销毁（按活跃表 · 已销毁者跳过）
             for (int k = 0; k < active_count; k = k + 1)
             {
                 int i = active[k];
@@ -346,9 +335,55 @@ namespace Keel_Main
         }
 
         /// <summary>
+        /// 注入动量落盘（帧内 [4] · K174）——缓冲块逐条：空槽 / Mass ≤ 0 跳过 → Δv = J × 1000 / Mass → 写速度块 → 夹 Max_Move_Speed；
+        /// 同槽多条按追加序逐条累加；处理完计数清零。直接速度修正：不走静止门槛 / 摩擦 / 方向试探。
+        /// </summary>
+        /// <param name="spans">块视图集。</param>
+        private void Flush_Inject(Slot_Spans spans)
+        {
+            int count = spans.Inject_Count[0];
+            if (count <= 0)
+            {
+                return;
+            }
+            for (int k = 0; k < count; k = k + 1)
+            {
+                int slot = spans.Inject_Slot[k];
+                if (slot < 1 || slot > K3D_Blocks.Slot_Capacity)
+                {
+                    continue;
+                }
+                int i = slot - 1;
+                if ((spans.Flags[i] & 1) == 0)
+                {
+                    continue;
+                }
+                K3D_Group_Type? type = Find_Slot_Type(i, spans);
+                if (type == null || type.Mass <= 0)
+                {
+                    continue;
+                }
+                Int128 vx = (Int128)spans.Velocity_X[i] + (Int128)spans.Inject_J_X[k] * 1000 / type.Mass;
+                Int128 vy = (Int128)spans.Velocity_Y[i] + (Int128)spans.Inject_J_Y[k] * 1000 / type.Mass;
+                Int128 vz = (Int128)spans.Velocity_Z[i] + (Int128)spans.Inject_J_Z[k] * 1000 / type.Mass;
+                long speed = K3D_Math.Isqrt((long)(vx * vx + vy * vy + vz * vz));
+                if (speed > K3D_Move_Constants.Max_Move_Speed)
+                {
+                    vx = vx * K3D_Move_Constants.Max_Move_Speed / speed;
+                    vy = vy * K3D_Move_Constants.Max_Move_Speed / speed;
+                    vz = vz * K3D_Move_Constants.Max_Move_Speed / speed;
+                }
+                spans.Velocity_X[i] = (long)vx;
+                spans.Velocity_Y[i] = (long)vy;
+                spans.Velocity_Z[i] = (long)vz;
+            }
+            spans.Inject_Count[0] = 0;
+        }
+
+        /// <summary>
         /// 动量推进（帧内 0：位移 + 贴地 → 帧内 1：速度变化）——只对质量 &gt; 0 的活跃槽生效。
         /// 贴地：速度 0 走静止分支（力域门槛：最大出力 + 坡面重力切向 vs 最大静摩擦 → 瞬时初速）；
-        /// 速度 &gt; 0 走能量池（功-能定模长：输入功 + 重力功 − 摩擦功）＋矢量试探定方向。
+        /// 速度 &gt; 0 走矢量步（v' = v + (a_in + a_t + a_f) × 16 / 1000——模与方向同源）。
         /// 位移用本帧开始的速度；速度改动下一帧生效（一帧延迟）。
         /// </summary>
         /// <param name="spans">块视图集。</param>
@@ -411,7 +446,7 @@ namespace Keel_Main
                 spans.Origins[i * 3 + 2] = oz;
             }
 
-            // [1] 速度变化（静止门槛 / 能量池）
+            // [1] 速度变化（静止门槛 / 矢量步）
             for (int k = 0; k < active_count; k = k + 1)
             {
                 int i = active[k];
@@ -509,66 +544,58 @@ namespace Keel_Main
                     }
                     else
                     {
-                        // 运动分支：能量池定模长（功-能）· 矢量试探定方向
+                        // 运动分支：矢量步——v' = v + (a_in + a_t + a_f) × 16 / 1000（模与方向同源）
                         long f_mag = (long)((Int128)type.Friction_Mu * a_normal_mag / 1000);
-                        long ddx_micro = vx * 16;
-                        long ddy_micro = vy * 16;
-                        long delta_h_micro = (long)(((Int128)gx * ddx_micro + (Int128)gy * ddy_micro) / 1000);
-                        long d_len_micro = K3D_Math.Isqrt((long)((Int128)ddx_micro * ddx_micro + (Int128)ddy_micro * ddy_micro + (Int128)delta_h_micro * delta_h_micro));
-                        Int128 dv2 = 0;
+                        Int128 ax = at_x;
+                        Int128 ay = at_y;
+                        Int128 az = at_z;
                         if (a_in_x != 0 || a_in_y != 0)
                         {
-                            Int128 dv2_in = (Int128)type.Power * 16 * 2 / type.Mass;
                             Int128 a_max = (Int128)type.Max_Force * 1000 / type.Mass;
-                            Int128 dv2_cap = a_max * 2 * d_len_micro / 1000;
-                            if (dv2_cap < dv2_in)
+                            if (a_max > 0)
                             {
-                                dv2_in = dv2_cap;
+                                Int128 a_power = (Int128)type.Power * 1000 / ((Int128)type.Mass * speed);
+                                Int128 a_in_mag = a_max;
+                                if (a_power < a_in_mag)
+                                {
+                                    a_in_mag = a_power;
+                                }
+                                if (a_in_mag > 0)
+                                {
+                                    ax = ax + (Int128)a_in_x * a_in_mag / a_max;
+                                    ay = ay + (Int128)a_in_y * a_in_mag / a_max;
+                                }
                             }
-                            dv2 = dv2 + dv2_in;
                         }
-                        dv2 = dv2 - (Int128)2 * K3D_Move_Constants.Gravity * delta_h_micro / 1000;
-                        dv2 = dv2 - (Int128)2 * f_mag * d_len_micro / 1000;
-                        Int128 probe_x = (Int128)a_in_x + at_x;
-                        Int128 probe_y = (Int128)a_in_y + at_y;
-                        Int128 probe_z = at_z;
-                        bool glide = dv2 == 0 && probe_x == 0 && probe_y == 0 && probe_z == 0;
-                        if (glide == false)
+                        if (f_mag > 0)
                         {
-                            Int128 v2_new = speed_sq + dv2;
-                            if (v2_new <= 0)
+                            ax = ax - (Int128)f_mag * vx / speed;
+                            ay = ay - (Int128)f_mag * vy / speed;
+                            az = az - (Int128)f_mag * vz / speed;
+                        }
+                        if (ax != 0 || ay != 0 || az != 0)
+                        {
+                            Int128 nx = (Int128)vx + ax * 16 / 1000;
+                            Int128 ny = (Int128)vy + ay * 16 / 1000;
+                            Int128 nz = (Int128)vz + az * 16 / 1000;
+                            long n_speed = K3D_Math.Isqrt((long)(nx * nx + ny * ny + nz * nz));
+                            if (n_speed < K3D_Move_Constants.Min_Move_Speed)
                             {
                                 vx = 0;
                                 vy = 0;
                                 vz = 0;
                             }
+                            else if (n_speed > K3D_Move_Constants.Max_Move_Speed)
+                            {
+                                vx = (long)(nx * K3D_Move_Constants.Max_Move_Speed / n_speed);
+                                vy = (long)(ny * K3D_Move_Constants.Max_Move_Speed / n_speed);
+                                vz = (long)(nz * K3D_Move_Constants.Max_Move_Speed / n_speed);
+                            }
                             else
                             {
-                                long v_new = K3D_Math.Isqrt((long)v2_new);
-                                if (v_new < K3D_Move_Constants.Min_Move_Speed)
-                                {
-                                    v_new = K3D_Move_Constants.Min_Move_Speed;
-                                }
-                                if (v_new > K3D_Move_Constants.Max_Move_Speed)
-                                {
-                                    v_new = K3D_Move_Constants.Max_Move_Speed;
-                                }
-                                Int128 tx = (Int128)vx + probe_x * 16 / 1000;
-                                Int128 ty = (Int128)vy + probe_y * 16 / 1000;
-                                Int128 tz = (Int128)vz + probe_z * 16 / 1000;
-                                long tn = K3D_Math.Isqrt((long)(tx * tx + ty * ty + tz * tz));
-                                if (tn > 0)
-                                {
-                                    vx = (long)(tx * v_new / tn);
-                                    vy = (long)(ty * v_new / tn);
-                                    vz = (long)(tz * v_new / tn);
-                                }
-                                else
-                                {
-                                    vx = (long)((Int128)vx * v_new / speed);
-                                    vy = (long)((Int128)vy * v_new / speed);
-                                    vz = (long)((Int128)vz * v_new / speed);
-                                }
+                                vx = (long)nx;
+                                vy = (long)ny;
+                                vz = (long)nz;
                             }
                         }
                     }
@@ -795,7 +822,7 @@ namespace Keel_Main
             spans.Keys_Hit[index] = key_hit;
             spans.Used[0] = spans.Used[0] + 1;
             slot = index + 1;
-            Trigger_Slot(spans, slot, K3D_Slot_Kind.Born, 0, key_born, 0, 0, 0, 0, 0, 0);
+            Trigger_Slot(spans, slot, K3D_Slot_Kind.Born, 0, key_born, 0, 0, 0, 0, 0, 0, 0, 0, 0);
             return K3D_Create_Result.Create_OK;
         }
 
@@ -873,6 +900,45 @@ namespace Keel_Main
             }
             data.Get_Int(K3D_Blocks.Slot_Move_Dir_X)[index] = dir_x;
             data.Get_Int(K3D_Blocks.Slot_Move_Dir_Y)[index] = dir_y;
+            return true;
+        }
+
+        /// <summary>
+        /// 追加一条注入动量到缓冲块（K174）——槽号 + 动量矢量按追加序入块，[4] 阶段逐条落盘为速度修正。
+        /// 槽号越界 / 空槽 / 缓冲满（256）→ 出声并返回 false；入口只由 KE_Entity_Service.Inject_Momentum 调。
+        /// </summary>
+        /// <param name="slot">目标组槽号（1 起）。</param>
+        /// <param name="jx">动量矢量 X（千分位定点）。</param>
+        /// <param name="jy">动量矢量 Y（千分位定点）。</param>
+        /// <param name="jz">动量矢量 Z（千分位定点）。</param>
+        /// <returns>入块成功返回 true。</returns>
+        public bool Append_Inject(int slot, long jx, long jy, long jz)
+        {
+            if (slot < 1 || slot > K3D_Blocks.Slot_Capacity)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "注入动量被拒 ｜ 原因=槽号越界 ｜ slot=" + slot.ToString());
+                return false;
+            }
+            I_Data_Space data = Require_Data();
+            ReadOnlySpan<int> flags = data.Get_Int_Read(K3D_Blocks.Slot_Flags);
+            int index = slot - 1;
+            if ((flags[index] & 1) == 0)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "注入动量被拒 ｜ 原因=槽位为空 ｜ slot=" + slot.ToString());
+                return false;
+            }
+            Span<int> count = data.Get_Int(K3D_Blocks.Inject_Count);
+            if (count[0] >= K3D_Blocks.Inject_Capacity)
+            {
+                Write_Log(Log_Levels.Log_Level_Warn, "注入动量被拒 ｜ 原因=缓冲已满 ｜ 容量=" + K3D_Blocks.Inject_Capacity.ToString());
+                return false;
+            }
+            int k = count[0];
+            data.Get_Int(K3D_Blocks.Inject_Slot)[k] = slot;
+            data.Get_Long(K3D_Blocks.Inject_J_X)[k] = jx;
+            data.Get_Long(K3D_Blocks.Inject_J_Y)[k] = jy;
+            data.Get_Long(K3D_Blocks.Inject_J_Z)[k] = jz;
+            count[0] = k + 1;
             return true;
         }
 
@@ -1019,6 +1085,11 @@ namespace Keel_Main
             spans.Velocity_Z = data.Get_Long(K3D_Blocks.Velocity_Z);
             spans.Move_Dir_X = data.Get_Int(K3D_Blocks.Slot_Move_Dir_X);
             spans.Move_Dir_Y = data.Get_Int(K3D_Blocks.Slot_Move_Dir_Y);
+            spans.Inject_Slot = data.Get_Int(K3D_Blocks.Inject_Slot);
+            spans.Inject_J_X = data.Get_Long(K3D_Blocks.Inject_J_X);
+            spans.Inject_J_Y = data.Get_Long(K3D_Blocks.Inject_J_Y);
+            spans.Inject_J_Z = data.Get_Long(K3D_Blocks.Inject_J_Z);
+            spans.Inject_Count = data.Get_Int(K3D_Blocks.Inject_Count);
             return spans;
         }
 
@@ -1213,6 +1284,9 @@ namespace Keel_Main
         /// <param name="dir_x">方向 X（带事件方指向被命中方 · 未归一化）。</param>
         /// <param name="dir_y">方向 Y。</param>
         /// <param name="dir_z">方向 Z。</param>
+        /// <param name="normal_x">单位法线 X（带事件方指向被命中方 · 生成时 / 销毁时槽位为 0）。</param>
+        /// <param name="normal_y">单位法线 Y。</param>
+        /// <param name="normal_z">单位法线 Z。</param>
         private void Trigger_Slot(
             Slot_Spans spans,
             int slot,
@@ -1224,7 +1298,10 @@ namespace Keel_Main
             long contact_z,
             long dir_x,
             long dir_y,
-            long dir_z)
+            long dir_z,
+            long normal_x,
+            long normal_y,
+            long normal_z)
         {
             if (string.IsNullOrEmpty(key) == true)
             {
@@ -1247,7 +1324,10 @@ namespace Keel_Main
                 contact_z,
                 dir_x,
                 dir_y,
-                dir_z);
+                dir_z,
+                normal_x,
+                normal_y,
+                normal_z);
             int source_entity = spans.Slot_Owners[slot - 1];
             int target_entity = 0;
             if (other_slot > 0)
@@ -1263,7 +1343,10 @@ namespace Keel_Main
                 request.Contact_Z,
                 request.Dir_X,
                 request.Dir_Y,
-                request.Dir_Z);
+                request.Dir_Z,
+                request.Normal_X,
+                request.Normal_Y,
+                request.Normal_Z);
             _sink.On_Slot(e);
         }
 
@@ -1274,7 +1357,7 @@ namespace Keel_Main
         /// <param name="spans">块视图集。</param>
         private void Clear_Slot(int index, Slot_Spans spans)
         {
-            Trigger_Slot(spans, index + 1, K3D_Slot_Kind.Dead, 0, spans.Keys_Dead[index], 0, 0, 0, 0, 0, 0);
+            Trigger_Slot(spans, index + 1, K3D_Slot_Kind.Dead, 0, spans.Keys_Dead[index], 0, 0, 0, 0, 0, 0, 0, 0, 0);
             spans.Flags[index] = 0;
             spans.Slot_Packs[index] = 0;
             spans.Slot_Types[index] = 0;
@@ -1504,6 +1587,21 @@ namespace Keel_Main
 
             /// <summary>槽位移动方向 Y 块（单位方向矢量 · 模 1000）。</summary>
             public Span<int> Move_Dir_Y;
+
+            /// <summary>注入缓冲目标槽号块。</summary>
+            public Span<int> Inject_Slot;
+
+            /// <summary>注入缓冲动量矢量 X 块。</summary>
+            public Span<long> Inject_J_X;
+
+            /// <summary>注入缓冲动量矢量 Y 块。</summary>
+            public Span<long> Inject_J_Y;
+
+            /// <summary>注入缓冲动量矢量 Z 块。</summary>
+            public Span<long> Inject_J_Z;
+
+            /// <summary>注入缓冲计数块。</summary>
+            public Span<int> Inject_Count;
         }
         /// <summary>由最近点对生成接触几何——接触点取中点，方向取 B 减 A（未归一化）；穿透深度 = 半径和 − 最近点距，单位法线 = 方向归一化（最近点重合退化取 (0, 0, 1000)）。</summary>
         /// <param name="point_a">A 侧最近点。</param>
@@ -1797,7 +1895,10 @@ namespace Keel_Main
                         contact.Contact_Z,
                         contact.Dir_X,
                         contact.Dir_Y,
-                        contact.Dir_Z);
+                        contact.Dir_Z,
+                        contact.Normal_X,
+                        contact.Normal_Y,
+                        contact.Normal_Z);
                 }
                 else
                 {
@@ -1812,7 +1913,10 @@ namespace Keel_Main
                         contact.Contact_Z,
                         -contact.Dir_X,
                         -contact.Dir_Y,
-                        -contact.Dir_Z);
+                        -contact.Dir_Z,
+                        -contact.Normal_X,
+                        -contact.Normal_Y,
+                        -contact.Normal_Z);
                 }
             }
         }
@@ -2112,36 +2216,20 @@ namespace Keel_Main
             spans.Origins[index * 3 + 2] = pz + dz;
         }
         /// <summary>
-        /// 解析某槽的通行能力（可通行的最高子格等级）——归属实体经 KE_Entity_Source 现取；
-        /// 未绑定 / 无归属实体 / 查空 → 按 walk；未知串 → 按 walk 并出声。
+        /// 解析某槽的通行能力（可通行的最高子格等级）——读组类型属性 K3D_Group_Type.Pass_Level（K174 起不再问 Entity）。
+        /// 槽无组类型 → 按 Pass_Free。
         /// </summary>
         /// <param name="spans">块视图集。</param>
         /// <param name="index">槽下标（0 起）。</param>
         /// <returns>可通行的最高子格等级。</returns>
         private Pass_Level Resolve_Allowed(Slot_Spans spans, int index)
         {
-            if (_entity_source == null)
+            K3D_Group_Type? type = Find_Slot_Type(index, spans);
+            if (type == null)
             {
                 return Pass_Level.Pass_Free;
             }
-            int owner = spans.Slot_Owners[index];
-            if (owner <= 0)
-            {
-                return Pass_Level.Pass_Free;
-            }
-            string pass_level = _entity_source.Get_Pass_Level(owner);
-            if (string.Equals(pass_level, "fly", StringComparison.Ordinal) == true)
-            {
-                return Pass_Level.Block_Walk;
-            }
-            if (string.Equals(pass_level, "walk", StringComparison.Ordinal) == true)
-            {
-                return Pass_Level.Pass_Free;
-            }
-            Write_Log(
-                Log_Levels.Log_Level_Warn,
-                "通行能力未知 ｜ owner=" + owner.ToString() + " ｜ pass_level=" + pass_level + " ｜ 按 walk 处理");
-            return Pass_Level.Pass_Free;
+            return type.Pass_Level;
         }
     }
 }

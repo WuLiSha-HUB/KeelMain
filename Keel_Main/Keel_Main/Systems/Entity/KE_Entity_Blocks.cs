@@ -27,6 +27,11 @@
         public const int Slot_Heading = 3005;
 
         /// <summary>
+        /// 槽位胶囊槽号块——int 4096，该实体自己的 3D 胶囊组槽号（0 = 未建 · K174 · 注入动量寻路用）。
+        /// </summary>
+        public const int Slot_Collision = 3006;
+
+        /// <summary>
         /// 槽上限——本成员定长池的容量，满则拒绝分配（扩容须开新块 ID）。
         /// </summary>
         public const int Entity_Slot_Max = 4096;

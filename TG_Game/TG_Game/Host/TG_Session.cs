@@ -173,11 +173,14 @@ namespace TG_Game
             session.Register_State(TG_State_Test_List.Key, Create_Test_List);
             session.Register_Modal(TG_Modal_Info.Key, Create_Info);
             session.Register_Cats(TG_Cats_Cmd.Key, Create_Cmd);
-            session.Register_State(TG_State_3D_Act.Key, (I_Core core) => new TG_State_3D_Act(core, map));
+            TG_Act_Effects act_effects = new TG_Act_Effects();
+            session.Register_State(TG_State_3D_Act.Key, (I_Core core) => new TG_State_3D_Act(core, map, act_effects));
             session.Register_Dogs(KST_Fsm_Service.Key, Create_Fsm);
             session.Register_Dogs(TG_Dogs_Hero.Key, Create_Hero);
+            session.Register_Dogs(TG_Dogs_Entity.Key, Create_Entity_Shell);
             session.Register_Dogs(K3D_Group_Unit.Key, Create_Collision);
-            session.Register_Dogs(KEV_Dispatch_Unit.Key, Create_Dispatch);
+            session.Register_Dogs(KE_Entity_Service.Key, Create_Entity_Service);
+            session.Register_Dogs(KEV_Dispatch_Unit.Key, (I_Core core) => Create_Dispatch(core, act_effects));
         }
         /// <summary>
         /// 建内核——录制与回放两条装配路径的唯一入口。
@@ -245,12 +248,27 @@ namespace TG_Game
         {
             return new K3D_Group_Unit(TG_Act_Scene.Build_Packs());
         }
-        /// <summary>事件派发单元配方（Key 表注入）。</summary>
+        /// <summary>实体壳配方（实体服务按模板的单元类型键创建）。</summary>
         /// <param name="core">内核入口。</param>
         /// <returns>新实例。</returns>
-        private static I_Tick_Unit Create_Dispatch(I_Core core)
+        private static I_Tick_Unit Create_Entity_Shell(I_Core core)
         {
-            return new KEV_Dispatch_Unit(new KEV_Key_Table(TG_Act_Events.Build_Entries(core)));
+            return new TG_Dogs_Entity();
+        }
+        /// <summary>实体服务配方（场景实体模板表注入）。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Entity_Service(I_Core core)
+        {
+            return new KE_Entity_Service(core, TG_Act_Scene.Build_Entity_Templates());
+        }
+        /// <summary>事件派发单元配方（Key 表注入 · 效果集由装配层持有同一实例）。</summary>
+        /// <param name="core">内核入口。</param>
+        /// <param name="effects">事件效果集。</param>
+        /// <returns>新实例。</returns>
+        private static I_Tick_Unit Create_Dispatch(I_Core core, TG_Act_Effects effects)
+        {
+            return new KEV_Dispatch_Unit(new KEV_Key_Table(TG_Act_Events.Build_Entries(core, effects)));
         }
 
         /// <summary>

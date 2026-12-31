@@ -57,14 +57,36 @@ namespace TG_Game
         private TG_Dogs_Hero? _hero;
 
         /// <summary>
+        /// 实体服务引用——退出时销毁用（K174）。
+        /// </summary>
+        private KE_Entity_Service? _entity;
+
+        /// <summary>
+        /// 角色实体槽号——退出时销毁实体用（K174）。
+        /// </summary>
+        private int _hero_entity;
+
+        /// <summary>
+        /// 靶子实体槽号——退出时销毁实体用（K174）。
+        /// </summary>
+        private int _target_entity;
+
+        /// <summary>
+        /// 事件效果集——装配层持有同一实例（注入动量绑定用 · K174）。
+        /// </summary>
+        private readonly TG_Act_Effects _effects;
+
+        /// <summary>
         /// 构造 3D ACT 测试态。
         /// </summary>
         /// <param name="core">内核入口。</param>
         /// <param name="map">地图只读面——装配层 Bind_Map 用（进程级共享 · 非演进状态）。</param>
-        public TG_State_3D_Act(I_Core core, I_Map map)
+        /// <param name="effects">事件效果集（装配层持有同一实例）。</param>
+        public TG_State_3D_Act(I_Core core, I_Map map, TG_Act_Effects effects)
         {
             _core = core;
             _map = map;
+            _effects = effects;
         }
 
         /// <summary>
@@ -282,8 +304,47 @@ namespace TG_Game
             _dispatch = dispatch;
             dispatch.Bind_Core(_core);
             collision.Bind_Sink(dispatch);
+            // [段3b] 实体服务——块按规格开辟 → 绑数据区与 3D 胶囊服务 → 建 hero / target 两个实体（K174）
+            KE_Block_Spec[] entity_specs = KE_Entity_Service.Get_Block_Spec();
+            for (int i = 0; i < entity_specs.Length; i = i + 1)
+            {
+                if (entity_specs[i].Is_Long == true)
+                {
+                    _core.Data.Add_Block_Long(entity_specs[i].Block_Id, entity_specs[i].Length, entity_specs[i].Note);
+                }
+                else
+                {
+                    _core.Data.Add_Block_Int(entity_specs[i].Block_Id, entity_specs[i].Length, entity_specs[i].Note);
+                }
+            }
+            KE_Entity_Service? entity = _core.Create_Dogs(KE_Entity_Service.Key) as KE_Entity_Service;
+            if (entity == null)
+            {
+                Write_Log("装配失败 ｜ 原因=实体服务创建失败");
+                return;
+            }
+            _entity = entity;
+            entity.Bind_Data(_core.Data);
+            entity.Bind_Collision(collision);
+            _effects.Bind_Entity(entity);
+            int hero_entity = 0;
+            int hero_entity_unit = 0;
+            if (entity.Create_Entity(TG_Act_Scene.Group_Hero, out hero_entity, out hero_entity_unit) != KE_Create_Result.Create_OK)
+            {
+                Write_Log("装配失败 ｜ 原因=角色实体创建被拒");
+                return;
+            }
+            int target_entity = 0;
+            int target_entity_unit = 0;
+            if (entity.Create_Entity(TG_Act_Scene.Group_Target, out target_entity, out target_entity_unit) != KE_Create_Result.Create_OK)
+            {
+                Write_Log("装配失败 ｜ 原因=靶子实体创建被拒");
+                return;
+            }
+            _hero_entity = hero_entity;
+            _target_entity = target_entity;
             int hero_group = 0;
-            K3D_Create_Result hero_group_result = collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Hero, 0, 0, "", "", "", out hero_group);
+            K3D_Create_Result hero_group_result = collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Hero, 0, hero_entity, "", "", "", out hero_group);
             if (hero_group_result != K3D_Create_Result.Create_OK)
             {
                 Write_Log("装配失败 ｜ 原因=角色胶囊创建被拒 ｜ 结果=" + hero_group_result.ToString());
@@ -294,8 +355,13 @@ namespace TG_Game
                 Write_Log("装配失败 ｜ 原因=角色胶囊原点设置被拒");
                 return;
             }
+            if (entity.Set_Collision_Slot(hero_entity, hero_group) == false)
+            {
+                Write_Log("装配失败 ｜ 原因=角色实体胶囊槽号写入被拒");
+                return;
+            }
             int target_group = 0;
-            K3D_Create_Result target_result = collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Target, 1, 0, "", "", "", out target_group);
+            K3D_Create_Result target_result = collision.Create_Group(TG_Act_Scene.Pack_Key, TG_Act_Scene.Group_Target, 1, target_entity, "", "", "", out target_group);
             if (target_result != K3D_Create_Result.Create_OK)
             {
                 Write_Log("装配失败 ｜ 原因=靶子创建被拒 ｜ 结果=" + target_result.ToString());
@@ -304,6 +370,11 @@ namespace TG_Game
             if (collision.Set_Group_Origin(target_group, TG_Act_Scene.Target_Origin_X, TG_Act_Scene.Target_Origin_Y, 0) == false)
             {
                 Write_Log("装配失败 ｜ 原因=靶子原点设置被拒");
+                return;
+            }
+            if (entity.Set_Collision_Slot(target_entity, target_group) == false)
+            {
+                Write_Log("装配失败 ｜ 原因=靶子实体胶囊槽号写入被拒");
                 return;
             }
             // [段4] 建角色本体——建好后注入状态机服务、槽号与 3D 判定服务
@@ -316,6 +387,7 @@ namespace TG_Game
             _hero = hero;
             hero.Bind_Fsm(fsm, slot);
             hero.Bind_Collision(collision, hero_group);
+            hero.Bind_Entity(hero_entity);
         }
 
         /// <summary>
@@ -340,6 +412,18 @@ namespace TG_Game
         {
             Destroy_Unit(_hero);
             Destroy_Unit(_dispatch);
+            if (_entity != null)
+            {
+                if (_hero_entity > 0)
+                {
+                    _entity.Destroy_Entity(_hero_entity);
+                }
+                if (_target_entity > 0)
+                {
+                    _entity.Destroy_Entity(_target_entity);
+                }
+            }
+            Destroy_Unit(_entity);
             Destroy_Unit(_collision);
             Destroy_Unit(_fsm);
         }
@@ -384,6 +468,11 @@ namespace TG_Game
             for (int i = 0; i < k3d_specs.Length; i = i + 1)
             {
                 _core.Data.Release_Block(k3d_specs[i].Block_Id);
+            }
+            KE_Block_Spec[] entity_specs = KE_Entity_Service.Get_Block_Spec();
+            for (int i = 0; i < entity_specs.Length; i = i + 1)
+            {
+                _core.Data.Release_Block(entity_specs[i].Block_Id);
             }
             _core.Data.Release_Block(TG_Data_Ids.Block_Act_Ticks);
             _core.Data.Release_Block(TG_Data_Ids.Block_Act_Hit_Count);

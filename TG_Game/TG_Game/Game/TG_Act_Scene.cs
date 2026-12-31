@@ -120,7 +120,7 @@ namespace TG_Game
         public const long Hero_Mass = 50000;
 
         /// <summary>
-        /// 角色额定功率（能量池模型的输入功率）——终端速度 5000 千分位/秒（5 格/s · 50 kg · μ 0.7 · g 9.806）。
+        /// 角色额定功率（功率受限项的输入功率）——终端速度 5000 千分位/秒（5 格/s · 50 kg · μ 0.7 · g 9.806）。
         /// </summary>
         public const long Hero_Power = 1716050000;
 
@@ -145,6 +145,12 @@ namespace TG_Game
         public const long Target_Friction_Mu = 700;
 
         /// <summary>
+        /// 靶子被命中时注入的动量（千分位定点）——沿碰撞法线注入（K174）：
+        /// Δv = J × 1000 / Mass = 60000 × 1000 / 20000 = 3000 千分位/秒（3 格/秒）。
+        /// </summary>
+        public const long Target_Hit_Impulse = 60000;
+
+        /// <summary>
         /// 靶子初始生命（占位）。
         /// </summary>
         public const int Target_Hp_Max = 3;
@@ -167,6 +173,18 @@ namespace TG_Game
             K3D_Pack[] packs = new K3D_Pack[1];
             packs[0] = new K3D_Pack(Pack_Key, groups);
             return packs;
+        }
+
+        /// <summary>
+        /// 构造实体模板表——hero / target 两条（实体服务按它建实体 · 通行能力 walk · 半径 / 高度与胶囊组类型同值）。
+        /// </summary>
+        /// <returns>模板表。</returns>
+        public static KE_Entity_Template[] Build_Entity_Templates()
+        {
+            KE_Entity_Template[] templates = new KE_Entity_Template[2];
+            templates[0] = new KE_Entity_Template(Group_Hero, TG_Dogs_Entity.Key, Ball_Radius, "walk", 1000);
+            templates[1] = new KE_Entity_Template(Group_Target, TG_Dogs_Entity.Key, Target_Radius, "walk", 0);
+            return templates;
         }
 
         /// <summary>
